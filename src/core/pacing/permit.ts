@@ -76,6 +76,11 @@ export function settlePermit(
 
   const { request } = before.holder;
   const state: PermitState = { ...before, holder: null, nextAt, cooling: bad };
+  if (outcome === 'ok' || outcome === 'missing') {
+    // Answered, so its count is no longer needed. Long jobs make many requests.
+    const { [request]: _, ...attempts } = before.attempts;
+    return { state: { ...state, attempts }, verdict: 'finished' };
+  }
   if (outcome !== 'failed') return { state, verdict: 'finished' };
   const used = before.attempts[request] ?? LIMITS.attempts;
   return { state, verdict: used >= LIMITS.attempts ? 'giveUp' : 'retry' };

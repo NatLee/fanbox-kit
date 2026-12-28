@@ -70,12 +70,22 @@ function allowsFee(condition: Filter['fee'], fee: number): boolean {
 }
 
 /** A post without a readable date cannot be shown to be within the range. */
-function isWithinDays({ from, until }: Filter['published'], publishedAt: string): boolean {
+function isWithinDays(condition: Filter['published'], publishedAt: string): boolean {
   const time = Date.parse(publishedAt);
-  if (Number.isNaN(time)) return from === '' && until === '';
-  const start = startOfDay(from, 0);
-  const end = startOfDay(until, 1);
-  return (start === null || time >= start) && (end === null || time < end);
+  if (Number.isNaN(time)) return condition.from === '' && condition.until === '';
+  const { start, end } = publishedRange(condition);
+  return time >= start && time < end;
+}
+
+/** From `start` up to, but not including, `end`. Infinite where nothing is set. */
+export function publishedRange({ on, from, until }: Filter['published']): {
+  start: number;
+  end: number;
+} {
+  return {
+    start: (on ? startOfDay(from, 0) : null) ?? -Infinity,
+    end: (on ? startOfDay(until, 1) : null) ?? Infinity,
+  };
 }
 
 /** Local midnight, `later` days after the given one. */

@@ -69,6 +69,11 @@ export function makeUnique(path: string[], extension: string, taken: Set<string>
   return unique;
 }
 
+/** The form in which paths are remembered for `makeUnique`. */
+export function takenPaths(paths: string[][]): Set<string> {
+  return new Set(paths.map(comparable));
+}
+
 /** Windows and macOS do not distinguish upper and lower case. */
 function comparable(path: string[]): string {
   return path.join('/').normalize('NFC').toLowerCase();

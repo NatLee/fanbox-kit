@@ -1,0 +1,116 @@
+import type { HtmlNode } from '../fanbox/legacy-html.ts';
+import type { Post } from '../fanbox/post.ts';
+import { readPost } from '../fanbox/read-post.ts';
+import type { Scope } from '../route/place.ts';
+import type { Filter } from '../select/filter.ts';
+import {
+  readCreatorNumber,
+  readFollowing,
+  readPageRequests,
+  readPostList,
+  type PostList,
+} from './lists.ts';
+import { isPastRange, planPages, type PageStep } from './pages.ts';
+
+/**
+ * Collecting is a list of steps, each answered by one API request. An answer
+ * can lead to further steps. Because the open steps are stored, any page can
+ * continue where another one ended.
+ */
+export type Step =
+  | { kind: 'following' }
+  /** Looks up the number of a creator, which lists of tagged posts need. */
+  | { kind: 'creator'; creatorId: string; tag: string }
+  | { kind: 'pages'; creatorId: string }
+  | PageStep
+  | { kind: 'post'; postId: string };
+
+export type Answer =
+  | { kind: 'following'; creatorIds: string[] }
+  | { kind: 'creator'; number: string }
+  | { kind: 'pages'; requests: string[] }
+  | ({ kind: 'list' } & PostList)
+  | { kind: 'post'; post: Post };
+
+/** The most posts one list request can return. */
+const LIST_LIMIT = 300;
+
+export function firstStep(scope: Scope): Step {
+  switch (scope.kind) {
+    case 'post':
+      return { kind: 'post', postId: scope.postId };
+    case 'creator':
+      return { kind: 'pages', creatorId: scope.creatorId };
+    case 'tag':
+      return { kind: 'creator', creatorId: scope.creatorId, tag: scope.tag };
+    case 'supporting':
+      return listStep(`post.listSupporting?limit=${LIST_LIMIT}`);
+    case 'following':
+      return { kind: 'following' };
+  }
+}
+
+export function requestOf(step: Step): string {
+  switch (step.kind) {
+    case 'following':
+      return 'creator.listFollowing';
+    case 'creator':
+      return `creator.get?creatorId=${encodeURIComponent(step.creatorId)}`;
+    case 'pages':
+      return `post.paginateCreator?creatorId=${encodeURIComponent(step.creatorId)}`;
+    case 'list':
+      return step.request;
+    case 'post':
+      return `post.info?postId=${encodeURIComponent(step.postId)}`;
+  }
+}
+
+/** Throws when the answer does not have the expected shape. */
+export function readAnswer(
+  step: Step,
+  json: unknown,
+  parseHtml: (html: string) => HtmlNode,
+): Answer {
+  switch (step.kind) {
+    case 'following':
+      return { kind: 'following', creatorIds: readFollowing(json) };
+    case 'creator':
+      return { kind: 'creator', number: readCreatorNumber(json) };
+    case 'pages':
+      return { kind: 'pages', requests: readPageRequests(json) };
+    case 'list':
+      return { kind: 'list', ...readPostList(json) };
+    case 'post':
+      return { kind: 'post', post: readPost(json, parseHtml) };
+  }
+}
+
+/** The further list requests an answer leads to. Posts are handled separately. */
+export function stepsAfter(step: Step, answer: Answer, filter: Filter): Step[] {
+  if (step.kind === 'following' && answer.kind === 'following') {
+    return answer.creatorIds.map((creatorId) => ({ kind: 'pages', creatorId }));
+  }
+  if (step.kind === 'creator' && answer.kind === 'creator') {
+    const { number } = answer;
+    const tag = encodeURIComponent(step.tag);
+    return [listStep(`post.listTagged?userId=${encodeURIComponent(number)}&tag=${tag}`)];
+  }
+  if (answer.kind === 'pages') return planPages(answer.requests, filter.published);
+  if (step.kind === 'list' && answer.kind === 'list') {
+    // The server gave less than a page is known to contain: ask page by page.
+    if (answer.items.length + answer.broken < step.atLeast) return singlePages(step);
+    const { next, items } = answer;
+    if (next === null || next === step.request || items.length === 0) return [];
+    return isPastRange(next, items, filter.published) ? [] : [listStep(next)];
+  }
+  return [];
+}
+
+/** The same posts without the enlarged page size. */
+export function singlePages(step: PageStep): Step[] {
+  return step.pages.map(listStep);
+}
+
+function listStep(request: string): PageStep {
+  return { kind: 'list', request, pages: [], atLeast: 0 };
+}

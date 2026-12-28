@@ -21,14 +21,23 @@ export class UnreadablePost extends Error {
 export function readPost(response: unknown, parseHtml: (html: string) => HtmlNode): Post {
   const post = fields(fields(fields(response)?.['body'])?.['post']);
   if (!post) throw new UnreadablePost('no post in the response');
+  const body = fields(post['body']);
+  return {
+    ...readSummary(post),
+    accessible: body !== null,
+    ...(body ? readBody(body, parseHtml) : { blocks: [], assets: [] }),
+  };
+}
+
+export type PostSummary = Omit<Post, 'accessible' | 'blocks' | 'assets'>;
+
+/** The facts that lists of posts contain as well. */
+export function readSummary(post: Fields): PostSummary {
   const id = text(post['id']);
   if (!/^\d+$/.test(id)) throw new UnreadablePost('no post id');
-
   const user = fields(post['user']);
   const creatorId = text(post['creatorId']);
-  const body = fields(post['body']);
   const cover = text(post['coverImageUrl']);
-
   return {
     id,
     title: text(post['title']),
@@ -40,9 +49,7 @@ export function readPost(response: unknown, parseHtml: (html: string) => HtmlNod
     fee: count(post['feeRequired']) ?? 0,
     publishedAt: text(post['publishedDatetime']),
     tags: Array.isArray(post['tags']) ? post['tags'].map(text).filter(Boolean) : [],
-    accessible: body !== null,
     cover: isFanboxFile(cover) ? { original: fullSizeCover(cover), reduced: cover } : null,
-    ...(body ? readBody(body, parseHtml) : { blocks: [], assets: [] }),
   };
 }
 
