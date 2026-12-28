@@ -41,6 +41,36 @@ test('reads lists under either name and counts what it cannot read', () => {
   assert.equal(next.next, 'post.listSupporting?maxId=4');
 });
 
+test('entries without type, body and cover are read, as post.listCreator gives them', () => {
+  const entry = {
+    id: '501',
+    title: 'Harbour sketches',
+    feeRequired: 0,
+    publishedDatetime: '2026-05-06T09:00:00+09:00',
+    tags: ['sketch'],
+    isRestricted: false,
+    user: { userId: '77', name: 'Mira Vale' },
+    creatorId: 'miravale',
+    commentCount: 2,
+  };
+  const { items, broken } = readPostList({ body: { posts: [entry] } });
+  assert.equal(broken, 0);
+  assert.deepEqual(items, [
+    {
+      id: '501',
+      title: 'Harbour sketches',
+      creator: { id: 'miravale', name: 'Mira Vale', number: '77' },
+      fee: 0,
+      publishedAt: '2026-05-06T09:00:00+09:00',
+      tags: ['sketch'],
+      cover: null,
+      commentCount: 2,
+      restricted: false,
+      pinned: false,
+    },
+  ]);
+});
+
 test('an unexpected list is an error, never an empty result', () => {
   for (const json of [null, {}, { body: null }, { body: {} }, { body: { posts: 'x' } }]) {
     assert.throws(() => readPostList(json), UnreadableList);
