@@ -4,20 +4,24 @@
 
 主機為 `https://api.fanbox.cc`，都是 GET，回傳 JSON，資料在 `body` 裡。請求必須帶上登入 cookie，並從 fanbox.cc 的頁面發出。
 
+「已驗證」欄的結果都來自 2026-12-28 的未登入測試，因此只涵蓋公開內容。登入後的回應還沒有對照過。
+
 | 端點 | 參數 | 用途 | 已驗證 |
 |---|---|---|---|
-| `post.info` | `postId` | 單篇投稿，在 `body.post` | 否 |
+| `post.info` | `postId` | 單篇投稿，在 `body.post` | 是：公開的 `article` 投稿。其他類型與登入後的內容：否 |
 | `post.paginateCreator` | `creatorId` | 創作者投稿列表各頁的網址，在 `body.pageUrls` | 否 |
-| `post.listCreator` | 使用上一項給的網址 | 一頁投稿 | 否 |
-| `post.listTagged` | `userId`、`tag` | 標籤的投稿 | 否 |
+| `post.listCreator` | 使用上一項給的網址 | 一頁投稿，在 `body.posts` | 是：以 `curl` 抽樣 10 篇。擴充套件的創作者批次：否 |
+| `post.listTagged` | `userId`、`tag` | 標籤的投稿 | 是：一個標籤，找到 15 篇 |
 | `post.listSupporting` | `limit` | 贊助中創作者的投稿 | 否 |
 | `post.getComments` | `postId`、`offset`、`limit` | 評論，在 `body.commentList` | 否 |
-| `creator.get` | `creatorId` | 創作者資料，含數字 `userId` | 否 |
+| `creator.get` | `creatorId` | 創作者資料，含數字 `userId` | 是 |
 | `creator.listFollowing` | 無 | 追蹤中的創作者，在 `body.creators` | 否 |
 
 ## 網頁網址
 
-以下路徑尚未對照實際網站確認，目前的頁面判斷依此撰寫。
+創作者、單篇投稿與標籤頁面已在實際網站確認能正確判斷（2026-12-28）。首頁、贊助中、追蹤中需要登入，尚未確認。
+
+`www.fanbox.cc/@official` 會跳轉到 `official.fanbox.cc`。其他創作者是否都會跳轉尚未確認，因此兩種網址都支援。
 
 | 頁面 | 路徑 |
 |---|---|
@@ -34,6 +38,7 @@
 - 分頁網址裡的 `maxPublishedDatetime` 沒有時區，是日本時間。本專案假設它與 `maxId` 指向該頁最新的一篇，且頁面由新到舊排列。
 - 列表項目的 `isRestricted` 為 `true` 時表示沒有權限，本專案據此不再請求 `post.info`。
 - 列表項目沒有完整正文，需要再請求 `post.info`。
+- `listCreator` 的項目沒有 `type`、`body` 與 `coverImageUrl`（2026-12-28 抽樣 10 篇）。解析容許缺少這些欄位。有權限的投稿不受影響，因為封面來自 `post.info`；沒有權限的投稿不會請求 `post.info`，因此**在創作者批次中存不到公開的封面**。其他列表是否有 `coverImageUrl` 尚未確認。
 
 ## 投稿
 
@@ -67,4 +72,4 @@
 ## 錯誤
 
 - 被限流（429）時，`fetch` 可能直接拋出網路錯誤，而不是回傳狀態碼。
-- 投稿檔案在 `downloads.fanbox.cc`，需要登入 cookie。封面在 `pximg.net`。
+- 投稿檔案在 `downloads.fanbox.cc`，需要登入 cookie；公開投稿的圖片不登入也能下載（2026-12-28 確認）。封面在 `pximg.net`，下載時不要求特定的來源頁（同日確認）。

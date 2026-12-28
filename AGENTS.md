@@ -7,6 +7,8 @@ FanboxKit 是從零開始撰寫的瀏覽器擴充套件（Manifest V3，支援 C
 - 架構設計：[docs/architecture.md](docs/architecture.md)
 - 來源紀錄：[docs/provenance.md](docs/provenance.md)
 - 手動測試清單：[docs/manual-test.md](docs/manual-test.md)，無法在開發環境驗證的瀏覽器行為記在這裡
+- 使用說明：[README.zh-TW.md](README.zh-TW.md) 與 [README.md](README.md)，兩份內容要一致
+- 商店說明：[docs/store-listing.md](docs/store-listing.md)
 
 ## 指令
 
@@ -25,7 +27,7 @@ FanboxKit 是從零開始撰寫的瀏覽器擴充套件（Manifest V3，支援 C
 
 這個專案要與既有的同類下載器完全獨立。以下規則優先於其他一切考量：
 
-1. **不要開啟、搜尋或複製**同一台電腦上的 `PixivFanboxDownloader` 資料夾（包含它的 `dist/`、`dev-notes/`、`.claude/` 與 git 歷史）。
+1. **不要開啟、搜尋或複製**任何既有 Fanbox / pixiv 下載器的本機副本，包含本專案作者先前未公開的程式，以及它們的建置成品、開發筆記與 git 歷史。
 2. **不要查閱** GitHub 上任何 Fanbox / pixiv 下載器的原始碼、文件或發行檔，也不要憑記憶重現它們的檔名、類別、事件名稱、設定鍵名、文案或版面。
 3. 架構、命名、介面、文案、樣式與圖片都由規格推導並自行設計。規格沒寫的部分自行決定，不要去找「原版怎麼做」。
 4. 需要 Fanbox 的資料格式時，用瀏覽器 DevTools 觀察自己帳號的實際回應，再自己寫型別。

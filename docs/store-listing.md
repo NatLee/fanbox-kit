@@ -12,7 +12,7 @@
 - 略過以前存過的檔案，中斷後可以接續，也可以打包成 ZIP。
 - 繁體中文與英文介面，亮色與暗色主題。
 
-**不能做的事**：不會繞過付費限制。沒有權限的投稿只會儲存公開的封面。
+**不能做的事**：不會繞過付費限制。沒有權限的投稿最多只會儲存公開的封面。
 
 **帳號安全**：短時間內大量請求可能導致帳號被封禁。FanboxKit 一次只送出一個請求、同時最多下載 3 個檔案，失敗後至少等待 5 分鐘，並預設每日最多下載 10 GiB。這能降低風險，但無法保證帳號不受影響。
 
@@ -35,7 +35,7 @@
 - Skip files saved before, continue after an interruption, or pack files into ZIP archives.
 - English and Traditional Chinese, light and dark.
 
-**What it does not do**: It does not get around paid access. Of posts you have no access to, only the public cover is saved.
+**What it does not do**: It does not get around paid access. Of posts you have no access to, at most the public cover is saved.
 
 **Your account**: Many requests within a short time can get an account blocked. FanboxKit sends one request at a time, downloads at most 3 files at once, waits at least 5 minutes after a failure, and by default downloads no more than 10 GiB per day. This lowers the risk but cannot rule it out.
 
