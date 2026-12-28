@@ -1,5 +1,7 @@
 # FanboxKit
 
+![FanboxKit 依照命名樣板，把投稿存成資料夾與檔案](docs/cover.zh-TW.png)
+
 [English](README.md) | 繁體中文
 
 FanboxKit 是瀏覽器擴充套件，用來儲存你在 Pixiv Fanbox 上有權限看到的投稿。支援 Chrome 與 Firefox，包含 Firefox for Android。

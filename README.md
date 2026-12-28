@@ -1,5 +1,7 @@
 # FanboxKit
 
+![FanboxKit saves posts into folders and files named by a template](docs/cover.png)
+
 English | [繁體中文](README.zh-TW.md)
 
 FanboxKit is a browser extension that saves the Pixiv Fanbox posts you have access to. It runs on Chrome and Firefox, including Firefox for Android.

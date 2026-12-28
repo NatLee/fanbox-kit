@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  Source of docs/cover.png and docs/cover.zh-TW.png. All names and contents are made up.
+  To update an image, open this file 1280 x 640 px large and take a screenshot.
+  Add #zh to the address for the Chinese version.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FanboxKit cover</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        width: 1280px; height: 640px; overflow: hidden;
+        display: grid; grid-template-columns: 560px 1fr; align-items: center; gap: 56px;
+        padding: 0 72px;
+        background: #0f766e; color: #fff;
+        font-family: 'Segoe UI', 'Microsoft JhengHei UI', system-ui, sans-serif;
+      }
+      .icon { width: 132px; margin-left: -24px; display: block; }
+      h1 { font-size: 84px; line-height: 1.1; font-weight: 700; letter-spacing: -2px; margin: 4px 0 20px; }
+      p { font-size: 31px; line-height: 1.45; color: #d5f5ef; }
+      .browsers { margin-top: 32px; font-size: 21px; color: #a7e3d9; }
+      .files {
+        background: #fff; color: #16211f; border-radius: 20px; padding: 30px 34px;
+        box-shadow: 0 24px 60px rgb(0 0 0 / 28%); font-size: 22px;
+      }
+      .template {
+        font: 17px/1.5 Consolas, 'Cascadia Mono', monospace; color: #0f766e;
+        background: #f1f5f4; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px;
+      }
+      .row { display: flex; align-items: center; gap: 12px; height: 45px; white-space: nowrap; }
+      .row svg { width: 25px; height: 25px; flex: none; }
+      .in1 { padding-left: 34px; }
+      .in2 { padding-left: 68px; }
+      .folder { font-weight: 600; }
+      .done { margin-left: auto; color: #0f766e; }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <symbol id="folder" viewBox="0 0 24 24"><path fill="#0f766e" d="M3 5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+      <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="#c9e6e1" /><circle cx="9" cy="9.5" r="2" fill="#0f766e" /><path d="M5 18l5-5 3 3 3-4 3 6z" fill="#0f766e" /></symbol>
+      <symbol id="text" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#c9e6e1" /><path d="M8 8h8M8 12h8M8 16h5" stroke="#0f766e" stroke-width="2" stroke-linecap="round" /></symbol>
+      <symbol id="done" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#0f766e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    </svg>
+    <main>
+      <!-- The same shapes as in scripts/icon.ts -->
+      <svg class="icon" viewBox="0 0 100 100">
+        <path fill="#fff" fill-rule="evenodd" d="M41 20h18a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H41a8 8 0 0 1-8-8V28a8 8 0 0 1 8-8zm3 7a4 4 0 0 0-4 4v14a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4V31a4 4 0 0 0-4-4z" />
+        <rect x="18" y="38" width="64" height="44" rx="6" fill="#fff" />
+        <path fill="#0f766e" d="M45.5 46h9v14.5h9.3L50 75 36.2 60.5h9.3z" />
+      </svg>
+      <h1>FanboxKit</h1>
+      <p id="tagline">Save the Pixiv Fanbox posts<br />you have access to.</p>
+      <div class="browsers" id="browsers">Chrome · Firefox · Firefox for Android</div>
+    </main>
+    <section class="files">
+      <div class="template">&lt;creator.name&gt;/<br />&lt;post.date:YYYY-MM-DD&gt; &lt;post.title&gt;/<br />&lt;file.index:000&gt;</div>
+      <div class="row folder"><svg><use href="#folder" /></svg><span id="creator">Aoi</span></div>
+      <div class="row folder in1"><svg><use href="#folder" /></svg><span id="post">2026-01-02 Winter sketches</span></div>
+      <div class="row in2"><svg><use href="#image" /></svg>000.jpeg<svg class="done"><use href="#done" /></svg></div>
+      <div class="row in2"><svg><use href="#image" /></svg>001.png<svg class="done"><use href="#done" /></svg></div>
+      <div class="row in2"><svg><use href="#image" /></svg>002.png<svg class="done"><use href="#done" /></svg></div>
+      <div class="row in2"><svg><use href="#text" /></svg><span id="text-file">003 Text.html</span><svg class="done"><use href="#done" /></svg></div>
+    </section>
+    <script>
+      if (location.hash === '#zh') {
+        document.documentElement.lang = 'zh-Hant'
+        const words = {
+          tagline: '儲存你在 Pixiv Fanbox 上<br />有權限看到的投稿。',
+          creator: '小葵',
+          post: '2026-01-02 冬日速寫',
+          'text-file': '003 正文.html',
+        }
+        for (const [id, html] of Object.entries(words)) document.getElementById(id).innerHTML = html
+      }
+    </script>
+  </body>
+</html>
