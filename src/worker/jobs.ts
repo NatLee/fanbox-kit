@@ -2,12 +2,12 @@ import { firstStep } from '../core/collect/steps.ts';
 import type { Post } from '../core/fanbox/post.ts';
 import { FRESH_PERMIT, type PermitState } from '../core/pacing/permit.ts';
 import { FRESH_PACE, renewTask, type Pace } from '../core/pacing/shipment.ts';
+import type { Selection } from '../core/plan/files.ts';
 import { ACTIVE_STATES, OPEN_STATES, type Task, type TaskState } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
 import { isExpected } from '../shared/jobs.ts';
-import type { Selection } from '../shared/settings.ts';
 import {
   addStep,
   endCollecting,
@@ -145,7 +145,7 @@ export function resumeJob(jobId: number, runner: Runner): Promise<boolean> {
 
 /** Stops reading. Files that are being saved are not affected. */
 export function stopCollecting(jobId: number): Promise<void> {
-  return transact(['jobs', 'steps', 'finds'], 'readwrite', async (tables) => {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await endCollecting(tables, job);
@@ -155,7 +155,7 @@ export function stopCollecting(jobId: number): Promise<void> {
 
 /** Running transfers are only marked here; the saver ends them. */
 export function stopJob(jobId: number): Promise<void> {
-  return transact(['jobs', 'steps', 'finds', 'tasks'], 'readwrite', async (tables) => {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await endCollecting(tables, job);
@@ -181,7 +181,7 @@ async function dropJob(tables: Tables, job: Job): Promise<void> {
   await endCollecting(tables, job);
   job.ready = 0;
   for (const row of await tables.unqueuedPosts(job.id)) {
-    await tables.put('posts', { ...row, queued: 1 });
+    await tables.put('posts', { ...row, state: 'queued' });
   }
   await tables.put('jobs', job);
   await cancelFiles(tables, job.id);
@@ -278,7 +278,10 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     pause: job.pause,
     queued: job.collect === 'collecting' && !interrupted && !goesFirst(job, all, now),
     progress: {
-      read: job.found - (await tables.countFinds(job.id, 'open')),
+      read:
+        job.found -
+        (await tables.countFinds(job.id, 'open')) -
+        (await tables.countFinds(job.id, 'comments')),
       found: job.found,
       lists: await tables.countOfJob('steps', job.id),
     },

@@ -4,10 +4,16 @@ import type { Scope } from '../../src/core/route/place.ts';
 import { readApiStatus, type Line, type RawAnswer } from '../../src/page/api-client.ts';
 import { collectJob } from '../../src/page/collect.ts';
 import type { JobView } from '../../src/shared/jobs.ts';
-import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, idleSaver, resetWorker, stored } from '../support/worker.ts';
+import {
+  createWorker,
+  direct,
+  FILES_ONLY,
+  idleSaver,
+  resetWorker,
+  stored,
+} from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -74,13 +80,13 @@ test('collects a post and plans its files', async () => {
 
 test('names can be changed until saving begins, the filter cannot', async () => {
   const naming = { images: '<file.index>', others: '<file.name>' };
-  stored.settings = { ...DEFAULT_SETTINGS, autoStart: false };
+  stored.settings = { ...FILES_ONLY, autoStart: false };
   await runAll([save(openTab([], () => good), post('501'))]);
   const job = await newest();
   assert.deepEqual([job.ready, job.counts.waiting], [3, 0]);
   assert.equal(await save(openTab([], () => good), post('501')), 'alreadyRunning');
 
-  const contents = { images: 'none', attachments: false, cover: false } as const;
+  const contents = { ...FILES_ONLY.contents, images: 'none', cover: false } as const;
   stored.settings = { ...stored.settings, naming, contents };
   // Starting twice must not queue anything twice.
   await askWorker('job.start', { jobId: job.id });
@@ -91,9 +97,9 @@ test('names can be changed until saving begins, the filter cannot', async () => 
 });
 
 test('a post that fails the filter is not saved, and the reason is given', async () => {
-  const { filter } = DEFAULT_SETTINGS;
+  const { filter } = FILES_ONLY;
   const title = { on: true, include: ['mountain'], exclude: [] };
-  stored.settings = { ...DEFAULT_SETTINGS, filter: { ...filter, title } };
+  stored.settings = { ...FILES_ONLY, filter: { ...filter, title } };
   await runAll([save(openTab([], () => good), post('501'))]);
   const job = await newest();
   assert.deepEqual(job.notes, [{ code: 'filtered', detail: 'title', subject: null }]);
@@ -101,9 +107,9 @@ test('a post that fails the filter is not saved, and the reason is given', async
 });
 
 test('tells how many files the settings left out', async () => {
-  const { filter } = DEFAULT_SETTINGS;
+  const { filter } = FILES_ONLY;
   const fileType = { on: true, allowed: ['archive' as const] };
-  stored.settings = { ...DEFAULT_SETTINGS, filter: { ...filter, fileType } };
+  stored.settings = { ...FILES_ONLY, filter: { ...filter, fileType } };
   await runAll([save(openTab([], () => good), post('501'))]);
   const job = await newest();
   assert.equal(job.leftOut, 2);

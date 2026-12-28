@@ -57,6 +57,23 @@ export const zhTw: Catalog = {
   'contents.images.none': '不儲存',
   'contents.attachments': '附件',
   'contents.cover': '封面圖',
+  'contents.body': '正文',
+  'contents.links': '投稿中的連結清單',
+  'contents.comments': '評論',
+  'contents.commentsHint': '每篇投稿至少多一次請求，因此讀取時間大約會加倍。',
+  'contents.textFormat': '正文與評論的格式',
+  'contents.textFormat.html': '網頁（HTML），圖片顯示在原本的位置',
+  'contents.textFormat.text': '純文字',
+
+  'output.body': '正文',
+  'output.links': '連結',
+  'output.comments': '評論',
+  'output.image': '圖片',
+  'output.file': '檔案',
+  'output.notSaved': '未儲存',
+  'output.missing': '無法顯示',
+  'output.originalPost': '原始投稿',
+  'output.deletedUser': '已刪除的使用者',
 
   'naming.images': '圖片與封面',
   'naming.others': '其他檔案',
@@ -128,6 +145,7 @@ export const zhTw: Catalog = {
   'sample.tagOne': '風景',
   'sample.tagTwo': '水彩',
   'sample.file': '筆刷',
+  'sample.text': '謝謝你的支持！',
 
   'job.collecting': '正在從 Fanbox 讀取投稿。',
   'job.reading': '已讀取 {read} / {found} 篇投稿。',
@@ -162,6 +180,9 @@ export const zhTw: Catalog = {
   'note.unreadable': '這個版本無法解讀這篇投稿的格式，已略過。',
   'note.gaveUp': '試了 5 次 Fanbox 都沒有正常回應，已略過這篇投稿。',
 
+  'note.noComments': '評論沒有讀取完整，其餘內容照常儲存。',
+
+  'notes.noComments': '評論不完整：{count} 篇',
   'notes.locked': '沒有觀看權限，只儲存封面：{count} 篇',
   'notes.empty': '沒有圖片或附件：{count} 篇',
   'notes.filtered': '不符合篩選條件：{count} 篇',

@@ -45,7 +45,7 @@ export function createBench(tools: BenchTools) {
   const show = () => tools.show({ ...view, items: [...view.items] });
 
   const start = async (next: Extract<ClaimAnswer, { kind: 'start' }>) => {
-    const { task, claim } = next;
+    const { task, claim, text } = next;
     const item: Item = {
       taskId: task.id,
       name: task.path.at(-1)!,
@@ -56,7 +56,7 @@ export function createBench(tools: BenchTools) {
     };
     view.items = [item, ...view.items.filter((old) => old.taskId !== task.id)];
     show();
-    const result = await carry(tools, task, claim, leaving.signal, (progress) => {
+    const result = await carry(tools, task, claim, text, leaving.signal, (progress) => {
       Object.assign(item, progress);
       show();
     });
@@ -64,13 +64,13 @@ export function createBench(tools: BenchTools) {
     item.file = result.file;
     show();
     ring();
-    if (result.sink) void clearLater(item, result.sink);
+    if (result.file) void clearLater(item, result.sink);
   };
 
-  const clearLater = async (item: Item, sink: Sink) => {
+  const clearLater = async (item: Item, sink: Sink | null) => {
     await tools.sleep(KEEP_MS);
     item.file = null;
-    await sink.discard().catch(() => {});
+    await sink?.discard().catch(() => {});
     show();
   };
 

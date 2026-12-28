@@ -56,6 +56,24 @@ export const en = {
   'contents.images.none': 'Do not save',
   'contents.attachments': 'Attachments',
   'contents.cover': 'Cover image',
+  'contents.body': 'Text of the post',
+  'contents.links': 'List of links in the post',
+  'contents.comments': 'Comments',
+  'contents.commentsHint':
+    'Comments need at least one more request per post, so reading takes about twice as long.',
+  'contents.textFormat': 'Format of text and comments',
+  'contents.textFormat.html': 'Web page (HTML), with images in place',
+  'contents.textFormat.text': 'Plain text',
+
+  'output.body': 'Text',
+  'output.links': 'Links',
+  'output.comments': 'Comments',
+  'output.image': 'Image',
+  'output.file': 'File',
+  'output.notSaved': 'not saved',
+  'output.missing': 'Cannot be shown',
+  'output.originalPost': 'Original post',
+  'output.deletedUser': 'deleted user',
 
   'naming.images': 'Images and cover',
   'naming.others': 'All other files',
@@ -128,6 +146,7 @@ export const en = {
   'sample.tagOne': 'landscape',
   'sample.tagTwo': 'watercolour',
   'sample.file': 'Brushes',
+  'sample.text': 'Thank you for your support!',
 
   'job.collecting': 'Reading the post from Fanbox.',
   'job.reading': 'Read {read} of {found} posts.',
@@ -164,6 +183,9 @@ export const en = {
   'note.unreadable': 'The post has a format this version cannot read, so it was skipped.',
   'note.gaveUp': 'Fanbox did not answer after 5 attempts, so the post was skipped.',
 
+  'note.noComments': 'Not all comments could be read. Everything else is saved.',
+
+  'notes.noComments': 'Comments incomplete: {count}',
   'notes.locked': 'No access, only the cover is saved: {count}',
   'notes.empty': 'Without images or files: {count}',
   'notes.filtered': 'Not meeting your filters: {count}',

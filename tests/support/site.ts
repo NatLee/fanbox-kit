@@ -27,6 +27,8 @@ const NUMBERS: Record<string, string> = { mira: '77', noor: '88' };
 export class Site {
   posts: SitePost[] = [];
   following = ['mira', 'noor'];
+  /** Number of comments by post ID. */
+  comments: Record<number, number> = {};
   log: LoggedRequest[] = [];
   /** The most posts one answer contains, whatever is asked for. */
   mostPerList = 300;
@@ -116,6 +118,20 @@ export class Site {
         const body = post.restricted ? null : { text: '', images: [image(`i${post.id}`)] };
         return { post: { ...this.#listed(post), body } };
       }
+      case 'post.getComments': {
+        const postId = Number(values.get('postId'));
+        const from = Number(values.get('offset'));
+        const total = this.comments[postId] ?? 0;
+        const items = Array.from({ length: Math.min(10, total - from) }, (_, i) => ({
+          id: String(postId * 1_000 + from + i),
+          parentCommentId: '0',
+          body: `comment ${from + i}`,
+          user: { name: 'reader' },
+          replies: [],
+        }));
+        const next = `https://api.fanbox.cc/${name}?postId=${postId}&offset=${from + 10}&limit=10`;
+        return { commentList: { items, nextUrl: from + 10 < total ? next : null } };
+      }
       default:
         throw new Error(`unexpected request: ${request}`);
     }
@@ -164,6 +180,7 @@ export class Site {
       isRestricted: post.restricted,
       user: { userId: NUMBERS[post.creatorId], name: post.creatorId },
       creatorId: post.creatorId,
+      commentCount: this.comments[post.id] ?? 0,
       coverImageUrl: `https://pixiv.pximg.net/c/1200x630/fanbox/${post.id}.jpeg`,
     };
   }

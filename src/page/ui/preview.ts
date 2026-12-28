@@ -1,7 +1,7 @@
 import type { Asset, Post } from '../../core/fanbox/post.ts';
 import { planFiles } from '../../core/plan/files.ts';
 import { NO_FILTER } from '../../core/select/filter.ts';
-import type { Translate } from '../../locales/index.ts';
+import { outputWords, type Translate } from '../../locales/index.ts';
 import type { Platform } from '../../shared/browser.ts';
 import { layoutFor, parseNaming, type Settings } from '../../shared/settings.ts';
 
@@ -18,14 +18,16 @@ export function previewNames(
   settings: Settings,
   platform: Platform,
   now: number,
+  t: Translate,
 ): Preview {
-  const { files } = planFiles(
+  const files = planFiles(
     post,
     {
       contents: settings.contents,
       filter: settings.filter,
       naming: parseNaming(settings.naming),
       layout: layoutFor(platform),
+      words: outputWords(t),
       grabbedAt: now,
     },
     new Set(),
@@ -43,7 +45,7 @@ export function previewSample(
   now: number,
   t: Translate,
 ): Preview {
-  return previewNames(samplePost(t, now), { ...settings, filter: NO_FILTER }, platform, now);
+  return previewNames(samplePost(t, now), { ...settings, filter: NO_FILTER }, platform, now, t);
 }
 
 function samplePost(t: Translate, now: number): Post {
@@ -61,7 +63,14 @@ function samplePost(t: Translate, now: number): Post {
     tags: [t('sample.tagOne'), t('sample.tagTwo')],
     accessible: true,
     cover: { original: cover, reduced: cover },
-    blocks: [],
+    blocks: [
+      { kind: 'paragraph', runs: [{ text: t('sample.text') }] },
+      { kind: 'link', url: 'https://example.com/', label: '' },
+    ],
+    commentCount: 1,
+    comments: [
+      { id: '1', parentId: '', author: '', createdAt: '', text: t('sample.text') },
+    ],
     assets: [
       asset('aB3dE5', 'image', 'aB3dE5', 'png'),
       asset('fG7hI9', 'image', 'fG7hI9', 'png'),

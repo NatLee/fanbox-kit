@@ -1,8 +1,8 @@
 import { readInterrupt } from '../core/pacing/interrupts.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
-import type { Task } from '../core/plan/task.ts';
+import { sourceOf, type Task, type TextContent } from '../core/plan/task.ts';
 import { describeError } from '../shared/messages.ts';
-import { claimTask, finishTask, readActiveTasks, recordProgress } from './queue.ts';
+import { claimTask, finishTask, readActiveTasks, readText, recordProgress } from './queue.ts';
 import type { Saver } from './saver.ts';
 import { surroundings } from './surroundings.ts';
 
@@ -19,6 +19,14 @@ export interface DownloadsApi {
 /** `incognito` exists only in Firefox, so the Chrome types do not know it. */
 export type ExtraOptions = { incognito?: boolean };
 
+/** Turns our own texts into something the browser can download. */
+export interface Blobs {
+  open(text: TextContent): Promise<string>;
+  close(url: string): Promise<void>;
+  /** Nothing is being saved any more. */
+  rest(): Promise<void>;
+}
+
 const RECHECK_MS = 60_000;
 
 /** Saves through the browser's own download manager. */
@@ -27,6 +35,7 @@ export function createBrowserSaver(
   /** Calls `wake` at the given time, even if the worker is stopped meanwhile. */
   wakeAt: (time: number | null) => void,
   optionsFor: (task: Task) => Promise<ExtraOptions>,
+  blobs: Blobs,
 ): Saver {
   let running = Promise.resolve();
 
@@ -42,15 +51,34 @@ export function createBrowserSaver(
       const active = (await readActiveTasks()).length > 0;
       if (next.kind === 'wait') wakeAt(active ? Math.min(next.until, recheck) : next.until);
       else wakeAt(active ? recheck : null);
+      if (next.kind === 'idle' && !active) await blobs.rest().catch(() => {});
       return;
     }
   };
 
+  /** Returns null when the text cannot be saved now. */
+  const openText = async (task: Task, claim: string): Promise<string | null> => {
+    try {
+      const text = await readText(task);
+      const blobUrl = await blobs.open(text!);
+      // Noted first, so that the download can be recognized after a restart.
+      if (await recordProgress(task.id, claim, { blobUrl })) return blobUrl;
+      await blobs.close(blobUrl).catch(() => {});
+      await finishTask(task.id, claim, { kind: 'canceled' });
+    } catch (error) {
+      const trouble = { code: 'refused', detail: describeError(error) } as const;
+      await finishTask(task.id, claim, { kind: 'failed', trouble });
+    }
+    return null;
+  };
+
   const launch = async (task: Task, claim: string) => {
+    const url = task.kind === 'text' ? await openText(task, claim) : sourceOf(task);
+    if (url === null) return;
     try {
       const downloadId = await downloads.download({
         ...(await optionsFor(task)),
-        url: task.urls[task.urlAt]!,
+        url,
         filename: task.path.join('/'),
         conflictAction: 'uniquify',
         saveAs: false,
@@ -75,6 +103,7 @@ export function createBrowserSaver(
       else if (task.downloadId === null) await recordProgress(task.id, claim, { downloadId: item.id });
       return;
     }
+    if (task.blobUrl) await blobs.close(task.blobUrl).catch(() => {});
     if (item.state === 'complete') {
       const bytes = Math.max(item.fileSize, item.bytesReceived, 0);
       await finishTask(task.id, claim, { kind: 'saved', bytes, confirmed: true });
@@ -91,7 +120,9 @@ export function createBrowserSaver(
   };
 
   const findItem = async (task: Task): Promise<Item | undefined> => {
-    const url = task.urls[task.urlAt]!;
+    const url = sourceOf(task);
+    // A text that was not prepared yet. Searching for nothing finds everything.
+    if (url === '') return undefined;
     if (task.downloadId !== null) {
       const [item] = await downloads.search({ id: task.downloadId });
       return item?.url === url ? item : undefined;

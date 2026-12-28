@@ -1,5 +1,11 @@
 import type { ListedPost } from '../core/collect/lists.ts';
-import { singlePages, stepsAfter, type Step } from '../core/collect/steps.ts';
+import {
+  firstComments,
+  nextComments,
+  singlePages,
+  stepsAfter,
+  type Step,
+} from '../core/collect/steps.ts';
 import type { Post } from '../core/fanbox/post.ts';
 import { takenPaths } from '../core/naming/render.ts';
 import {
@@ -12,7 +18,7 @@ import {
   type PermitState,
   type Verdict,
 } from '../core/pacing/permit.ts';
-import { planFiles, type PlanOptions } from '../core/plan/files.ts';
+import { chooseFiles, planFiles, type Arrangement } from '../core/plan/files.ts';
 import { newTask } from '../core/plan/task.ts';
 import { rejectPost } from '../core/select/filter.ts';
 import type { Finding, Note, NoteCode, OpenStep } from '../shared/jobs.ts';
@@ -27,9 +33,6 @@ const SILENCE_LIMIT_MS = 4 * 60_000;
 const YIELD_MS = 2_000;
 /** This many posts in a row without an answer mean that something is wrong. */
 const STRIKES = 2;
-
-/** How files are named and arranged, which is decided when saving begins. */
-export type Arrangement = Pick<PlanOptions, 'naming' | 'layout'>;
 
 export function isInterrupted(job: Job, now: number): boolean {
   if (job.collect !== 'collecting') return false;
@@ -62,6 +65,12 @@ export function nextStep(
     await showLife(tables, job);
     const [list] = await tables.ofJob('steps', jobId, 1);
     if (list) return { key: { list: list.id }, step: list.step };
+    // A post is completed with its comments before the next one is read.
+    const [talk] = await tables.findsIn(jobId, 'comments', 1);
+    if (talk?.request) {
+      const { postId, request } = talk;
+      return { key: { comments: postId }, step: { kind: 'comments', postId, request } };
+    }
     const [find] = await tables.findsIn(jobId, 'open', 1);
     if (!find) return { kind: 'ended' };
     return { key: { post: find.postId }, step: { kind: 'post', postId: find.postId } };
@@ -130,11 +139,14 @@ export function deliver(
     let queued = false;
     job.seenAt = surroundings.now();
 
-    if ('post' in key) await settlePost(tables, job, key.post, found, arrangement);
-    else await settleList(tables, job, key.list, found, arrangement);
+    if ('post' in key) await settlePost(tables, job, key.post, found);
+    else if ('comments' in key) await settleComments(tables, job, key.comments, found);
+    else await settleList(tables, job, key.list, found);
 
     const open =
-      (await tables.countOfJob('steps', jobId)) + (await tables.countFinds(jobId, 'open'));
+      (await tables.countOfJob('steps', jobId)) +
+      (await tables.countFinds(jobId, 'open')) +
+      (await tables.countFinds(jobId, 'comments'));
     if (job.collect === 'collecting' && open === 0) {
       job.collect = 'collected';
       await forgetAttempts(tables, jobId);
@@ -153,7 +165,6 @@ async function settlePost(
   job: Job,
   postId: string,
   found: Finding,
-  arrangement: Arrangement,
 ): Promise<void> {
   const find = await tables.get('finds', [job.id, postId]);
   // Delivered twice.
@@ -174,13 +185,61 @@ async function settlePost(
     await tables.addNote({ jobId: job.id, code, detail, subject });
     if (single) job.collect = 'failed';
   } else if (found.kind === 'post') {
+    const { post } = found;
     job.strikes = 0;
-    if (single) job.title = found.post.title;
-    await keepPost(tables, job, find.order, found.post, arrangement);
+    if (single) job.title = post.title;
+    const request = job.selection.contents.comments ? firstComments(post) : null;
+    if (request !== null && !rejectPost(job.selection.filter, post)) {
+      const { order } = find;
+      await tables.put('posts', { jobId: job.id, order, post, state: 'partial' });
+      await tables.put('finds', { ...find, state: 'comments', request });
+      return;
+    }
+    await keepPost(tables, job, find.order, post);
   } else {
     return;
   }
   await tables.put('finds', { ...find, state: 'read' });
+}
+
+/** Adds one page of comments, and completes the post after the last one. */
+async function settleComments(
+  tables: Tables,
+  job: Job,
+  postId: string,
+  found: Finding,
+): Promise<void> {
+  const find = await tables.get('finds', [job.id, postId]);
+  if (find?.state !== 'comments' || !find.request) return;
+  const row = await tables.get('posts', [job.id, find.order]);
+  if (!row) return;
+
+  if (found.kind === 'comments') {
+    job.strikes = 0;
+    const { post } = row;
+    row.post = { ...post, comments: [...post.comments, ...found.comments] };
+    const request = nextComments(find.request, found);
+    if (request !== null) {
+      await tables.put('posts', row);
+      await tables.put('finds', { ...find, request });
+      return;
+    }
+  } else if (found.kind === 'problem') {
+    const { code, detail } = found;
+    if (code === 'gaveUp') job.strikes++;
+    const single = job.scope.kind === 'post';
+    if (!single && (code === 'login' || job.strikes >= STRIKES)) {
+      job.collect = 'paused';
+      job.pause = { code, detail };
+      return;
+    }
+    // The post itself is fine, so it is saved with the comments we have.
+    await addPostNote(tables, job, row.post, 'noComments', detail);
+  } else {
+    return;
+  }
+  await keepPost(tables, job, find.order, row.post);
+  await tables.put('finds', { ...find, state: 'read', request: null });
 }
 
 async function settleList(
@@ -188,7 +247,6 @@ async function settleList(
   job: Job,
   stepId: number,
   found: Finding,
-  arrangement: Arrangement,
 ): Promise<void> {
   const row = await tables.get('steps', stepId);
   if (row?.jobId !== job.id) return;
@@ -216,7 +274,7 @@ async function settleList(
     await tables.addStep({ jobId: job.id, step: next });
   }
   if (found.kind !== 'list') return;
-  for (const item of found.items) await meetPost(tables, job, item, arrangement);
+  for (const item of found.items) await meetPost(tables, job, item);
   if (found.broken > 0) {
     const detail = String(found.broken);
     await tables.addNote({ jobId: job.id, code: 'unreadable', detail, subject: null });
@@ -224,12 +282,7 @@ async function settleList(
 }
 
 /** Decides with the facts from the list whether a post has to be read. */
-async function meetPost(
-  tables: Tables,
-  job: Job,
-  item: ListedPost,
-  arrangement: Arrangement,
-): Promise<void> {
+async function meetPost(tables: Tables, job: Job, item: ListedPost): Promise<void> {
   if (await tables.get('finds', [job.id, item.id])) return;
   const find = {
     jobId: job.id,
@@ -237,46 +290,50 @@ async function meetPost(
     creatorId: item.creator.id,
     title: item.title,
     order: job.found++,
+    request: null,
   };
   if (rejectPost(job.selection.filter, item)) {
     job.filteredOut++;
     await tables.put('finds', { ...find, state: 'read' });
   } else if (item.restricted) {
     const { restricted: _, pinned: __, ...summary } = item;
-    const post: Post = { ...summary, accessible: false, blocks: [], assets: [] };
-    await keepPost(tables, job, find.order, post, arrangement);
+    const post: Post = { ...summary, accessible: false, blocks: [], assets: [], comments: [] };
+    await keepPost(tables, job, find.order, post);
     await tables.put('finds', { ...find, state: 'read' });
   } else {
     await tables.put('finds', { ...find, state: 'open' });
   }
 }
 
-async function keepPost(
-  tables: Tables,
-  job: Job,
-  order: number,
-  post: Post,
-  arrangement: Arrangement,
-): Promise<void> {
-  const single = job.scope.kind === 'post';
-  const subject: Note['subject'] = single
-    ? null
-    : { creatorId: post.creator.id, postId: post.id, title: post.title };
-  const note = (code: NoteCode, detail: string) =>
-    tables.addNote({ jobId: job.id, code, detail, subject });
-
+/** Stores a post that is complete, unless the filter rejects it. */
+async function keepPost(tables: Tables, job: Job, order: number, post: Post): Promise<void> {
   const rejected = rejectPost(job.selection.filter, post);
   if (rejected) {
-    if (single) await note('filtered', rejected);
+    if (job.scope.kind === 'post') await addPostNote(tables, job, post, 'filtered', rejected);
     else job.filteredOut++;
     return;
   }
-  await tables.put('posts', { jobId: job.id, order, post, queued: 0 });
-  const plan = planFiles(post, planOptions(job, arrangement), new Set());
-  job.ready += plan.files.length;
-  job.leftOut += plan.leftOut;
-  if (!post.accessible) await note('locked', String(post.fee));
-  else if (post.assets.length === 0) await note('empty', '');
+  await tables.put('posts', { jobId: job.id, order, post, state: 'ready' });
+  const { files, leftOut } = chooseFiles(post, job.selection);
+  job.ready += files.length;
+  job.leftOut += leftOut;
+  const onlyCover = files.every((file) => file.kind === 'cover');
+  if (!post.accessible) await addPostNote(tables, job, post, 'locked', String(post.fee));
+  else if (onlyCover && leftOut === 0) await addPostNote(tables, job, post, 'empty', '');
+}
+
+async function addPostNote(
+  tables: Tables,
+  job: Job,
+  post: Post,
+  code: NoteCode,
+  detail: string,
+): Promise<void> {
+  const subject: Note['subject'] =
+    job.scope.kind === 'post'
+      ? null
+      : { creatorId: post.creator.id, postId: post.id, title: post.title };
+  await tables.addNote({ jobId: job.id, code, detail, subject });
 }
 
 /** The enlarged pages do not work, so the original ones take their place. */
@@ -291,7 +348,7 @@ async function splitLargePages(tables: Tables, jobId: number): Promise<void> {
 
 /** Names the files collected since the last time and queues them. */
 export function beginSaving(jobId: number, arrangement: Arrangement): Promise<void> {
-  return transact(['jobs', 'posts', 'tasks'], 'readwrite', async (tables) => {
+  return transact(['jobs', 'posts', 'tasks', 'texts'], 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await queueFiles(tables, job, arrangement);
@@ -306,9 +363,12 @@ async function queueFiles(tables: Tables, job: Job, arrangement: Arrangement): P
   const earlier = await tables.ofJob('tasks', job.id);
   const taken = takenPaths(earlier.map((task) => task.path));
   for (const row of rows) {
-    const { files } = planFiles(row.post, planOptions(job, arrangement), taken);
-    for (const file of files) await tables.addTask(newTask(job.id, file));
-    await tables.put('posts', { ...row, queued: 1 });
+    const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
+    for (const file of planFiles(row.post, options, taken)) {
+      const taskId = await tables.addTask(newTask(job.id, file));
+      if (file.text) await tables.put('texts', { taskId, jobId: job.id, ...file.text });
+    }
+    await tables.put('posts', { ...row, state: 'queued' });
   }
 }
 
@@ -322,6 +382,14 @@ export async function endCollecting(tables: Tables, job: Job): Promise<void> {
     await tables.put('finds', { ...find, state: 'read' });
     // It was not read, so it must not count as found either.
     job.found--;
+  }
+  for (const find of await tables.findsIn(job.id, 'comments')) {
+    const row = await tables.get('posts', [job.id, find.order]);
+    if (row) {
+      await addPostNote(tables, job, row.post, 'noComments', '');
+      await keepPost(tables, job, find.order, row.post);
+    }
+    await tables.put('finds', { ...find, state: 'read', request: null });
   }
 }
 
@@ -337,6 +405,7 @@ export async function addStep(tables: Tables, job: Job, step: Step): Promise<voi
     title: '',
     order: job.found++,
     state: 'open',
+    request: null,
   });
   await tables.put('jobs', job);
 }
@@ -349,10 +418,6 @@ function isRunning(job: Job, runnerId: string): boolean {
 async function showLife(tables: Tables, job: Job): Promise<void> {
   const runner = job.runner && { ...job.runner, left: false };
   await tables.put('jobs', { ...job, runner, seenAt: surroundings.now() });
-}
-
-function planOptions(job: Job, arrangement: Arrangement): PlanOptions {
-  return { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
 }
 
 function requestPrefix(jobId: number): string {

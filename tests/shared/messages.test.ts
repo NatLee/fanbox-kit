@@ -5,6 +5,8 @@ import { openReply, receive, Unreachable, type Handlers } from '../../src/shared
 
 const handlers: Handlers<'workshop'> = {
   'blob.selfTest': async () => true,
+  'blob.open': async () => '',
+  'blob.close': async () => null,
   'bench.wake': async () => null,
 };
 const anyone = () => true;

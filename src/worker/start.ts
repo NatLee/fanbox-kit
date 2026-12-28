@@ -1,3 +1,4 @@
+import { outputWords, pickLanguage, translator } from '../locales/index.ts';
 import { currentPlatform, ext } from '../shared/browser.ts';
 import type { Handlers } from '../shared/messages.ts';
 import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
@@ -24,7 +25,12 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
   const resume = () => void equipment().then(({ saver }) => saver.wake(false));
 
   const version = () => ext.runtime.getManifest().version;
-  listen('worker', workerDuties(version, equipment, loadSettings, readSession), fromFanboxPage);
+  const words = () => outputWords(translator(pickLanguage(ext.i18n.getUILanguage())));
+  listen(
+    'worker',
+    workerDuties(version, equipment, loadSettings, readSession, words),
+    fromFanboxPage,
+  );
   // Only Android has a saving tab. On other platforms the browser saves files.
   const needTab = async () => {
     const { platform } = await equipment();
@@ -64,9 +70,19 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
     if (platform === 'firefox-android') {
       return { platform, workshop, saver: createTabSaver(workshop) };
     }
-    const saver = createBrowserSaver(ext.downloads, wakeAt, async (task) =>
-      // Only Firefox can start a download on behalf of a private window.
-      platform === 'firefox' && (await isPrivateJob(task.jobId)) ? { incognito: true } : {},
+    const saver = createBrowserSaver(
+      ext.downloads,
+      wakeAt,
+      async (task) =>
+        // Only Firefox can start a download on behalf of a private window.
+        platform === 'firefox' && (await isPrivateJob(task.jobId)) ? { incognito: true } : {},
+      {
+        open: (text) => workshop.ask('blob.open', text),
+        async close(url) {
+          await workshop.ask('blob.close', { url });
+        },
+        rest: workshop.close,
+      },
     );
     return { platform, workshop, saver };
   }

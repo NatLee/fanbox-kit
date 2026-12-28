@@ -27,9 +27,20 @@ export interface Trouble {
   detail: string;
 }
 
-export type FileKind = 'image' | 'file' | 'cover';
+/** text: written by us, so saving it needs no request. */
+export type FileKind = 'image' | 'file' | 'cover' | 'text';
 
-export interface PlannedFile {
+export interface TextContent {
+  type: 'text/plain' | 'text/html';
+  content: string;
+}
+
+export interface PlannedFile extends FileFacts {
+  /** The content itself when the kind is text, otherwise null. */
+  text: TextContent | null;
+}
+
+export interface FileFacts {
   /** Identifies the content across jobs, independent of its address. */
   assetKey: string;
   kind: FileKind;
@@ -42,11 +53,14 @@ export interface PlannedFile {
   size: number | null;
 }
 
-export interface Task extends PlannedFile {
+/** The content of a text is kept elsewhere, since tasks are read very often. */
+export interface Task extends FileFacts {
   id: number;
   jobId: number;
   state: TaskState;
   urlAt: number;
+  /** The blob address under which a text is being saved. */
+  blobUrl: string | null;
   /** Attempts for the current address. */
   attempts: number;
   retryAt: number;
@@ -82,12 +96,19 @@ export function isOpen(task: Task): boolean {
   return (OPEN_STATES as readonly TaskState[]).includes(task.state);
 }
 
+/** The address the browser is saving from. */
+export function sourceOf(task: Task): string {
+  return task.blobUrl ?? task.urls[task.urlAt] ?? '';
+}
+
 export function newTask(jobId: number, file: PlannedFile): NewTask {
+  const { text: _, ...facts } = file;
   return {
-    ...file,
+    ...facts,
     jobId,
     state: 'waiting',
     urlAt: 0,
+    blobUrl: null,
     attempts: 0,
     retryAt: 0,
     claim: null,

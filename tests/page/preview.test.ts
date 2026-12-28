@@ -17,10 +17,13 @@ import {
 } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
+const t = translator('en');
 const post = readPost(
   postAnswer({
     title: 'What? A/B: "test"',
+    commentCount: 0,
     body: {
+      text: 'See https://example.com/',
       images: [image('one'), image('two')],
       files: [file('f1', 'Notes', 'pdf'), file('f2', 'notes', 'PDF')],
     },
@@ -64,7 +67,7 @@ const variants: Record<string, Partial<Settings>> = {
     },
   },
   'some contents': {
-    contents: { images: 'reduced', attachments: true, cover: false },
+    contents: { ...DEFAULT_SETTINGS.contents, images: 'reduced', cover: false, links: true },
     filter: {
       ...NO_FILTER,
       attachmentName: { on: true, include: ['notes'], exclude: ['f9'] },
@@ -79,7 +82,7 @@ for (const [name, change] of Object.entries(variants)) {
     test(`the preview shows the real names: ${name}, ${platform}`, async () => {
       const settings = { ...DEFAULT_SETTINGS, ...change };
       stored.settings = settings;
-      const preview = previewNames(post, settings, platform, world.now());
+      const preview = previewNames(post, settings, platform, world.now(), t);
       assert.ok(preview.paths.length > 0);
       assert.deepEqual(await savedPaths(platform), preview.paths);
       if (platform === 'firefox-android') {
@@ -96,6 +99,7 @@ test('warns when files of one post get the same name', () => {
       { ...DEFAULT_SETTINGS, naming: { ...DEFAULT_SETTINGS.naming, images } },
       'chrome',
       world.now(),
+      t,
     ).clash;
   assert.equal(clash('<post.title>'), true);
   assert.equal(clash('<post.title> <file.index>'), false);
@@ -104,11 +108,12 @@ test('warns when files of one post get the same name', () => {
 test('the example works in both languages and ignores the filter', () => {
   const settings = {
     ...DEFAULT_SETTINGS,
+    contents: { ...DEFAULT_SETTINGS.contents, links: true, comments: true },
     filter: { ...NO_FILTER, fileType: { on: true, allowed: [] } },
   };
   for (const language of ['en', 'zh-TW'] as const) {
     const { paths, clash } = previewSample(settings, 'chrome', world.now(), translator(language));
-    assert.equal(paths.length, 4);
+    assert.equal(paths.length, 7);
     assert.equal(clash, false);
   }
 });

@@ -7,7 +7,9 @@ import type { Saver } from '../../src/worker/saver.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, openPost, resetWorker } from '../support/worker.ts';
+import type { TextContent } from '../../src/core/plan/task.ts';
+import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
+import { createWorker, direct, openPost, resetWorker, stored } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 type Item = chrome.downloads.DownloadItem;
@@ -84,6 +86,14 @@ let browser: Browser;
 let saver: Saver;
 let askWorker: AskParty<'worker'>;
 
+/** The document that keeps blobs for the worker. */
+let blobs: {
+  opened: ({ url: string } & TextContent)[];
+  closed: string[];
+  rests: number;
+  broken: boolean;
+};
+
 let killWorker = () => {};
 
 function startWorker(): void {
@@ -113,6 +123,21 @@ function startWorker(): void {
       }
     },
     async () => ({}),
+    {
+      async open(text) {
+        if (blobs.broken) throw new Error('no document');
+        const url = `blob:test/${blobs.opened.length + 1}`;
+        blobs.opened.push({ url, ...text });
+        return heard(Promise.resolve(url));
+      },
+      async close(url) {
+        blobs.closed.push(url);
+      },
+      async rest() {
+        assert.equal(browser.running(), 0, 'no transfer may lose its blob');
+        blobs.rests++;
+      },
+    },
   );
   saver = mine;
   browser.onChanged = () => void saver.wake(false);
@@ -127,15 +152,17 @@ async function restartWorker(): Promise<void> {
 }
 
 beforeEach(() => {
+  blobs = { opened: [], closed: [], rests: 0, broken: false };
   world = createWorld();
 });
 
-async function begin(course: Course, images: number, change = {}): Promise<number> {
+async function begin(course: Course, images: number, change = {}, text = ''): Promise<number> {
   await resetWorker(world);
+  if (text !== '') stored.settings = DEFAULT_SETTINGS;
   browser = new Browser(world, course);
   startWorker();
   const { jobId, deliver } = await openPost(askWorker);
-  const body = { images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
+  const body = { text, images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
   const post = readPost(postAnswer({ body, coverImageUrl: '', ...change }), noHtml);
   void deliver(post);
   return jobId;
@@ -246,6 +273,40 @@ test('finds a download again whose number was never stored', async () => {
   await restartWorker();
   assert.equal((await finish()).counts.done, 1);
   assert.equal(browser.starts.length, 1);
+});
+
+test('saves the text of a post through a blob and gives it back', async () => {
+  await begin(() => ({ ms: 500, error: null }), 2, {}, 'Good morning');
+  const job = await finish();
+  assert.equal(job.counts.done, 3);
+  const item = browser.items.find(({ url }) => url.startsWith('blob:'));
+  assert.equal(item?.filename, 'Mira Vale/2026-05-06 Harbour sketches/003 Text.html');
+  assert.equal(blobs.opened.length, 1);
+  assert.equal(blobs.opened[0]?.type, 'text/html');
+  assert.match(blobs.opened[0].content, /src="\.\/001\.png"/);
+  assert.deepEqual(blobs.closed, [blobs.opened[0].url]);
+  assert.ok(blobs.rests > 0);
+});
+
+test('a text survives a stopped worker, wherever it was', async () => {
+  await begin(() => ({ ms: 2_000, error: null }), 1, {}, 'Good morning');
+  let kills = 0;
+  browser.onStart = () => {
+    if (++kills < 3) void restartWorker();
+  };
+  for (let i = 1; i < 30; i++) void world.sleep(i * 130).then(restartWorker);
+  const job = await finish();
+  assert.equal(job.counts.done, 2);
+  assert.equal(browser.items.filter(({ url }) => url.startsWith('blob:')).length, 1);
+});
+
+test('a text that cannot be prepared is tried again later', async () => {
+  await begin(() => ({ ms: 500, error: null }), 0, {}, 'Good morning');
+  blobs.broken = true;
+  await world.pass(MINUTE);
+  assert.equal((await view()).counts.retrying, 1);
+  blobs.broken = false;
+  assert.equal((await finish()).counts.done, 1);
 });
 
 test('stop cancels running files and starts no others', async () => {

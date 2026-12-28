@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
 import type { Post } from '../../src/core/fanbox/post.ts';
+import { outputWords, translator } from '../../src/locales/index.ts';
 import type { AskParty, Handlers, Party } from '../../src/shared/messages.ts';
 import type { Finding, OpenStep, Overview } from '../../src/shared/jobs.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings.ts';
@@ -21,11 +22,19 @@ IDBDatabase.prototype.transaction = function (...options) {
   return transaction;
 };
 
+/** Without the text of posts, which most tests are not about. */
+export const FILES_ONLY: Settings = {
+  ...DEFAULT_SETTINGS,
+  contents: { ...DEFAULT_SETTINGS.contents, body: false },
+};
+
+export const WORDS = outputWords(translator('en'));
+
 /** An empty database and a worker that lives in the simulated world. */
 export async function resetWorker(world: World, seed = 1): Promise<void> {
   await disconnect();
   globalThis.indexedDB = new IDBFactory();
-  stored.settings = DEFAULT_SETTINGS;
+  stored.settings = FILES_ONLY;
   stored.session = 'first';
   let tokens = 0;
   surroundings.now = world.now;
@@ -44,19 +53,21 @@ export function direct<P extends Party>(
 
 /** What the simulated worker finds in its storage; tests may replace it. */
 export const stored: { settings: Settings; session: string } = {
-  settings: DEFAULT_SETTINGS,
+  settings: FILES_ONLY,
   session: 'first',
 };
 
 export function createWorker(saver: Saver, platform: Equipment['platform'] = 'chrome') {
   const workshop: Equipment['workshop'] = {
     ask: () => Promise.reject(new Error('no workshop in this test')),
+    async close() {},
   };
   return workerDuties(
     () => '0.0.0',
     async () => ({ platform, saver, workshop }),
     async () => stored.settings,
     async () => stored.session,
+    () => WORDS,
   );
 }
 

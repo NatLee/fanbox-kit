@@ -18,7 +18,16 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
-  contents: { images: 'original', attachments: true, cover: true },
+  contents: {
+    images: 'original',
+    attachments: true,
+    cover: true,
+    body: true,
+    links: false,
+    // Off, because comments take at least one more request per post.
+    comments: false,
+    textFormat: 'html',
+  },
   filter: NO_FILTER,
   naming: DEFAULT_NAMING,
   autoStart: true,
@@ -52,6 +61,10 @@ export function readSettings(stored: unknown): Settings {
           : usual.contents.images,
       attachments: flag(contents?.['attachments'], usual.contents.attachments),
       cover: flag(contents?.['cover'], usual.contents.cover),
+      body: flag(contents?.['body'], usual.contents.body),
+      links: flag(contents?.['links'], usual.contents.links),
+      comments: flag(contents?.['comments'], usual.contents.comments),
+      textFormat: contents?.['textFormat'] === 'text' ? 'text' : 'html',
     },
     naming: {
       images: template(naming?.['images'], usual.naming.images),
@@ -91,9 +104,6 @@ export function readSettings(stored: unknown): Settings {
 export function layoutFor(platform: Platform): Layout {
   return platform === 'firefox-android' ? 'flat' : 'folders';
 }
-
-/** What a job keeps from the settings at the moment it begins. */
-export type Selection = Pick<PlanOptions, 'contents' | 'filter'>;
 
 export function parseNaming(naming: Settings['naming']): PlanOptions['naming'] {
   return {

@@ -102,7 +102,7 @@ test('a clock that was set back does not block requests for days', () => {
 
 let nextId = 1;
 function task(change: Partial<Task> = {}): Task {
-  const file = { assetKey: 'k', kind: 'image', renamed: false, size: null } as const;
+  const file = { assetKey: 'k', kind: 'image', renamed: false, size: null, text: null } as const;
   return { ...newTask(1, { ...file, urls: ['u'], path: ['p'] }), id: nextId++, ...change };
 }
 
@@ -168,6 +168,20 @@ test('two failures in a row pause every download', () => {
   const saved = { kind: 'saved', bytes: 1, confirmed: true } as const;
   const between = settleTask(task(), once, saved, START, 0).pace;
   assert.equal(settleTask(task(), between, outcome, START, 0).pace.cooling, false);
+});
+
+test('our own texts neither wait for servers nor hide their failures', () => {
+  const pace: Pace = { nextAt: START + 5 * MINUTE, streak: 1, cooling: true };
+  const text = choose([task({ kind: 'text' })], pace);
+  assert.ok(text.kind === 'start');
+  assert.deepEqual(text.pace, pace);
+  for (const outcome of [
+    { kind: 'saved', bytes: 1, confirmed: true },
+    { kind: 'failed', trouble },
+  ] as const) {
+    assert.deepEqual(settleTask(text.task, pace, outcome, START, 0).pace, pace);
+  }
+  assert.equal(choose([task()], pace).kind, 'wait');
 });
 
 test('a missing cover falls back to the smaller version, once', () => {

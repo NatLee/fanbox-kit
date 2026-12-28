@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
-import { planFiles, type PlanOptions } from '../../src/core/plan/files.ts';
+import { chooseFiles, planFiles, type PlanOptions } from '../../src/core/plan/files.ts';
 import { NO_FILTER } from '../../src/core/select/filter.ts';
+import { outputWords, translator } from '../../src/locales/index.ts';
 import { DEFAULT_SETTINGS, parseNaming } from '../../src/shared/settings.ts';
 import { file, image, noHtml, postAnswer } from '../support/fanbox.ts';
 
 const usual: PlanOptions = {
-  contents: DEFAULT_SETTINGS.contents,
+  contents: { ...DEFAULT_SETTINGS.contents, body: false },
+  words: outputWords(translator('en')),
   filter: NO_FILTER,
   naming: parseNaming(DEFAULT_SETTINGS.naming),
   layout: 'folders',
@@ -19,7 +21,9 @@ function plan(
   options: Partial<PlanOptions> = {},
   taken = new Set<string>(),
 ) {
-  return planFiles(readPost(postAnswer(change), noHtml), { ...usual, ...options }, taken);
+  const post = readPost(postAnswer(change), noHtml);
+  const all = { ...usual, ...options };
+  return { files: planFiles(post, all, taken), leftOut: chooseFiles(post, all).leftOut };
 }
 
 const mixed = {
@@ -56,6 +60,24 @@ test('each kind of content can be switched off', () => {
   assert.deepEqual(without({ cover: false }), ['001.png', '002.png', '003 Notes.pdf']);
   assert.deepEqual(without({ attachments: false }), ['000.jpeg', '001.png', '002.png']);
   assert.deepEqual(without({ images: 'none' }), ['000.jpeg', '003 Notes.pdf']);
+});
+
+test('texts follow the other files, with fixed numbers', () => {
+  const contents = { ...usual.contents, body: true, links: true, comments: true };
+  const body = { ...mixed.body, text: 'See https://example.com/' };
+  const texts = (change: Partial<typeof contents>, words = body.text) =>
+    plan({ body: { ...body, text: words } }, { contents: { ...contents, ...change } }).files.filter(
+      (file) => file.kind === 'text',
+    );
+  assert.deepEqual(names(texts({})), ['004 Text.html', '005 Links.txt']);
+  assert.deepEqual(names(texts({ body: false })), ['005 Links.txt']);
+  assert.deepEqual(names(texts({ textFormat: 'text' })), ['004 Text.txt', '005 Links.txt']);
+  assert.deepEqual(texts({}, ''), [], 'pictures alone need no text');
+
+  // The mark changes with the content, but not with the names of files.
+  const [before] = texts({});
+  assert.notEqual(texts({}, 'Edited')[0]?.assetKey, before?.assetKey);
+  assert.equal(texts({ images: 'none' })[0]?.assetKey, before?.assetKey);
 });
 
 test('smaller images use their own address, extension and identity', () => {

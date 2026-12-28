@@ -117,6 +117,7 @@ export function selectionText({ contents, filter }: Settings, t: Translate): str
   if (contents.images === 'none') missing.push(t('contents.images'));
   if (!contents.attachments) missing.push(t('contents.attachments'));
   if (!contents.cover) missing.push(t('contents.cover'));
+  if (!contents.body) missing.push(t('contents.body'));
   if (missing.length > 0) {
     lines.push(t('selection.without', { names: missing.join(t('list.joint')) }));
   }

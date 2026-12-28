@@ -1,9 +1,9 @@
 import type { Post } from '../../core/fanbox/post.ts';
-import type { NewTask, Task, TaskState } from '../../core/plan/task.ts';
+import type { NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { Step } from '../../core/collect/steps.ts';
 import type { CollectState, JobView, Note } from '../../shared/jobs.ts';
-import type { Selection } from '../../shared/settings.ts';
+import type { Selection } from '../../core/plan/files.ts';
 
 /** The page that collects a job. */
 export interface Runner {
@@ -43,9 +43,12 @@ export interface StoredPost {
   jobId: number;
   order: number;
   post: Post;
-  /** A number, because only numbers can be part of an index. */
-  queued: 0 | 1;
+  /** partial: comments are still being read. queued: its files are tasks now. */
+  state: 'partial' | 'ready' | 'queued';
 }
+
+/** What a task of the kind text will write. */
+export type StoredText = TextContent & { taskId: number; jobId: number };
 
 /** An open request for a list. */
 export interface StoredStep {
@@ -61,7 +64,9 @@ export interface Find {
   creatorId: string;
   title: string;
   order: number;
-  state: 'open' | 'read';
+  state: 'open' | 'comments' | 'read';
+  /** The next page of comments, while the state is comments. */
+  request: string | null;
 }
 
 export type StoredNote = Note & { id: number; jobId: number };
@@ -73,6 +78,7 @@ interface Rows {
   notes: StoredNote;
   posts: StoredPost;
   tasks: Task;
+  texts: StoredText;
   /** Single values such as the request permit. */
   meta: { name: string; value: unknown };
 }
@@ -80,7 +86,7 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 3;
+const VERSION = 4;
 
 export const ALL_STORES: StoreName[] = [
   'jobs',
@@ -89,6 +95,7 @@ export const ALL_STORES: StoreName[] = [
   'notes',
   'posts',
   'tasks',
+  'texts',
   'meta',
 ];
 
@@ -147,8 +154,8 @@ export class Tables {
     return (await result(this.#transaction.objectStore('jobs').add(job))) as number;
   }
 
-  addTask(task: NewTask): Promise<IDBValidKey> {
-    return result(this.#transaction.objectStore('tasks').add(task));
+  async addTask(task: NewTask): Promise<number> {
+    return (await result(this.#transaction.objectStore('tasks').add(task))) as number;
   }
 
   addStep(step: Omit<StoredStep, 'id'>): Promise<IDBValidKey> {
@@ -199,8 +206,8 @@ export class Tables {
 
   /** In the order in which they were found. */
   unqueuedPosts(jobId: number): Promise<StoredPost[]> {
-    const index = this.#transaction.objectStore('posts').index('jobQueued');
-    return result(index.getAll(within(jobId, 0)));
+    const index = this.#transaction.objectStore('posts').index('jobState');
+    return result(index.getAll(within(jobId, 'ready')));
   }
 
   /** The same post from any job, oldest job first. */
@@ -226,7 +233,7 @@ export class Tables {
     for (const name of ['posts', 'finds'] as const) {
       await result(this.#transaction.objectStore(name).delete(within(jobId)));
     }
-    for (const name of ['steps', 'notes', 'tasks'] as const) {
+    for (const name of ['steps', 'notes', 'tasks', 'texts'] as const) {
       const store = this.#transaction.objectStore(name);
       for (const key of await result(store.index('job').getAllKeys(jobId))) {
         await result(store.delete(key));
@@ -256,7 +263,9 @@ function connect(): Promise<IDBDatabase> {
     database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
     const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
     posts.createIndex('post', 'post.id');
-    posts.createIndex('jobQueued', ['jobId', 'queued', 'order']);
+    posts.createIndex('jobState', ['jobId', 'state', 'order']);
+    const texts = database.createObjectStore('texts', { keyPath: 'taskId' });
+    texts.createIndex('job', 'jobId');
     const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
     finds.createIndex('jobState', ['jobId', 'state', 'order']);
     database.createObjectStore('meta', { keyPath: 'name' });

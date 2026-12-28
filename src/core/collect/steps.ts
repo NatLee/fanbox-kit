@@ -1,3 +1,4 @@
+import { readComments, type CommentPage } from '../fanbox/comments.ts';
 import type { HtmlNode } from '../fanbox/legacy-html.ts';
 import type { Post } from '../fanbox/post.ts';
 import { readPost } from '../fanbox/read-post.ts';
@@ -23,9 +24,12 @@ export type Step =
   | { kind: 'creator'; creatorId: string; tag: string }
   | { kind: 'pages'; creatorId: string }
   | PageStep
-  | { kind: 'post'; postId: string };
+  | { kind: 'post'; postId: string }
+  /** One page of the comments of a post that was read before. */
+  | { kind: 'comments'; postId: string; request: string };
 
 export type Answer =
+  | ({ kind: 'comments' } & CommentPage)
   | { kind: 'following'; creatorIds: string[] }
   | { kind: 'creator'; number: string }
   | { kind: 'pages'; requests: string[] }
@@ -34,6 +38,8 @@ export type Answer =
 
 /** The most posts one list request can return. */
 const LIST_LIMIT = 300;
+/** Larger pages may work, but that is not known. */
+const COMMENTS_PER_PAGE = 10;
 
 export function firstStep(scope: Scope): Step {
   switch (scope.kind) {
@@ -59,6 +65,7 @@ export function requestOf(step: Step): string {
     case 'pages':
       return `post.paginateCreator?creatorId=${encodeURIComponent(step.creatorId)}`;
     case 'list':
+    case 'comments':
       return step.request;
     case 'post':
       return `post.info?postId=${encodeURIComponent(step.postId)}`;
@@ -82,7 +89,21 @@ export function readAnswer(
       return { kind: 'list', ...readPostList(json) };
     case 'post':
       return { kind: 'post', post: readPost(json, parseHtml) };
+    case 'comments':
+      return { kind: 'comments', ...readComments(json) };
   }
+}
+
+/** The first page of comments, or null when it is known that there are none. */
+export function firstComments(post: Post): string | null {
+  if (!post.accessible || post.commentCount === 0) return null;
+  const postId = encodeURIComponent(post.id);
+  return `post.getComments?postId=${postId}&offset=0&limit=${COMMENTS_PER_PAGE}`;
+}
+
+export function nextComments(request: string, page: CommentPage): string | null {
+  // A page without comments, or one that leads to itself, would never end.
+  return page.comments.length === 0 || page.next === request ? null : page.next;
 }
 
 /** The further list requests an answer leads to. Posts are handled separately. */

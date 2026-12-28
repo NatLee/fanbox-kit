@@ -11,7 +11,15 @@ test('nothing stored gives the defaults', () => {
 test('valid settings come back unchanged', () => {
   const settings: Settings = {
     version: 1,
-    contents: { images: 'reduced', attachments: false, cover: false },
+    contents: {
+      images: 'reduced',
+      attachments: false,
+      cover: false,
+      body: false,
+      links: true,
+      comments: true,
+      textFormat: 'text',
+    },
     naming: { images: '<post.id>', others: 'x/<file.name>' },
     autoStart: false,
     filter: {
@@ -39,7 +47,7 @@ test('one broken value does not spoil the others', () => {
       title: { on: true, include: ['ok', '', {}, 'x'.repeat(999)], exclude: 'text' },
     },
   });
-  assert.deepEqual(settings.contents, { images: 'original', attachments: true, cover: false });
+  assert.deepEqual(settings.contents, { ...DEFAULT_SETTINGS.contents, cover: false });
   assert.equal(settings.naming.images, DEFAULT_SETTINGS.naming.images);
   assert.equal(settings.naming.others, '<post.id>');
   assert.equal(settings.autoStart, true);

@@ -75,6 +75,36 @@ function ContentsFields({ settings, t, onChange }: SettingsSectionProps) {
         onChange={(cover) => change({ cover })}
       />
       <Toggle
+        label={t('contents.body')}
+        checked={contents.body}
+        onChange={(body) => change({ body })}
+      />
+      <Toggle
+        label={t('contents.links')}
+        checked={contents.links}
+        onChange={(links) => change({ links })}
+      />
+      <Toggle
+        label={t('contents.comments')}
+        checked={contents.comments}
+        onChange={(comments) => change({ comments })}
+      />
+      {contents.comments && <p class="note">{t('contents.commentsHint')}</p>}
+      {(contents.body || contents.comments) && (
+        <label class="field">
+          <span>{t('contents.textFormat')}</span>
+          <select
+            value={contents.textFormat}
+            onChange={(event) =>
+              change({ textFormat: event.currentTarget.value === 'text' ? 'text' : 'html' })
+            }
+          >
+            <option value="html">{t('contents.textFormat.html')}</option>
+            <option value="text">{t('contents.textFormat.text')}</option>
+          </select>
+        </label>
+      )}
+      <Toggle
         label={t('settings.autoStart')}
         checked={settings.autoStart}
         onChange={(autoStart) => onChange({ ...settings, autoStart })}
@@ -84,7 +114,7 @@ function ContentsFields({ settings, t, onChange }: SettingsSectionProps) {
   );
 }
 
-const SHOWN_PATHS = 6;
+const SHOWN_PATHS = 8;
 
 function NamingFields({ settings, platform, known, t, onChange }: SettingsSectionProps) {
   const { naming } = settings;
@@ -92,7 +122,7 @@ function NamingFields({ settings, platform, known, t, onChange }: SettingsSectio
     onChange({ ...settings, naming: { ...naming, ...part } });
   const now = Date.now();
   const { paths, clash } = known
-    ? previewNames(known, settings, platform, now)
+    ? previewNames(known, settings, platform, now, t)
     : previewSample(settings, platform, now, t);
 
   return (

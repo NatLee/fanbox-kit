@@ -1,7 +1,8 @@
 import { readFileStatus } from '../core/pacing/interrupts.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
-import type { Task } from '../core/plan/task.ts';
+import type { Task, TextContent } from '../core/plan/task.ts';
 import { describeError, type AskParty } from '../shared/messages.ts';
+import { textBlob } from './duties.ts';
 
 /** Collects a file while it arrives. */
 export interface Sink {
@@ -39,6 +40,7 @@ export async function carry(
   tools: Tools,
   task: Task,
   claim: string,
+  text: TextContent | null,
   leaving: AbortSignal,
   onProgress: (progress: Progress) => void,
 ): Promise<CarryResult> {
@@ -71,7 +73,16 @@ export async function carry(
 
   let sink: Sink | null = null;
   let file: Blob | null = null;
+  // On Android the path was planned as a single name.
+  const name = task.path.at(-1)!;
   const work = async (): Promise<SaveOutcome> => {
+    if (text) {
+      file = textBlob(text);
+      await beat();
+      signal.throwIfAborted();
+      tools.hand(file, name);
+      return { kind: 'saved', bytes: file.size, confirmed: false };
+    }
     const response = await tools.fetchFile(task.urls[task.urlAt]!, signal);
     const refusal = readFileStatus(response.status);
     if (refusal || !response.body) {
@@ -82,8 +93,6 @@ export async function carry(
     const exact = length > 0 && !response.headers.get('Content-Encoding');
     if (exact) progress.total = length;
 
-    // On Android the path was planned as a single name.
-    const name = task.path.at(-1)!;
     try {
       sink = await tools.openSink(name);
     } catch (error) {
@@ -125,7 +134,9 @@ export async function carry(
   const kept = sink as Sink | null;
   if (outcome.kind !== 'saved') await kept?.discard().catch(() => {});
   await tools.askDispatch('task.finish', { taskId: task.id, claim, outcome }).catch(() => {});
-  return { outcome, file, sink: outcome.kind === 'saved' ? kept : null };
+  return outcome.kind === 'saved'
+    ? { outcome, file, sink: kept }
+    : { outcome, file: null, sink: null };
 }
 
 function networkTrouble(detail: string): SaveOutcome {

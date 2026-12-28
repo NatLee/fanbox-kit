@@ -13,6 +13,21 @@ export function pickLanguage(browserLanguage: string): Language {
   return /^zh\b/i.test(browserLanguage) ? 'zh-TW' : 'en';
 }
 
+/** The words that saved texts and their names contain. */
+export function outputWords(t: Translate) {
+  return {
+    body: t('output.body'),
+    links: t('output.links'),
+    comments: t('output.comments'),
+    image: t('output.image'),
+    file: t('output.file'),
+    notSaved: t('output.notSaved'),
+    missing: t('output.missing'),
+    originalPost: t('output.originalPost'),
+    deletedUser: t('output.deletedUser'),
+  };
+}
+
 export function translator(language: Language): Translate {
   const catalog = catalogs[language];
   return (phrase, values = {}) =>

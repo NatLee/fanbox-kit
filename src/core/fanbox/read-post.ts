@@ -25,11 +25,12 @@ export function readPost(response: unknown, parseHtml: (html: string) => HtmlNod
   return {
     ...readSummary(post),
     accessible: body !== null,
+    comments: [],
     ...(body ? readBody(body, parseHtml) : { blocks: [], assets: [] }),
   };
 }
 
-export type PostSummary = Omit<Post, 'accessible' | 'blocks' | 'assets'>;
+export type PostSummary = Omit<Post, 'accessible' | 'blocks' | 'assets' | 'comments'>;
 
 /** The facts that lists of posts contain as well. */
 export function readSummary(post: Fields): PostSummary {
@@ -50,6 +51,7 @@ export function readSummary(post: Fields): PostSummary {
     publishedAt: text(post['publishedDatetime']),
     tags: Array.isArray(post['tags']) ? post['tags'].map(text).filter(Boolean) : [],
     cover: isFanboxFile(cover) ? { original: fullSizeCover(cover), reduced: cover } : null,
+    commentCount: count(post['commentCount']),
   };
 }
 

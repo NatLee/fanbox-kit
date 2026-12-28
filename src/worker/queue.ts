@@ -6,17 +6,21 @@ import {
   type Pace,
   type SaveOutcome,
 } from '../core/pacing/shipment.ts';
-import { ACTIVE_STATES, isActive, type Task } from '../core/plan/task.ts';
+import { ACTIVE_STATES, isActive, type Task, type TextContent } from '../core/plan/task.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
 import { PACE } from './jobs.ts';
 import { transact, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
+type Claim =
+  | { kind: 'start'; task: Task; claim: string }
+  | Exclude<ClaimAnswer, { kind: 'start' }>;
+
 /**
  * Decides which file may be saved next. Both ways of saving, the downloads API
  * and the Android tab, get their work here, so the limits hold for either.
  */
-export function claimTask(): Promise<ClaimAnswer> {
+export function claimTask(): Promise<Claim> {
   return transact(['tasks', 'meta'], 'readwrite', async (tables) => {
     const tasks = [
       ...(await activeTasks(tables)),
@@ -34,6 +38,16 @@ export function claimTask(): Promise<ClaimAnswer> {
   });
 }
 
+/** What a task of the kind text writes; null for every other kind. */
+export function readText(task: Task): Promise<TextContent | null> {
+  if (task.kind !== 'text') return Promise.resolve(null);
+  return transact(['texts'], 'readonly', async (tables) => {
+    const row = await tables.get('texts', task.id);
+    if (!row) throw new Error('the text is missing');
+    return { type: row.type, content: row.content };
+  });
+}
+
 /** Ignores reports about an earlier attempt or a stopped task. */
 export function finishTask(taskId: number, claim: string, outcome: SaveOutcome): Promise<void> {
   return transact(['tasks', 'meta'], 'readwrite', async (tables) => {
@@ -46,7 +60,7 @@ export function finishTask(taskId: number, claim: string, outcome: SaveOutcome):
 export function recordProgress(
   taskId: number,
   claim: string,
-  change: Partial<Pick<Task, 'received' | 'total' | 'downloadId'>>,
+  change: Partial<Pick<Task, 'received' | 'total' | 'downloadId' | 'blobUrl'>>,
 ): Promise<boolean> {
   return transact(['tasks'], 'readwrite', async (tables) => {
     const task = await tables.get('tasks', taskId);

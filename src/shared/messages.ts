@@ -1,7 +1,7 @@
 import type { Post } from '../core/fanbox/post.ts';
 import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
-import type { Task } from '../core/plan/task.ts';
+import type { Task, TextContent } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from './browser.ts';
 import type { Finding, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
@@ -51,6 +51,9 @@ export interface Contract {
   };
   workshop: {
     'blob.selfTest': { ask: null; answer: boolean };
+    /** Blobs cannot be sent, so text goes in and an address comes out. */
+    'blob.open': { ask: TextContent; answer: string };
+    'blob.close': { ask: { url: string }; answer: null };
     /** Tells the saving tab that there may be something to do. */
     'bench.wake': { ask: null; answer: null };
   };
@@ -67,7 +70,8 @@ export interface StatusReport {
 }
 
 export type ClaimAnswer =
-  | { kind: 'start'; task: Task; claim: string }
+  /** `text` is the content itself, for files that are not fetched. */
+  | { kind: 'start'; task: Task; claim: string; text: TextContent | null }
   | { kind: 'wait'; until: number }
   | { kind: 'full' }
   | { kind: 'idle' };

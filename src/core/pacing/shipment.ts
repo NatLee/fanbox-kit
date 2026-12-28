@@ -46,16 +46,15 @@ export function chooseNext(
   const best = candidates[0];
   if (!best) return { kind: 'idle' };
 
-  const readyAt = Math.max(best.readyAt, withinReach(before.nextAt, now));
+  // A text comes from ourselves, so no server has to be spared.
+  const local = best.task.kind === 'text';
+  const readyAt = Math.max(best.readyAt, local ? 0 : withinReach(before.nextAt, now));
   if (readyAt > now) return { kind: 'wait', until: readyAt };
 
+  const nextAt = now + interval(LIMITS.downloadIntervalMs, random);
   return {
     kind: 'start',
-    pace: {
-      ...before,
-      nextAt: now + interval(LIMITS.downloadIntervalMs, random),
-      cooling: false,
-    },
+    pace: local ? before : { ...before, nextAt, cooling: false },
     task: {
       ...best.task,
       state: 'starting',
@@ -64,12 +63,25 @@ export function chooseNext(
       claimedAt: now,
       heartbeatAt: now,
       downloadId: null,
+      blobUrl: null,
       received: 0,
     },
   };
 }
 
 export function settleTask(
+  task: Task,
+  pace: Pace,
+  outcome: SaveOutcome,
+  now: number,
+  random: number,
+): { task: Task; pace: Pace } {
+  const after = decide(task, pace, outcome, now, random);
+  // How a text fares says nothing about the server.
+  return task.kind === 'text' ? { ...after, pace } : after;
+}
+
+function decide(
   task: Task,
   pace: Pace,
   outcome: SaveOutcome,

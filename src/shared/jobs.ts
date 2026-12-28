@@ -5,7 +5,7 @@ import type { Platform } from './browser.ts';
 
 /** An open step of a job, with the key under which it is stored. */
 export interface OpenStep {
-  key: { list: number } | { post: string };
+  key: { list: number } | { post: string } | { comments: string };
   step: Step;
 }
 
@@ -19,9 +19,10 @@ export type ProblemCode = 'gone' | 'login' | 'unreadable' | 'gaveUp';
 
 /**
  * locked: no permission. empty: the post contains no files. filtered: the only
- * post of the job fails a filter, named in the detail.
+ * post of the job fails a filter, named in the detail. noComments: not all of
+ * the comments could be read.
  */
-export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered';
+export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered' | 'noComments';
 
 export interface Note {
   code: NoteCode;

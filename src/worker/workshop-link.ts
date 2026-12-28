@@ -11,6 +11,8 @@ export interface WorkshopLink {
     topic: T,
     data: Ask<'workshop', T>,
   ): Promise<Answer<'workshop', T>>;
+  /** Gives back its memory. It is opened again when needed. */
+  close(): Promise<void>;
 }
 
 /**
@@ -20,10 +22,15 @@ export interface WorkshopLink {
  */
 export function linkWorkshop(platform: Platform, local: Handlers<'workshop'>): WorkshopLink {
   if (platform === 'firefox') {
-    return { ask: (topic, data) => local[topic](data, {}) };
+    return { ask: (topic, data) => local[topic](data, {}), async close() {} };
   }
   const open = platform === 'chrome' ? openOffscreen : openTab;
-  return { ask: (topic, data) => askRemote(open, topic, data) };
+  return {
+    ask: (topic, data) => askRemote(open, topic, data),
+    async close() {
+      if (platform === 'chrome') await ext.offscreen.closeDocument();
+    },
+  };
 }
 
 let opening: Promise<void> | null = null;

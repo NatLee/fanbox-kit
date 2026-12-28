@@ -5,11 +5,17 @@ import { NO_FILTER, type Filter } from '../../src/core/select/filter.ts';
 import type { Line, RawAnswer } from '../../src/page/api-client.ts';
 import { collectJob } from '../../src/page/collect.ts';
 import type { JobView, OpenMode } from '../../src/shared/jobs.ts';
-import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { noHtml } from '../support/fanbox.ts';
 import { Site } from '../support/site.ts';
-import { createWorker, direct, idleSaver, resetWorker, stored } from '../support/worker.ts';
+import {
+  createWorker,
+  direct,
+  FILES_ONLY,
+  idleSaver,
+  resetWorker,
+  stored,
+} from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -98,7 +104,7 @@ function assertPace(): void {
 }
 
 function useFilter(filter: Partial<Filter>): void {
-  stored.settings = { ...DEFAULT_SETTINGS, filter: { ...NO_FILTER, ...filter } };
+  stored.settings = { ...FILES_ONLY, filter: { ...NO_FILTER, ...filter } };
 }
 
 const localDay = (time: number) => {
@@ -223,6 +229,58 @@ test('posts without access are not requested, but noted with their cover', async
   assert.equal(job.counts.waiting, 2 + 4 * 2);
 });
 
+test('comments are read page by page and saved with their post', async () => {
+  site.fill('mira', 4, 100);
+  site.comments = { 101: 23, 102: 3 };
+  const contents = { ...FILES_ONLY.contents, comments: true };
+  stored.settings = { ...FILES_ONLY, contents };
+  await openPage().open(MIRA);
+  const [job] = await until(isOver);
+  // Posts without comments are known from their count.
+  assert.equal(site.requests('post.getComments?postId=101').length, 3);
+  assert.equal(site.requests('post.getComments').length, 4);
+  assert.equal(job?.counts.waiting, 4 * 2 + 2);
+  assert.deepEqual(job.notes, []);
+  assert.equal((await askWorker('post.recall', { postId: '101' }))?.comments.length, 23);
+  assertPace();
+});
+
+test('a post is saved even if its comments fail, and a page can take over', async () => {
+  site.fill('mira', 3, 100);
+  site.comments = { 100: 5, 101: 25, 102: 5 };
+  stored.settings = { ...FILES_ONLY, contents: { ...FILES_ONLY.contents, comments: true } };
+  site.trouble = (request) => (request.includes('getComments?postId=100') ? bad : null);
+  const first = openPage(5);
+  await first.open(MIRA);
+  // Leaves in the middle of the comments of the second post.
+  await world.runUntil(() => site.requests('post.getComments?postId=101').length === 2);
+  await world.pass(1_000);
+  await first.leave();
+  await openPage(5).adopt();
+  const [job] = await until(isOver);
+  assert.equal(job?.collect, 'collected');
+  assert.equal(job.counts.waiting, 3 * 2 + 2);
+  assert.deepEqual(job.notes.map((note) => [note.code, note.subject?.postId]), [
+    ['noComments', '100'],
+  ]);
+  assert.equal((await askWorker('post.recall', { postId: '101' }))?.comments.length, 25);
+  assertPace();
+});
+
+test('stopping within the comments keeps the post', async () => {
+  site.fill('mira', 1, 100);
+  site.comments = { 100: 95 };
+  stored.settings = { ...FILES_ONLY, contents: { ...FILES_ONLY.contents, comments: true } };
+  await openPage().open(MIRA);
+  await world.pass(40_000);
+  await askWorker('job.stopReading', { jobId: (await jobs())[0]!.id });
+  const [job] = await jobs();
+  assert.equal(job?.collect, 'stopped');
+  assert.equal(job.ready, 3);
+  assert.deepEqual(job.notes.map((note) => note.code), ['noComments']);
+  assert.deepEqual(job.progress, { read: 1, found: 1, lists: 0 });
+});
+
 test('one bad post is skipped, the others are collected', async () => {
   site.fill('mira', 8, 100);
   site.trouble = (request) => {
@@ -341,7 +399,7 @@ test('stop reading keeps what was collected', async () => {
 test('saving can begin early, and the rest follows with unique names', async () => {
   site.fill('mira', 10, 100);
   stored.settings = {
-    ...DEFAULT_SETTINGS,
+    ...FILES_ONLY,
     naming: { images: '<creator.id>', others: '<creator.id>' },
   };
   await openPage().open(MIRA);
@@ -437,7 +495,7 @@ test('asks before starting next to unfinished work', async () => {
   site.fill('mira', 4, 100);
   site.fill('noor', 2, 900);
   const NOOR: Scope = { kind: 'creator', creatorId: 'noor' };
-  stored.settings = { ...DEFAULT_SETTINGS, autoStart: false };
+  stored.settings = { ...FILES_ONLY, autoStart: false };
   const page = openPage();
   assert.equal(await page.open(MIRA), 'opened');
   assert.equal(await page.open(MIRA), 'alreadyRunning');

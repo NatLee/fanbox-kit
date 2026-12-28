@@ -1,3 +1,5 @@
+import type { Words } from '../core/document/words.ts';
+import type { Arrangement } from '../core/plan/files.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Handlers } from '../shared/messages.ts';
 import { layoutFor, parseNaming, type Settings } from '../shared/settings.ts';
@@ -7,7 +9,6 @@ import {
   nextStep,
   requestForJob,
   settleRequest,
-  type Arrangement,
 } from './collecting.ts';
 import {
   adoptJobs,
@@ -39,6 +40,8 @@ export function workerDuties(
   settings: () => Promise<Settings>,
   /** Stays the same until the browser is closed. */
   session: () => Promise<string>,
+  /** For saved texts, in the language of the user. */
+  words: () => Words,
 ): Handlers<'worker'> {
   /** Does nothing for a job without files, so that no tab opens in vain. */
   const save = async (jobId: number) => {
@@ -53,6 +56,7 @@ export function workerDuties(
   const arrange = async ({ naming }: Settings): Promise<Arrangement> => ({
     naming: parseNaming(naming),
     layout: layoutFor((await equipment()).platform),
+    words: words(),
   });
 
   return {

@@ -1,3 +1,5 @@
+import type { Comment } from './comments.ts';
+
 /** Our own model of a post. Every Fanbox format is converted into it. */
 export interface Post {
   id: string;
@@ -13,6 +15,10 @@ export interface Post {
   blocks: Block[];
   /** In the order in which they appear in the post. */
   assets: Asset[];
+  /** Null when Fanbox does not tell. */
+  commentCount: number | null;
+  /** Empty until they were read, which takes requests of their own. */
+  comments: Comment[];
 }
 
 export interface Asset {

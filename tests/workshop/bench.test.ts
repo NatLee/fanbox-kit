@@ -6,7 +6,8 @@ import { createTabSaver, dispatchDuties } from '../../src/worker/tab-saver.ts';
 import { createBench, type BenchTools, type BenchView } from '../../src/workshop/bench.ts';
 import { memorySink } from '../../src/workshop/sinks.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, openPost, resetWorker } from '../support/worker.ts';
+import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
+import { createWorker, direct, openPost, resetWorker, stored } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -18,7 +19,10 @@ let failures: { url: string; at: number }[];
 let running: number;
 let handed: { name: string; text: string }[];
 
-const saver = createTabSaver({ ask: () => Promise.reject(new Error('no tab')) });
+const saver = createTabSaver({
+  ask: () => Promise.reject(new Error('no tab')),
+  async close() {},
+});
 // Opening a tab is not simulated; the tests start benches themselves.
 const askWorker = direct(createWorker({ ...saver, async wake() {} }, 'firefox-android'));
 
@@ -66,9 +70,9 @@ function openTab(answer: Answer, change: Partial<BenchTools> = {}) {
   return { ...bench, tab };
 }
 
-async function deliver(images: number): Promise<number> {
+async function deliver(images: number, text = ''): Promise<number> {
   const opened = await openPost(askWorker);
-  const body = { images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
+  const body = { text, images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
   const post = readPost(postAnswer({ body, coverImageUrl: '' }), noHtml);
   await opened.deliver(post);
   return opened.jobId;
@@ -111,6 +115,20 @@ test('hands every file to the browser within the same limits', async () => {
     text: 'data',
   });
   assertLimits();
+});
+
+test('hands over texts without fetching anything', async () => {
+  stored.settings = DEFAULT_SETTINGS;
+  await deliver(1, 'Good morning');
+  openTab(() => ({ ms: 1_000, status: 200 }));
+  const job = await finish();
+  assert.equal(job.counts.handed, 2);
+  assert.equal(starts.length, 1);
+  const page = handed.find(({ name }) => name.endsWith('.html'));
+  assert.equal(page?.name, 'Mira Vale - 2026-05-06 Harbour sketches - 002 Text.html');
+  assert.match(page.text, /<p>Good morning<\/p>/);
+  // The picture lies next to the page, under its joined name.
+  assert.match(page.text, /src="\.\/Mira%20Vale%20-%202026-05-06%20Harbour%20sketches%20-%20001\.png"/);
 });
 
 test('two open tabs share the limits', async () => {

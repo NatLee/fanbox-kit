@@ -1,5 +1,5 @@
 import type { Handlers } from '../shared/messages.ts';
-import { claimTask, finishTask, reclaimSilentTasks, recordProgress } from './queue.ts';
+import { claimTask, finishTask, readText, reclaimSilentTasks, recordProgress } from './queue.ts';
 import type { Saver } from './saver.ts';
 import type { WorkshopLink } from './workshop-link.ts';
 
@@ -23,7 +23,8 @@ export function createTabSaver(workshop: WorkshopLink): Saver {
 export const dispatchDuties: Handlers<'dispatch'> = {
   async 'task.claim'() {
     await reclaimSilentTasks();
-    return claimTask();
+    const next = await claimTask();
+    return next.kind === 'start' ? { ...next, text: await readText(next.task) } : next;
   },
   async 'task.progress'({ taskId, claim, received, total }) {
     return { keepGoing: await recordProgress(taskId, claim, { received, total }) };
