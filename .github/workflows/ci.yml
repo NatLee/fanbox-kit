@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npm run package
+      # The Chrome Web Store only accepts a ZIP with manifest.json at its root
+      - name: Verify the packages
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for zip in release/*.zip; do
+            unzip -tq "$zip"
+            packed=$(unzip -p "$zip" manifest.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+            test "$packed" = "$version" || { echo "$zip has version $packed, expected $version"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: release/*.zip
+          if-no-files-found: error
