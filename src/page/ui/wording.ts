@@ -87,7 +87,14 @@ export function noteSubject({ subject }: Note): { label: string; address: string
   };
 }
 
-const FINISHED = new Set<TaskState>(['skipped', 'done', 'handed', 'failed', 'canceled']);
+const FINISHED = new Set<TaskState>([
+  'skipped',
+  'packed',
+  'done',
+  'handed',
+  'failed',
+  'canceled',
+]);
 
 function sum(jobs: JobView[], wanted: (state: TaskState) => boolean): number {
   return jobs

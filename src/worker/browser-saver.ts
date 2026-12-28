@@ -1,12 +1,15 @@
 import { readInterrupt } from '../core/pacing/interrupts.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
-import { sourceOf, type Task, type TextContent } from '../core/plan/task.ts';
+import { isLocal, sourceOf, type Task, type TextContent } from '../core/plan/task.ts';
+import type { ArchiveEntry } from '../shared/archive.ts';
 import type { Platform } from '../shared/browser.ts';
 import { describeError } from '../shared/messages.ts';
 import type { SavingRules, Settings } from '../shared/settings.ts';
+import { hasPackWork, readArchive, readKept } from './packs.ts';
 import {
   claimTask,
   finishTask,
+  hasOpenTasks,
   readActiveTasks,
   readHold,
   readText,
@@ -47,10 +50,15 @@ export function conflictOptions(
     : { conflictAction: 'prompt', saveAs: false };
 }
 
-/** Turns our own texts into something the browser can download. */
+/** The workshop turns what we make into something the browser can download. */
 export interface Blobs {
   open(text: TextContent): Promise<string>;
+  openArchive(entries: ArchiveEntry[]): Promise<{ url: string } | { missing: number[] }>;
   close(url: string): Promise<void>;
+  /** Lets the workshop fetch files for archives, unless it does already. */
+  pack(): Promise<void>;
+  /** Removes contents of archives that are saved. */
+  tidy(): Promise<void>;
   /** Nothing is being saved any more. */
   rest(): Promise<void>;
 }
@@ -72,30 +80,47 @@ export function createBrowserSaver(
     const pause = (await readHold()) === 'user';
     let nextTurn = Infinity;
     for (const task of await readActiveTasks()) {
-      nextTurn = Math.min(nextTurn, await catchUp(task, pause));
+      // The workshop reports about files it packs by itself.
+      if (task.mode === 'direct') nextTurn = Math.min(nextTurn, await catchUp(task, pause));
     }
     for (;;) {
       // Transfers that were paused go on before anything new begins.
       const next: Awaited<ReturnType<typeof claimTask>> =
-        nextTurn < Infinity ? { kind: 'wait', until: nextTurn } : await claimTask(await rules());
+        nextTurn < Infinity
+          ? { kind: 'wait', until: nextTurn }
+          : await claimTask(await rules(), ['direct']);
       if (next.kind === 'start') {
         await launch(next.task, next.claim);
         continue;
       }
+      const packing = await hasPackWork();
+      if (packing && next.kind !== 'held') await blobs.pack().catch(() => {});
       const recheck = surroundings.now() + RECHECK_MS;
-      const active = (await readActiveTasks()).length > 0;
+      const active = packing || (await readActiveTasks()).length > 0;
       if (next.kind === 'wait') wakeAt(active ? Math.min(next.until, recheck) : next.until);
       else wakeAt(active ? recheck : null);
-      if (next.kind === 'idle' && !active) await blobs.rest().catch(() => {});
+      if (!(await hasOpenTasks())) {
+        if ((await readKept()) !== null) await blobs.tidy().catch(() => {});
+        await blobs.rest().catch(() => {});
+      }
       return;
     }
   };
 
-  /** Returns null when the text cannot be saved now. */
-  const openText = async (task: Task, claim: string): Promise<string | null> => {
+  /** Returns null when a text or archive cannot be saved now. */
+  const openOwn = async (task: Task, claim: string): Promise<string | null> => {
     try {
-      const text = await readText(task);
-      const blobUrl = await blobs.open(text!);
+      let blobUrl: string;
+      if (task.kind === 'archive') {
+        const opened = await blobs.openArchive(await readArchive(task));
+        if ('missing' in opened) {
+          await finishTask(task.id, claim, { kind: 'incomplete', missing: opened.missing });
+          return null;
+        }
+        blobUrl = opened.url;
+      } else {
+        blobUrl = await blobs.open((await readText(task))!);
+      }
       // Noted first, so that the download can be recognized after a restart.
       if (await recordProgress(task.id, claim, { blobUrl })) return blobUrl;
       await blobs.close(blobUrl).catch(() => {});
@@ -108,7 +133,7 @@ export function createBrowserSaver(
   };
 
   const launch = async (task: Task, claim: string) => {
-    const url = task.kind === 'text' ? await openText(task, claim) : sourceOf(task);
+    const url = isLocal(task) ? await openOwn(task, claim) : sourceOf(task);
     if (url === null) return;
     try {
       const downloadId = await downloads.download({

@@ -25,6 +25,8 @@ export function outputWords(t: Translate) {
     missing: t('output.missing'),
     originalPost: t('output.originalPost'),
     deletedUser: t('output.deletedUser'),
+    supporting: t('output.supporting'),
+    following: t('output.following'),
   };
 }
 

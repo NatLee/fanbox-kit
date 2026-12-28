@@ -23,6 +23,7 @@ import {
   isInterrupted,
   PERMIT,
 } from './collecting.ts';
+import { dropPacks, markUntidy, sealIfComplete } from './packs.ts';
 import { HOLD, PACE, QUOTA } from './queue.ts';
 import { ALL_STORES, transact, type Job, type Runner, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
@@ -80,6 +81,9 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       found: 0,
       filteredOut: 0,
       leftOut: 0,
+      packing: null,
+      archives: 0,
+      dropped: false,
     };
     const jobId = await tables.addJob(fresh);
     // Numbers begin again when the database was rebuilt.
@@ -161,20 +165,29 @@ export function stopCollecting(jobId: number): Promise<void> {
   });
 }
 
-/** Running transfers are only marked here; the saver ends them. */
+/**
+ * Running transfers are only marked here; the saver ends them. What is packed
+ * already was downloaded, so its archive is still saved.
+ */
 export function stopJob(jobId: number): Promise<void> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await endCollecting(tables, job);
     await tables.put('jobs', job);
-    await cancelFiles(tables, jobId);
+    await cancelFiles(tables, jobId, 'keepArchives');
+    await sealIfComplete(tables, jobId);
   });
 }
 
-async function cancelFiles(tables: Tables, jobId: number): Promise<void> {
+async function cancelFiles(
+  tables: Tables,
+  jobId: number,
+  archives: 'keepArchives' | 'dropArchives',
+): Promise<void> {
   for (const state of OPEN_STATES) {
     for (const task of await tables.tasksOfJobIn(jobId, state)) {
+      if (task.kind === 'archive' && archives === 'keepArchives') continue;
       if (state === 'starting' || state === 'moving') {
         await tables.put('tasks', { ...task, stopping: true });
       } else {
@@ -188,11 +201,13 @@ async function cancelFiles(tables: Tables, jobId: number): Promise<void> {
 async function dropJob(tables: Tables, job: Job): Promise<void> {
   await endCollecting(tables, job);
   job.ready = 0;
+  job.dropped = true;
   for (const row of await tables.unqueuedPosts(job.id)) {
     await tables.put('posts', { ...row, state: 'queued' });
   }
   await tables.put('jobs', job);
-  await cancelFiles(tables, job.id);
+  await cancelFiles(tables, job.id, 'dropArchives');
+  await dropPacks(tables, job.id);
   if (!(await hasTasks(tables, job.id, ACTIVE_STATES))) await removeJob(tables, job.id);
 }
 
@@ -210,7 +225,11 @@ export function saveAgain(jobId: number, taskIds: number[] | null): Promise<void
     const tasks: Task[] = taskIds === null ? await tables.tasksOfJobIn(jobId, 'skipped') : [];
     for (const id of taskIds ?? []) {
       const task = await tables.get('tasks', id);
-      if (task?.jobId === jobId && !isOpen(task)) tasks.push(task);
+      if (task?.jobId !== jobId || isOpen(task) || task.state === 'packed') continue;
+      // The contents of a saved archive are gone, so it is made anew.
+      const saved = task.state === 'done' || task.state === 'handed';
+      if (task.kind !== 'archive' || !saved) tasks.push(task);
+      else tasks.push(...(await tables.filesOfPack(task.packId!)));
     }
     for (const task of tasks) await tables.put('tasks', renewTask(task));
   });
@@ -274,6 +293,7 @@ const SHOWN_FIRST: TaskState[] = [
   'failed',
   'retrying',
   'waiting',
+  'packed',
   'handed',
   'done',
   'skipped',
@@ -315,6 +335,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     filteredOut: job.filteredOut,
     leftOut: job.leftOut,
     privateWindow: job.privateWindow,
+    packing: job.packing !== null,
     counts,
     ready: job.ready,
     files: tasks.map((task) => ({
@@ -341,7 +362,7 @@ function isBusy(job: Job, now: number): boolean {
 /** Something would be lost if the job disappeared now. */
 async function isUnfinished(tables: Tables, job: Job, now: number): Promise<boolean> {
   if (job.collect === 'collecting' || job.collect === 'paused' || job.ready > 0) return true;
-  return isBusy(job, now) || hasTasks(tables, job.id, OPEN_STATES);
+  return isBusy(job, now) || hasTasks(tables, job.id, [...OPEN_STATES, 'packed']);
 }
 
 /** Finished without anything the user should still see. */
@@ -364,6 +385,7 @@ async function hasTasks(
 }
 
 async function removeJob(tables: Tables, jobId: number): Promise<void> {
+  if ((await tables.get('jobs', jobId))?.packing) await markUntidy(tables);
   await tables.deleteJob(jobId);
   await forgetAttempts(tables, jobId);
 }

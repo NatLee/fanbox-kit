@@ -1,4 +1,4 @@
 import { startWorker } from '../worker/start.ts';
-import { workshopDuties } from '../workshop/duties.ts';
+import { createWorkshop } from '../workshop/duties.ts';
 
-startWorker(workshopDuties);
+startWorker(createWorkshop);

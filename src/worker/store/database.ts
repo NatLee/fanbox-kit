@@ -1,6 +1,6 @@
 import type { Post } from '../../core/fanbox/post.ts';
 import type { HistoryEntry } from '../../core/history/format.ts';
-import type { NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
+import type { Mode, NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { Step } from '../../core/collect/steps.ts';
 import type { CollectState, JobView, Note } from '../../shared/jobs.ts';
@@ -38,6 +38,12 @@ export interface Job {
   found: number;
   filteredOut: number;
   leftOut: number;
+  /** Set when files go into archives of at most this size. */
+  packing: { limit: number; name: string } | null;
+  /** Archives sealed so far, for their names. */
+  archives: number;
+  /** Replaced by another job: nothing it still brings is wanted. */
+  dropped: boolean;
 }
 
 export interface StoredPost {
@@ -72,6 +78,17 @@ export interface Find {
 
 export type StoredNote = Note & { id: number; jobId: number };
 
+/** Files that end up in the same archive. */
+export interface Pack {
+  id: number;
+  jobId: number;
+  count: number;
+  /** Size of the archive so far. */
+  bytes: number;
+  /** Complete, so a task of the kind archive saves it. */
+  sealed: boolean;
+}
+
 interface Rows {
   jobs: Job;
   steps: StoredStep;
@@ -80,6 +97,7 @@ interface Rows {
   posts: StoredPost;
   tasks: Task;
   texts: StoredText;
+  packs: Pack;
   history: HistoryEntry;
   /** Single values such as the request permit. */
   meta: { name: string; value: unknown };
@@ -88,7 +106,7 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 5;
+const VERSION = 6;
 
 export const ALL_STORES: StoreName[] = [
   'jobs',
@@ -98,6 +116,7 @@ export const ALL_STORES: StoreName[] = [
   'posts',
   'tasks',
   'texts',
+  'packs',
   'history',
   'meta',
 ];
@@ -169,12 +188,37 @@ export class Tables {
     return result(this.#transaction.objectStore('notes').add(note));
   }
 
-  async delete(store: 'steps' | 'notes', id: number): Promise<void> {
+  async addPack(pack: Omit<Pack, 'id'>): Promise<number> {
+    return (await result(this.#transaction.objectStore('packs').add(pack))) as number;
+  }
+
+  async delete(store: 'steps' | 'notes' | 'packs' | 'tasks', id: number): Promise<void> {
     await result(this.#transaction.objectStore(store).delete(id));
   }
 
+  /** The files of an archive, in the order in which they were planned. */
+  async filesOfPack(packId: number): Promise<Task[]> {
+    const index = this.#transaction.objectStore('tasks').index('pack');
+    return (await result<Task[]>(index.getAll(packId))).filter(({ kind }) => kind !== 'archive');
+  }
+
+  /** In the order in which they were planned. */
+  tasksByMode(mode: Mode, state: TaskState, limit?: number): Promise<Task[]> {
+    const index = this.#transaction.objectStore('tasks').index('modeState');
+    return result(index.getAll([mode, state], limit));
+  }
+
+  countByMode(mode: Mode, state: TaskState): Promise<number> {
+    return result(this.#transaction.objectStore('tasks').index('modeState').count([mode, state]));
+  }
+
+  countOfJobByMode(jobId: number, mode: Mode, state: TaskState): Promise<number> {
+    const index = this.#transaction.objectStore('tasks').index('jobModeState');
+    return result(index.count([jobId, mode, state]));
+  }
+
   /** Oldest first. */
-  ofJob<S extends 'steps' | 'notes' | 'tasks'>(
+  ofJob<S extends 'steps' | 'notes' | 'tasks' | 'packs'>(
     store: S,
     jobId: number,
     limit?: number,
@@ -250,7 +294,7 @@ export class Tables {
     for (const name of ['posts', 'finds'] as const) {
       await result(this.#transaction.objectStore(name).delete(within(jobId)));
     }
-    for (const name of ['steps', 'notes', 'tasks', 'texts'] as const) {
+    for (const name of ['steps', 'notes', 'tasks', 'texts', 'packs'] as const) {
       const store = this.#transaction.objectStore(name);
       for (const key of await result(store.index('job').getAllKeys(jobId))) {
         await result(store.delete(key));
@@ -294,13 +338,17 @@ function connect(): Promise<IDBDatabase> {
     texts.createIndex('job', 'jobId');
     const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
     finds.createIndex('jobState', ['jobId', 'state', 'order']);
-    for (const name of ['steps', 'notes', 'tasks']) {
+    for (const name of ['steps', 'notes', 'tasks', 'packs']) {
       const store = database.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
       store.createIndex('job', 'jobId');
     }
     const tasks = request.transaction!.objectStore('tasks');
     tasks.createIndex('state', 'state');
     tasks.createIndex('jobState', ['jobId', 'state']);
+    tasks.createIndex('modeState', ['mode', 'state']);
+    tasks.createIndex('jobModeState', ['jobId', 'mode', 'state']);
+    // Tasks without a pack have null here, which an index leaves out.
+    tasks.createIndex('pack', 'packId');
   };
   return result(request).then(
     (database) => {

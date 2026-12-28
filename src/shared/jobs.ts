@@ -55,6 +55,8 @@ export interface JobView {
   leftOut: number;
   /** Started in a private window, where files that need a login may fail. */
   privateWindow: boolean;
+  /** Its files go into archives. */
+  packing: boolean;
   counts: Record<TaskState, number>;
   /** Files that will be saved once the user starts it. */
   ready: number;

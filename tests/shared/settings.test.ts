@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { MOST_BYTES } from '../../src/core/archive/zip.ts';
 import {
   DEFAULT_SETTINGS,
   readSettings,
   savingRules,
+  usesZip,
   type Settings,
 } from '../../src/shared/settings.ts';
 
@@ -31,6 +33,8 @@ test('valid settings come back unchanged', () => {
       skipSaved: false,
       conflict: 'overwrite',
       dailyLimit: { on: false, gibibytes: 2.5 },
+      zip: true,
+      zipGibibytes: 2,
     },
     filter: {
       fileType: { on: true, allowed: ['video', 'design'] },
@@ -55,6 +59,16 @@ test('a damaged daily limit falls back to protection', () => {
   }
   assert.equal(limit({ on: false, gibibytes: 5 }).dailyLimit, null);
   assert.equal(limit({ on: true, gibibytes: 1e9 }).dailyLimit, 10_000 * 1024 ** 3);
+});
+
+test('archives are usual on Android only, and stay below four gibibytes', () => {
+  assert.equal(usesZip(DEFAULT_SETTINGS, 'firefox-android'), true);
+  assert.equal(usesZip(DEFAULT_SETTINGS, 'chrome'), false);
+  const size = (zipGibibytes: unknown) => readSettings({ saving: { zipGibibytes } }).saving;
+  assert.equal(size(50).zipGibibytes, 3.9);
+  assert.equal(size(0).zipGibibytes, 0.1);
+  assert.equal(size('x').zipGibibytes, 1);
+  assert.ok(3.9 * 1024 ** 3 < MOST_BYTES);
 });
 
 test('one broken value does not spoil the others', () => {

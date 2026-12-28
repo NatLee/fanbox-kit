@@ -1,4 +1,4 @@
-import { isActive, type Task, type Trouble } from '../plan/task.ts';
+import { isActive, isLocal, type Task, type Trouble } from '../plan/task.ts';
 import { cooldown, interval, LIMITS, withinReach } from './limits.ts';
 
 /** Shared by all downloads, whichever way the files are saved. */
@@ -19,10 +19,14 @@ export type Choice =
 
 /**
  * missing: the address does not exist. refused: trying again cannot help.
- * lost: whoever was saving the file vanished without a report.
+ * lost: whoever was saving the file vanished without a report. tooLarge: it does
+ * not fit into an archive. incomplete: files of an archive have disappeared.
  */
 export type SaveOutcome =
   | { kind: 'saved'; bytes: number; confirmed: boolean }
+  | { kind: 'packed'; bytes: number; crc: number }
+  | { kind: 'tooLarge' }
+  | { kind: 'incomplete'; missing: number[] }
   | { kind: 'missing'; detail: string }
   | { kind: 'refused'; trouble: Trouble }
   | { kind: 'failed'; trouble: Trouble }
@@ -46,8 +50,8 @@ export function chooseNext(
   const best = candidates[0];
   if (!best) return { kind: 'idle' };
 
-  // A text comes from ourselves, so no server has to be spared.
-  const local = best.task.kind === 'text';
+  // What comes from ourselves needs no server that has to be spared.
+  const local = isLocal(best.task);
   const readyAt = Math.max(best.readyAt, local ? 0 : withinReach(before.nextAt, now));
   if (readyAt > now) return { kind: 'wait', until: readyAt };
 
@@ -79,8 +83,8 @@ export function settleTask(
   random: number,
 ): { task: Task; pace: Pace } {
   const after = decide(task, pace, outcome, now, random);
-  // How a text fares says nothing about the server.
-  return task.kind === 'text' ? { ...after, pace } : after;
+  // How our own files fare says nothing about the server.
+  return isLocal(task) ? { ...after, pace } : after;
 }
 
 function decide(
@@ -92,9 +96,10 @@ function decide(
 ): { task: Task; pace: Pace } {
   const released: Task = { ...task, claim: null, stopping: false };
   // Nothing is tried again after the user said stop.
-  if (task.stopping && outcome.kind !== 'saved') {
+  if (task.stopping && outcome.kind !== 'saved' && outcome.kind !== 'packed') {
     return { task: { ...released, state: 'canceled' }, pace };
   }
+  const packing = task.mode === 'pack';
   const failed = (trouble: Trouble): Task => ({
     ...released,
     state: 'failed',
@@ -116,11 +121,40 @@ function decide(
         pace: { ...pace, streak: 0 },
       };
 
+    case 'packed': {
+      const { bytes, crc } = outcome;
+      const facts = { state: 'packed', crc, size: bytes, received: bytes, total: bytes } as const;
+      return { task: { ...released, ...facts, trouble: null }, pace: { ...pace, streak: 0 } };
+    }
+
+    case 'tooLarge':
+      // The server did answer, so this is not one of the failed attempts.
+      return {
+        task: { ...released, state: 'waiting', mode: 'direct', attempts: 0, retryAt: 0 },
+        pace: { ...pace, streak: 0 },
+      };
+
+    case 'incomplete':
+      // What is left can be saved at once.
+      return { task: { ...released, state: 'waiting', attempts: 0, retryAt: 0 }, pace };
+
     case 'canceled':
       return { task: { ...released, state: 'canceled' }, pace };
 
-    case 'refused':
-      return { task: failed(outcome.trouble), pace };
+    case 'refused': {
+      if (!packing) return { task: failed(outcome.trouble), pace };
+      // Saving it by itself needs neither our storage nor our own login.
+      const local = outcome.trouble.code === 'disk';
+      const after: Task = {
+        ...released,
+        mode: 'direct',
+        state: local ? 'waiting' : 'retrying',
+        attempts: local ? 0 : task.attempts,
+        retryAt: local ? 0 : now + cooldown(random),
+        trouble: outcome.trouble,
+      };
+      return { task: after, pace };
+    }
 
     case 'missing':
       if (task.urlAt + 1 < task.urls.length) {
@@ -143,6 +177,8 @@ function decide(
           : {
               ...released,
               state: 'retrying',
+              // The last attempt goes the other way.
+              mode: task.attempts >= LIMITS.attempts - 1 ? 'direct' : task.mode,
               trouble: outcome.trouble,
               retryAt: now + cooldown(random),
             };
@@ -163,5 +199,8 @@ function decide(
 export function renewTask(task: Task): Task {
   const after = task.state === 'failed' ? 'retrying' : 'waiting';
   const retryAt = task.state === 'failed' ? task.retryAt : 0;
-  return { ...task, state: after, retryAt, attempts: 0, urlAt: 0, received: 0, again: true };
+  const fresh = { attempts: 0, urlAt: 0, received: 0, again: true };
+  // An archive keeps its files, a file looks for a new archive.
+  const packId = task.kind === 'archive' ? task.packId : null;
+  return { ...task, ...fresh, state: after, retryAt, packId };
 }

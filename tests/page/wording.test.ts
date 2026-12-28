@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import type { FileView, JobView, Overview } from '../../src/shared/jobs.ts';
 
 const t = translator('en');
-const none = { skipped: 0, waiting: 0, starting: 0, moving: 0, retrying: 0, done: 0, handed: 0, failed: 0 };
+const none = { skipped: 0, packed: 0, waiting: 0, starting: 0, moving: 0, retrying: 0, done: 0, handed: 0, failed: 0 };
 
 function job(change: Partial<JobView>): JobView {
   return {
@@ -31,6 +31,7 @@ function job(change: Partial<JobView>): JobView {
     filteredOut: 0,
     leftOut: 0,
     privateWindow: false,
+    packing: false,
     counts: { ...none, canceled: 0 },
     ready: 0,
     files: [],

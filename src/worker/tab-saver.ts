@@ -1,5 +1,7 @@
+import type { Mode } from '../core/plan/task.ts';
 import type { Handlers } from '../shared/messages.ts';
 import type { SavingRules } from '../shared/settings.ts';
+import { noteTidied, readArchive, readKept } from './packs.ts';
 import {
   claimTask,
   finishTask,
@@ -28,18 +30,39 @@ export function createTabSaver(workshop: WorkshopLink): Saver {
   };
 }
 
-export function dispatchDuties(rules: () => Promise<SavingRules>): Handlers<'dispatch'> {
+/**
+ * Gives work to whoever fetches files for us: the saving tab on Android, which
+ * saves everything, or the workshop elsewhere, which only packs.
+ */
+export function dispatchDuties(
+  rules: () => Promise<SavingRules>,
+  lanes: () => Promise<readonly Mode[]>,
+  /** An archive may be ready to be saved. */
+  onFinish: () => void = () => {},
+): Handlers<'dispatch'> {
   return {
     async 'task.claim'() {
-      await reclaimSilentTasks();
-      const next = await claimTask(await rules());
-      return next.kind === 'start' ? { ...next, text: await readText(next.task) } : next;
+      const mine = await lanes();
+      await reclaimSilentTasks(mine);
+      const next = await claimTask(await rules(), mine);
+      if (next.kind !== 'start') return next;
+      const { task } = next;
+      const archive = task.kind === 'archive' ? await readArchive(task) : null;
+      return { ...next, text: await readText(task), archive };
     },
     async 'task.progress'({ taskId, claim, received, total }) {
       return { keepGoing: await recordProgress(taskId, claim, { received, total }) };
     },
     async 'task.finish'({ taskId, claim, outcome, received }) {
       await finishTask(taskId, claim, outcome, received);
+      onFinish();
+      return null;
+    },
+    async 'kept.needed'() {
+      return readKept();
+    },
+    async 'kept.tidied'() {
+      await noteTidied();
       return null;
     },
     async 'saving.continue'() {

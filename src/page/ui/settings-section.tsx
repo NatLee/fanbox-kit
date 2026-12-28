@@ -5,7 +5,7 @@ import type { Filter, TextCondition } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import type { Platform } from '../../shared/browser.ts';
 import type { Overview } from '../../shared/jobs.ts';
-import type { Settings } from '../../shared/settings.ts';
+import { layoutFor, usesZip, type Settings } from '../../shared/settings.ts';
 import type { Actions } from './app.tsx';
 import { Condition, LinesField, TextField, Toggle } from './fields.tsx';
 import { previewNames, previewSample } from './preview.ts';
@@ -169,7 +169,8 @@ function NamingFields({ settings, platform, known, t, onChange }: SettingsSectio
           {t('naming.clash')}
         </p>
       )}
-      {platform === 'firefox-android' && <p class="note">{t('naming.flat')}</p>}
+      {layoutFor(settings, platform) === 'flat' && <p class="note">{t('naming.flat')}</p>}
+      {usesZip(settings, platform) && <p class="note">{t('naming.inZip')}</p>}
       <div class="buttons">
         <button type="button" onClick={() => change(DEFAULT_NAMING)}>
           {t('naming.reset')}

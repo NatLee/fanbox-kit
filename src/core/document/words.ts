@@ -11,4 +11,8 @@ export interface Words {
   missing: string;
   originalPost: string;
   deletedUser: string;
+
+  /** Names of archives with posts of many creators. */
+  supporting: string;
+  following: string;
 }

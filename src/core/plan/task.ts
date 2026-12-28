@@ -1,10 +1,11 @@
 /**
  * waiting → starting → moving → done, or handed when the browser cannot tell us
  * whether the file was really saved. retrying waits for retryAt. skipped was
- * saved before.
+ * saved before. packed lies ready for an archive that is not saved yet.
  */
 export type TaskState =
   | 'skipped'
+  | 'packed'
   | 'waiting'
   | 'starting'
   | 'moving'
@@ -29,8 +30,14 @@ export interface Trouble {
   detail: string;
 }
 
-/** text: written by us, so saving it needs no request. */
-export type FileKind = 'image' | 'file' | 'cover' | 'text';
+/** text and archive are made by us, so saving them needs no request. */
+export type FileKind = 'image' | 'file' | 'cover' | 'text' | 'archive';
+
+/**
+ * pack: we fetch the file and put it into an archive. direct: it is saved by
+ * itself, by the browser where that is possible.
+ */
+export type Mode = 'direct' | 'pack';
 
 export interface TextContent {
   type: 'text/plain' | 'text/html';
@@ -61,8 +68,13 @@ export interface Task extends FileFacts {
   id: number;
   jobId: number;
   state: TaskState;
+  mode: Mode;
+  /** The archive a file belongs to, or that this task saves. */
+  packId: number | null;
+  /** Checksum of a packed file. */
+  crc: number;
   urlAt: number;
-  /** The blob address under which a text is being saved. */
+  /** The blob address under which a text or archive is being saved. */
   blobUrl: string | null;
   /** Attempts for the current address. */
   attempts: number;
@@ -105,17 +117,24 @@ export function isOpen(task: Task): boolean {
   return (OPEN_STATES as readonly TaskState[]).includes(task.state);
 }
 
+export function isLocal(task: Task): boolean {
+  return task.kind === 'text' || task.kind === 'archive';
+}
+
 /** The address the browser is saving from. */
 export function sourceOf(task: Task): string {
   return task.blobUrl ?? task.urls[task.urlAt] ?? '';
 }
 
-export function newTask(jobId: number, file: PlannedFile): NewTask {
+export function newTask(jobId: number, file: PlannedFile, mode: Mode = 'direct'): NewTask {
   const { text: _, ...facts } = file;
   return {
     ...facts,
     jobId,
     state: 'waiting',
+    mode,
+    packId: null,
+    crc: 0,
     urlAt: 0,
     blobUrl: null,
     attempts: 0,

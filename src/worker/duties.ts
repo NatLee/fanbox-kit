@@ -2,7 +2,13 @@ import type { Words } from '../core/document/words.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Hold } from '../shared/jobs.ts';
 import type { Handlers } from '../shared/messages.ts';
-import { layoutFor, parseNaming, savingRules, type Settings } from '../shared/settings.ts';
+import {
+  layoutFor,
+  parseNaming,
+  savingRules,
+  usesZip,
+  type Settings,
+} from '../shared/settings.ts';
 import {
   beginSaving,
   deliver,
@@ -62,12 +68,17 @@ export function workerDuties(
     session: await session(),
     left: false,
   });
-  const arrange = async ({ naming, saving }: Settings): Promise<QueueOptions> => ({
-    skipSaved: saving.skipSaved,
-    naming: parseNaming(naming),
-    layout: layoutFor((await equipment()).platform),
-    words: words(),
-  });
+  const arrange = async (current: Settings): Promise<QueueOptions> => {
+    const { platform } = await equipment();
+    const { saving, naming } = current;
+    return {
+      skipSaved: saving.skipSaved,
+      packLimit: usesZip(current, platform) ? saving.zipGibibytes * 1024 ** 3 : null,
+      naming: parseNaming(naming),
+      layout: layoutFor(current, platform),
+      words: words(),
+    };
+  };
 
   return {
     async 'status.check'() {

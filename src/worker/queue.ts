@@ -1,3 +1,4 @@
+import { MOST_BYTES } from '../core/archive/zip.ts';
 import { interval, LIMITS, withinReach } from '../core/pacing/limits.ts';
 import { allowsFile, FRESH_QUOTA, quotaOn, type Quota } from '../core/pacing/quota.ts';
 import {
@@ -7,11 +8,20 @@ import {
   type Pace,
   type SaveOutcome,
 } from '../core/pacing/shipment.ts';
-import { ACTIVE_STATES, isActive, type Task, type TextContent } from '../core/plan/task.ts';
+import {
+  ACTIVE_STATES,
+  isActive,
+  isLocal,
+  OPEN_STATES,
+  type Mode,
+  type Task,
+  type TextContent,
+} from '../core/plan/task.ts';
 import type { Hold } from '../shared/jobs.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
 import type { SavingRules } from '../shared/settings.ts';
 import { rememberSaved, wasSaved } from './history.ts';
+import { completeArchive, placeInPack, refetchMissing, sealIfComplete } from './packs.ts';
 import { transact, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
@@ -21,25 +31,34 @@ export const QUOTA = 'quota';
 export const HOLD = 'hold';
 
 type Claim =
-  | { kind: 'start'; task: Task; claim: string }
+  | { kind: 'start'; task: Task; claim: string; packLimit: number }
   | Exclude<ClaimAnswer, { kind: 'start' }>;
 
+/** Everything that settling a task can change. */
+const STORES = ['jobs', 'tasks', 'packs', 'history', 'meta'] as const;
+
 /**
- * Decides which file may be saved next. Both ways of saving, the downloads API
- * and the Android tab, get their work here, so the limits hold for either.
+ * Decides which file may be saved next. Every way of saving gets its work here,
+ * so the limits hold for all of them together. `lanes` are the modes the caller
+ * can deal with.
  */
-export function claimTask(rules: SavingRules): Promise<Claim> {
-  return transact(['tasks', 'history', 'meta'], 'readwrite', async (tables) => {
+export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<Claim> {
+  return transact([...STORES], 'readwrite', async (tables) => {
     const now = surroundings.now();
     const active = await activeTasks(tables);
     const hold = await tables.single<Hold | null>(HOLD, null);
     for (;;) {
-      const waiting = [
-        ...(await tables.tasksIn('retrying')),
-        ...(await tables.tasksIn('waiting', 1)),
-      ];
+      const waiting: Task[] = [];
+      for (const lane of lanes) {
+        waiting.push(...(await tables.tasksByMode(lane, 'retrying')));
+        waiting.push(...(await tables.tasksByMode(lane, 'waiting', 1)));
+      }
       if (hold !== null) {
-        if (waiting.length + active.length > 0) return { kind: 'held', hold };
+        const others = [
+          ...(await tables.tasksIn('retrying', 1)),
+          ...(await tables.tasksIn('waiting', 1)),
+        ];
+        if (others.length + active.length > 0) return { kind: 'held', hold };
         // Nothing is left to hold back, so later jobs begin normally.
         await tables.setSingle(HOLD, null);
         return { kind: 'idle' };
@@ -55,13 +74,14 @@ export function claimTask(rules: SavingRules): Promise<Claim> {
       if (rules.skipSaved && !task.again && (await wasSaved(tables, task.assetKey))) {
         const original = waiting.find(({ id }) => id === task.id)!;
         await tables.put('tasks', { ...original, state: 'skipped' });
+        if (task.mode === 'pack') await sealIfComplete(tables, task.jobId);
         continue;
       }
 
-      if (task.kind !== 'text' && rules.dailyLimit !== null) {
+      if (!isLocal(task) && rules.dailyLimit !== null) {
         const quota = quotaOn(await tables.single<Quota>(QUOTA, FRESH_QUOTA), now);
         const running = active
-          .filter(({ kind }) => kind !== 'text')
+          .filter((other) => !isLocal(other))
           .map(({ total, received, counted }) => ({ size: total, received, counted }));
         if (!allowsFile(quota, running, task.size, rules.dailyLimit)) {
           await tables.setSingle(HOLD, 'quota' satisfies Hold);
@@ -72,7 +92,8 @@ export function claimTask(rules: SavingRules): Promise<Claim> {
       // Written before anything is sent, so a crash can only make us too careful.
       await tables.put('tasks', task);
       await tables.setSingle(PACE, choice.pace);
-      return { kind: 'start', task, claim };
+      const job = await tables.get('jobs', task.jobId);
+      return { kind: 'start', task, claim, packLimit: job?.packing?.limit ?? MOST_BYTES };
     }
   });
 }
@@ -122,7 +143,7 @@ export function finishTask(
   outcome: SaveOutcome,
   received = 0,
 ): Promise<void> {
-  return transact(['tasks', 'history', 'meta'], 'readwrite', async (tables) => {
+  return transact([...STORES], 'readwrite', async (tables) => {
     const task = await tables.get('tasks', taskId);
     if (task?.claim === claim) await settle(tables, task, outcome, received);
   });
@@ -150,11 +171,24 @@ export function readActiveTasks(): Promise<Task[]> {
   return transact(['tasks'], 'readonly', activeTasks);
 }
 
-/** Takes back the work of a saving tab that disappeared without a word. */
-export function reclaimSilentTasks(): Promise<void> {
-  return transact(['tasks', 'history', 'meta'], 'readwrite', async (tables) => {
+export function hasOpenTasks(): Promise<boolean> {
+  return transact(['tasks'], 'readonly', async (tables) => {
+    for (const state of OPEN_STATES) {
+      if ((await tables.tasksIn(state, 1)).length > 0) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Takes back the work of somebody who disappeared without a word. Only for
+ * lanes that report every second, which the browser's own downloads do not.
+ */
+export function reclaimSilentTasks(lanes: readonly Mode[]): Promise<void> {
+  return transact([...STORES], 'readwrite', async (tables) => {
     const now = surroundings.now();
     for (const task of await activeTasks(tables)) {
+      if (!lanes.includes(task.mode)) continue;
       const silence = Math.abs(now - task.heartbeatAt);
       if (silence > LIMITS.heartbeatLifeMs) await settle(tables, task, { kind: 'lost' }, 0);
     }
@@ -174,19 +208,34 @@ async function settle(
   received: number,
 ): Promise<void> {
   if (!isActive(task)) return;
-  const saved = outcome.kind === 'saved';
-  await countBytes(tables, task, saved ? outcome.bytes : received);
-  if (saved) await rememberSaved(tables, task, outcome);
+  const whole = outcome.kind === 'saved' || outcome.kind === 'packed';
+  await countBytes(tables, task, whole ? outcome.bytes : received);
+
+  if (task.kind === 'archive') {
+    if (outcome.kind === 'saved') await completeArchive(tables, task, outcome);
+    if (outcome.kind === 'incomplete') {
+      const rest = await refetchMissing(tables, task, outcome.missing);
+      if (!rest) {
+        await tables.delete('tasks', task.id);
+        return;
+      }
+    }
+  } else if (outcome.kind === 'saved') {
+    await rememberSaved(tables, task, outcome);
+  }
+
   const pace = await tables.single<Pace>(PACE, FRESH_PACE);
   const after = settleTask(task, pace, outcome, surroundings.now(), surroundings.random());
-  await tables.put('tasks', after.task);
+  const packed = after.task.state === 'packed';
+  await tables.put('tasks', packed ? await placeInPack(tables, after.task) : after.task);
   await tables.setSingle(PACE, after.pace);
+  if (task.mode === 'pack') await sealIfComplete(tables, task.jobId);
 }
 
 /** Adds what is new to the quota of today and returns what is counted now. */
 async function countBytes(tables: Tables, task: Task, received: number): Promise<number> {
   const fresh = received - task.counted;
-  if (task.kind === 'text' || fresh <= 0) return task.counted;
+  if (isLocal(task) || fresh <= 0) return task.counted;
   const quota = quotaOn(
     await tables.single<Quota>(QUOTA, FRESH_QUOTA),
     surroundings.now(),

@@ -7,7 +7,7 @@ const PREFIX = 'saving-';
  * a large file does not have to fit into memory. Falls back to memory where that
  * file system is missing, for instance in private windows.
  */
-export async function prepareSinks(): Promise<(name: string) => Promise<Sink>> {
+export async function prepareSinks(): Promise<() => Promise<Sink>> {
   let folder: FileSystemDirectoryHandle | null = null;
   try {
     folder = await openFolder();

@@ -7,6 +7,8 @@ const handlers: Handlers<'workshop'> = {
   'blob.selfTest': async () => true,
   'blob.open': async () => '',
   'blob.close': async () => null,
+  'archive.open': async () => ({ url: '' }),
+  'kept.tidy': async () => null,
   'bench.wake': async () => null,
 };
 const anyone = () => true;

@@ -76,10 +76,16 @@ export const zhTw: Catalog = {
   'output.missing': '無法顯示',
   'output.originalPost': '原始投稿',
   'output.deletedUser': '已刪除的使用者',
+  'output.supporting': '贊助中的創作者',
+  'output.following': '追蹤中的創作者',
 
   'saving.pause': '暫停儲存',
   'saving.continue': '繼續儲存',
   'saving.skipSaved': '略過以前存過的檔案',
+  'saving.zip': '打包成 ZIP',
+  'saving.zipGibibytes': '每包最大 GiB（0.1 到 3.9）',
+  'saving.zipHelp':
+    '過大或無法打包的檔案會個別儲存。ZIP 存檔之前，其中的檔案會暫時占用瀏覽器的儲存空間。',
   'saving.conflict': '已有同名檔案時',
   'saving.dailyLimit': '限制每日下載量',
   'saving.gibibytes': '每日 GiB',
@@ -121,6 +127,7 @@ export const zhTw: Catalog = {
   'naming.clash':
     '同一篇投稿會有檔案同名，因此會自動加上編號。加入 <file.index> 就能避免。',
   'naming.flat': 'Firefox for Android 無法建立資料夾，資料夾名稱會併入檔名。',
+  'naming.inZip': '這些資料夾與檔名會用在 ZIP 裡面。',
   'naming.reset': '恢復預設命名',
 
   'template.unknownVariable': '第 {position} 個字：沒有 {excerpt} 這項資訊。',
@@ -194,6 +201,8 @@ export const zhTw: Catalog = {
   'job.files': '檔案：已處理 {settled} / {total}，列出 {shown} 個',
   'job.filteredOut': '不符合篩選條件的投稿：{count} 篇。',
   'job.leftOut': '依你的設定略過的檔案：{count} 個。',
+  'job.packed': '已下載，等待存成 ZIP：{count} 個檔案。',
+  'job.packedUnsaved': '已下載，但 ZIP 沒有存檔：{count} 個檔案。請在 ZIP 旁按「重新儲存」。',
   'job.skipped': '以前存過而略過：{count} 個檔案。',
   'job.saveSkipped': '重新儲存略過的檔案',
   'job.stopped': '已停止。',
@@ -239,6 +248,7 @@ export const zhTw: Catalog = {
   'file.handed': '已交給瀏覽器',
   'file.canceled': '已停止',
   'file.skipped': '以前存過',
+  'file.packed': '已打包',
   'file.again': '重新儲存',
 
   'trouble.network': '連線失敗。',
@@ -251,7 +261,7 @@ export const zhTw: Catalog = {
   'trouble.lost': '儲存過程中斷太多次。',
 
   'android.limits':
-    'Firefox for Android 無法建立資料夾，因此資料夾名稱會併入檔名。檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。',
+    '在 Android 上，檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。',
   'android.unconfirmed':
     'Firefox for Android 不會告訴擴充套件檔案是否真的存好，請自行到下載項目確認。',
   'android.openTab': '開啟存檔分頁',

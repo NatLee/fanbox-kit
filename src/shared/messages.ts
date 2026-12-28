@@ -4,6 +4,7 @@ import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task, TextContent } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
+import type { ArchiveEntry } from './archive.ts';
 import type { Platform } from './browser.ts';
 import type { Finding, Hold, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
 
@@ -61,13 +62,22 @@ export interface Contract {
       answer: null;
     };
     'saving.continue': { ask: null; answer: null };
+    /** Contents still needed, or null when there is nothing to tidy up. */
+    'kept.needed': { ask: null; answer: { ids: number[]; before: number } | null };
+    'kept.tidied': { ask: null; answer: null };
   };
   workshop: {
     'blob.selfTest': { ask: null; answer: boolean };
     /** Blobs cannot be sent, so text goes in and an address comes out. */
     'blob.open': { ask: TextContent; answer: string };
     'blob.close': { ask: { url: string }; answer: null };
-    /** Tells the saving tab that there may be something to do. */
+    /** Gives an address, or the contents that have disappeared. */
+    'archive.open': {
+      ask: { entries: ArchiveEntry[] };
+      answer: { url: string } | { missing: number[] };
+    };
+    'kept.tidy': { ask: null; answer: null };
+    /** Tells whoever fetches files that there may be something to do. */
     'bench.wake': { ask: null; answer: null };
   };
   page: {
@@ -83,8 +93,17 @@ export interface StatusReport {
 }
 
 export type ClaimAnswer =
-  /** `text` is the content itself, for files that are not fetched. */
-  | { kind: 'start'; task: Task; claim: string; text: TextContent | null }
+  | {
+      kind: 'start';
+      task: Task;
+      claim: string;
+      /** The content itself, for files that are not fetched. */
+      text: TextContent | null;
+      /** What to put together, for archives. */
+      archive: ArchiveEntry[] | null;
+      /** Files above this size are saved by themselves. */
+      packLimit: number;
+    }
   | { kind: 'wait'; until: number }
   | { kind: 'held'; hold: Hold }
   | { kind: 'full' }

@@ -1,33 +1,22 @@
 import { render } from 'preact';
 import type { Translate } from '../locales/index.ts';
 import type { AskParty } from '../shared/messages.ts';
-import { ask } from '../shared/post-office.ts';
 import { createBench, type BenchView, type Item } from './bench.ts';
-import { prepareSinks } from './sinks.ts';
-
-const askDispatch: AskParty<'dispatch'> = (topic, data) => ask('dispatch', topic, data);
+import { createKept } from './kept.ts';
+import { createTools } from './tools.ts';
 
 /** The visible tab that saves files on Android. Returns how to wake it. */
-export function openSavingTab(root: HTMLElement, t: Translate): () => void {
-  const sinks = prepareSinks();
+export function openSavingTab(
+  root: HTMLElement,
+  t: Translate,
+  askDispatch: AskParty<'dispatch'>,
+): () => void {
   const goOn = () => void bench.continue().catch(() => {});
   const draw = (view: BenchView) =>
     render(<SavingTab view={view} t={t} onContinue={goOn} />, root);
 
-  const bench = createBench({
-    askDispatch,
-    // The login cookie is needed, and the host permission allows sending it.
-    fetchFile: (url, signal) => fetch(url, { credentials: 'include', signal }),
-    openSink: async (name) => (await sinks)(name),
-    hand: handToBrowser,
-    everySecond(work) {
-      const timer = setInterval(work, 1_000);
-      return () => clearInterval(timer);
-    },
-    now: Date.now,
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    show: draw,
-  });
+  const outward = { hand: handToBrowser, show: draw };
+  const bench = createBench(createTools(askDispatch, createKept(askDispatch), outward));
 
   addEventListener('pagehide', bench.leave);
   addEventListener('pageshow', bench.ring);
@@ -106,6 +95,7 @@ function Row({ item, t }: { item: Item; t: Translate }) {
         ) : (
           <progress />
         ))}
+      {item.state === 'packed' && <span>{t('file.packed')}</span>}
       {item.state === 'handed' && <span>{t('file.handed')}</span>}
       {item.state === 'ended' && <span>{t('workshop.ended')}</span>}
       {file && (

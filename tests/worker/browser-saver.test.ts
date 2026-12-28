@@ -193,6 +193,9 @@ function startWorker(): void {
       async close(url) {
         blobs.closed.push(url);
       },
+      openArchive: () => Promise.reject(new Error('no archives in this test')),
+      pack: () => Promise.reject(new Error('no archives in this test')),
+      tidy: () => Promise.reject(new Error('no archives in this test')),
       async rest() {
         assert.equal(browser.running(), 0, 'no transfer may lose its blob');
         blobs.rests++;

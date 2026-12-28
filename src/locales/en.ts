@@ -76,10 +76,16 @@ export const en = {
   'output.missing': 'Cannot be shown',
   'output.originalPost': 'Original post',
   'output.deletedUser': 'deleted user',
+  'output.supporting': 'Supported creators',
+  'output.following': 'Followed creators',
 
   'saving.pause': 'Pause saving',
   'saving.continue': 'Continue saving',
   'saving.skipSaved': 'Skip files that were saved before',
+  'saving.zip': 'Pack files into ZIP archives',
+  'saving.zipGibibytes': 'Largest archive in GiB (0.1 to 3.9)',
+  'saving.zipHelp':
+    'Files that are too large or cannot be packed are saved by themselves. Until an archive is saved, its files take up space in the browser.',
   'saving.conflict': 'If a file of the same name exists',
   'saving.dailyLimit': 'Limit how much is downloaded per day',
   'saving.gibibytes': 'GiB per day',
@@ -125,6 +131,7 @@ export const en = {
     'Several files of one post would get the same name, so numbers are added. Include <file.index> to avoid this.',
   'naming.flat':
     'Firefox for Android cannot create folders. Folder names are joined to the file name instead.',
+  'naming.inZip': 'These folders and names are used inside the ZIP archive.',
   'naming.reset': 'Use the default names',
 
   'template.unknownVariable': 'Position {position}: {excerpt} is not known.',
@@ -198,6 +205,9 @@ export const en = {
   'job.files': 'Files: {settled} of {total} finished, {shown} shown',
   'job.filteredOut': 'Posts that do not meet your filters: {count}.',
   'job.leftOut': 'Files left out by your settings: {count}.',
+  'job.packed': 'Downloaded and waiting for their archive: {count}.',
+  'job.packedUnsaved':
+    'Downloaded, but their archive was not saved: {count}. Use “Save again” next to the archive.',
   'job.skipped': 'Saved before, therefore skipped: {count}.',
   'job.saveSkipped': 'Save skipped files again',
   'job.stopped': 'Stopped.',
@@ -246,6 +256,7 @@ export const en = {
   'file.handed': 'Handed to the browser',
   'file.canceled': 'Stopped',
   'file.skipped': 'Saved before',
+  'file.packed': 'Packed',
   'file.again': 'Save again',
 
   'trouble.network': 'The connection failed.',
@@ -258,7 +269,7 @@ export const en = {
   'trouble.lost': 'Saving was interrupted too often.',
 
   'android.limits':
-    'Firefox for Android cannot create folders, so folder names become part of the file name. Files are saved through a separate tab that has to stay open, and the browser may ask about each file.',
+    'On Android, files are saved through a separate tab that has to stay open, and the browser may ask about each file.',
   'android.unconfirmed':
     'Firefox for Android does not tell extensions whether a file was really saved. Please check your downloads.',
   'android.openTab': 'Open the saving tab',

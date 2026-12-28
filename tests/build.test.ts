@@ -49,7 +49,8 @@ test('the manifests declare only what each browser needs', () => {
   const firefox = manifestFor('firefox', '1.2.3');
   const both = ['alarms', 'downloads', 'storage', 'unlimitedStorage'];
   assert.deepEqual([...chrome.permissions].sort(), [...both, 'offscreen'].sort());
-  assert.equal('host_permissions' in chrome, false);
+  assert.deepEqual(chrome.host_permissions, ['https://*.fanbox.cc/*', 'https://*.pximg.net/*']);
+  assert.deepEqual(firefox.host_permissions, chrome.host_permissions);
   assert.deepEqual(firefox.permissions, both);
   assert.ok('browser_specific_settings' in firefox);
   assert.equal(firefox.browser_specific_settings?.gecko_android.strict_min_version, '142.0');

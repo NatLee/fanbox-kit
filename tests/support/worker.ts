@@ -22,10 +22,11 @@ IDBDatabase.prototype.transaction = function (...options) {
   return transaction;
 };
 
-/** Without the text of posts, which most tests are not about. */
+/** Without texts and archives, which most tests are not about. */
 export const FILES_ONLY: Settings = {
   ...DEFAULT_SETTINGS,
   contents: { ...DEFAULT_SETTINGS.contents, body: false },
+  saving: { ...DEFAULT_SETTINGS.saving, zip: false },
 };
 
 export const WORDS = outputWords(translator('en'));

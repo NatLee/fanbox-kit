@@ -68,6 +68,11 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
 
       {skipped > 0 && <p class="note">{t('job.skipped', { count: String(skipped) })}</p>}
       <Files job={job} now={now} t={t} actions={actions} />
+      {job.counts.packed > 0 && (
+        <p class={saving ? 'note' : 'warning'}>
+          {t(saving ? 'job.packed' : 'job.packedUnsaved', { count: String(job.counts.packed) })}
+        </p>
+      )}
       {job.counts.handed > 0 && <p class="note">{t('android.unconfirmed')}</p>}
       {job.ready > 0 && <p>{t('job.ready', { count: String(job.ready) })}</p>}
 

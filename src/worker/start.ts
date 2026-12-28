@@ -1,6 +1,6 @@
 import { outputWords, pickLanguage, translator } from '../locales/index.ts';
 import { currentPlatform, ext } from '../shared/browser.ts';
-import type { Handlers } from '../shared/messages.ts';
+import type { AskParty, Handlers } from '../shared/messages.ts';
 import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
 import { savingRules } from '../shared/settings.ts';
 import { loadSettings } from '../shared/settings-store.ts';
@@ -20,9 +20,11 @@ const SHORTEST_ALARM_MS = 30_000;
  * Listeners must be registered synchronously, otherwise the browser cannot wake
  * the worker for them.
  */
-export function startWorker(localWorkshop: Handlers<'workshop'>): void {
+export function startWorker(
+  createWorkshop: (askDispatch: AskParty<'dispatch'>) => Handlers<'workshop'>,
+): void {
   let prepared: Promise<Equipment> | null = null;
-  const equipment = () => (prepared ??= prepare(localWorkshop));
+  const equipment = () => (prepared ??= prepare());
   const resume = () => void equipment().then(({ saver }) => saver.wake(false));
 
   const version = () => ext.runtime.getManifest().version;
@@ -32,24 +34,18 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
     workerDuties(version, equipment, loadSettings, readSession, words),
     fromFanboxPage,
   );
-  // Only Android has a saving tab. On other platforms the browser saves files.
-  const needTab = async () => {
-    const { platform } = await equipment();
-    if (platform !== 'firefox-android') throw new Error('the saving tab is not used here');
-  };
   const rules = async () => savingRules(await loadSettings());
-  const dispatch = dispatchDuties(rules);
-  listen(
-    'dispatch',
-    {
-      ...dispatch,
-      'task.claim': async (data, sender) => {
-        await needTab();
-        return dispatch['task.claim'](data, sender);
-      },
-    },
-    fromOwnPage,
+  const dispatch = dispatchDuties(
+    rules,
+    // The saving tab does everything. Elsewhere the browser saves files, and
+    // the workshop only fetches those that go into archives.
+    async () =>
+      (await equipment()).platform === 'firefox-android' ? ['direct', 'pack'] : ['pack'],
+    resume,
   );
+  listen('dispatch', dispatch, fromOwnPage);
+  // A background cannot send messages to itself.
+  const askDispatch: AskParty<'dispatch'> = (topic, data) => dispatch[topic](data, {});
 
   ext.runtime.onStartup.addListener(resume);
   ext.runtime.onInstalled.addListener(resume);
@@ -66,9 +62,9 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
   });
   ext.action.onClicked.addListener((tab) => void tellPage(tab, 'panel.toggle'));
 
-  async function prepare(local: Handlers<'workshop'>): Promise<Equipment> {
+  async function prepare(): Promise<Equipment> {
     const platform = await currentPlatform();
-    const workshop = linkWorkshop(platform, local);
+    const workshop = linkWorkshop(platform, createWorkshop(askDispatch));
     if (platform === 'firefox-android') {
       return { platform, workshop, saver: createTabSaver(workshop) };
     }
@@ -84,8 +80,15 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
       },
       {
         open: (text) => workshop.ask('blob.open', text),
+        openArchive: (entries) => workshop.ask('archive.open', { entries }),
         async close(url) {
           await workshop.ask('blob.close', { url });
+        },
+        async pack() {
+          await workshop.ask('bench.wake', null);
+        },
+        async tidy() {
+          await workshop.ask('kept.tidy', null);
         },
         rest: workshop.close,
       },

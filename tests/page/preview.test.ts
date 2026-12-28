@@ -45,7 +45,7 @@ async function savedPaths(platform: 'chrome' | 'firefox-android'): Promise<strin
   if (!stored.settings.autoStart) await askWorker('job.start', { jobId });
   const paths: string[] = [];
   for (;;) {
-    const next = await claimTask({ skipSaved: false, dailyLimit: null });
+    const next = await claimTask({ skipSaved: false, dailyLimit: null }, ['direct', 'pack']);
     if (next.kind !== 'start') {
       if (next.kind === 'idle') return paths;
       assert.ok(next.kind === 'wait');
@@ -75,18 +75,21 @@ const variants: Record<string, Partial<Settings>> = {
     },
   },
   'started later': { autoStart: false },
+  archives: { saving: { ...DEFAULT_SETTINGS.saving, zip: true } },
 };
 
 for (const [name, change] of Object.entries(variants)) {
   for (const platform of ['chrome', 'firefox-android'] as const) {
     test(`the preview shows the real names: ${name}, ${platform}`, async () => {
-      const settings = { ...DEFAULT_SETTINGS, ...change };
+      const single = { ...DEFAULT_SETTINGS.saving, zip: false };
+      const settings: Settings = { ...DEFAULT_SETTINGS, saving: single, ...change };
       stored.settings = settings;
       const preview = previewNames(post, settings, platform, world.now(), t);
       assert.ok(preview.paths.length > 0);
       assert.deepEqual(await savedPaths(platform), preview.paths);
       if (platform === 'firefox-android') {
-        assert.ok(preview.paths.every((path) => !path.includes('/')));
+        // Folders only exist inside archives there.
+        assert.ok(preview.paths.every((path) => path.includes('/') === settings.saving.zip));
       }
     });
   }

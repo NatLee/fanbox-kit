@@ -1,11 +1,12 @@
 import type { Hold } from '../shared/jobs.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
-import { carry, type Sink, type Tools } from './carry.ts';
+import { flatName } from '../core/naming/render.ts';
+import { carry, type Tools } from './carry.ts';
 
 export interface Item {
   taskId: number;
   name: string;
-  state: 'moving' | 'handed' | 'ended';
+  state: 'moving' | 'packed' | 'handed' | 'ended';
   received: number;
   total: number | null;
   /** The copy we still have, for saving it once more. */
@@ -21,6 +22,10 @@ export interface BenchView {
 }
 
 export interface BenchTools extends Tools {
+  /** Keeps packed contents until the returned function is called. */
+  hold(taskIds: number[]): () => void;
+  /** Removes packed contents that are no longer needed. */
+  tidy(): Promise<void>;
   sleep(ms: number): Promise<void>;
   show(view: BenchView): void;
 }
@@ -48,10 +53,11 @@ export function createBench(tools: BenchTools) {
   const show = () => tools.show({ ...view, items: [...view.items] });
 
   const start = async (next: Extract<ClaimAnswer, { kind: 'start' }>) => {
-    const { task, claim, text } = next;
+    const { task, archive } = next;
+    const release = tools.hold(archive?.map(({ taskId }) => taskId) ?? [task.id]);
     const item: Item = {
       taskId: task.id,
-      name: task.path.at(-1)!,
+      name: task.mode === 'pack' ? task.path.at(-1)! : flatName(task.path),
       state: 'moving',
       received: 0,
       total: task.size,
@@ -59,22 +65,25 @@ export function createBench(tools: BenchTools) {
     };
     view.items = [item, ...view.items.filter((old) => old.taskId !== task.id)];
     show();
-    const result = await carry(tools, task, claim, text, leaving.signal, (progress) => {
+    const result = await carry(tools, next, leaving.signal, (progress) => {
       Object.assign(item, progress);
       show();
     });
-    item.state = result.outcome.kind === 'saved' ? 'handed' : 'ended';
+    const { kind } = result.outcome;
+    item.state = kind === 'saved' ? 'handed' : kind === 'packed' ? 'packed' : 'ended';
     item.file = result.file;
     show();
     ring();
-    if (result.file) void clearLater(item, result.sink);
-  };
-
-  const clearLater = async (item: Item, sink: Sink | null) => {
+    if (!result.file) {
+      release();
+      return;
+    }
     await tools.sleep(KEEP_MS);
     item.file = null;
-    await sink?.discard().catch(() => {});
+    await result.sink?.discard().catch(() => {});
     show();
+    release();
+    if (archive) await tools.tidy().catch(() => {});
   };
 
   return {
@@ -122,6 +131,7 @@ export function createBench(tools: BenchTools) {
             await Promise.race([rung, tools.sleep(LONGEST_NAP_MS)]);
             break;
           case 'idle':
+            if (idleRounds === 1) await tools.tidy().catch(() => {});
             await (idleRounds > IDLE_ROUNDS
               ? rung
               : Promise.race([rung, tools.sleep(IDLE_NAP_MS)]));

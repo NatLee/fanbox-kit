@@ -6,7 +6,7 @@ import { extensionAlive } from '../../shared/browser.ts';
 import { openFiles, type OpenMode, type Overview } from '../../shared/jobs.ts';
 import { describeError } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
-import type { Settings } from '../../shared/settings.ts';
+import { usesZip, type Settings } from '../../shared/settings.ts';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection } from './settings-section.tsx';
 import { byteText, placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
@@ -113,7 +113,12 @@ function Drawer(props: AppProps) {
         </ul>
         {question && <QuestionBox question={question} t={t} actions={actions} />}
         {selection && <p class="note">{selection}</p>}
-        {scopes.length > 0 && android && <p class="note">{t('android.limits')}</p>}
+        {scopes.length > 0 && android && (
+          <p class="note">
+            {settings && !usesZip(settings, 'firefox-android') && `${t('naming.flat')} `}
+            {t('android.limits')}
+          </p>
+        )}
       </section>
       {jobs.length > 0 && overview && (
         <section>
@@ -146,6 +151,11 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
   const { overview, t, actions } = props;
   const { hold, usedToday, dailyLimit } = overview;
   const saving = overview.jobs.some((job) => openFiles(job) > 0);
+  // Only transfers of the browser itself can be interrupted and continued.
+  const finishes =
+    hold === 'quota' ||
+    overview.platform === 'firefox-android' ||
+    overview.jobs.some((job) => job.packing && openFiles(job) > 0);
   const used = byteText(usedToday);
   return (
     <div class="saving-state">
@@ -159,9 +169,7 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
           {t(`hold.${hold}`)}
         </p>
       )}
-      {saving && hold && (hold === 'quota' || overview.platform === 'firefox-android') && (
-        <p class="note">{t('hold.finishing')}</p>
-      )}
+      {saving && hold && finishes && <p class="note">{t('hold.finishing')}</p>}
       {saving && (
         <div class="buttons">
           {hold ? (

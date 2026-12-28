@@ -26,7 +26,7 @@ export function previewNames(
       contents: settings.contents,
       filter: settings.filter,
       naming: parseNaming(settings.naming),
-      layout: layoutFor(platform),
+      layout: layoutFor(settings, platform),
       words: outputWords(t),
       grabbedAt: now,
     },

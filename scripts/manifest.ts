@@ -35,9 +35,13 @@ export function manifestFor(target: Target, version: string) {
     },
   };
 
+  // For files the extension fetches itself: those in archives, and all on Android.
+  const host_permissions = ['https://*.fanbox.cc/*', 'https://*.pximg.net/*'];
+
   if (target === 'chrome') {
     return {
       ...common,
+      host_permissions,
       minimum_chrome_version: MINIMUM.chrome,
       background: { service_worker: 'worker.js' },
       permissions: ['alarms', 'downloads', 'offscreen', 'storage', 'unlimitedStorage'],
@@ -47,8 +51,7 @@ export function manifestFor(target: Target, version: string) {
     ...common,
     background: { scripts: ['worker.js'] },
     permissions: ['alarms', 'downloads', 'storage', 'unlimitedStorage'],
-    // On Android the extension fetches the files itself.
-    host_permissions: ['https://*.fanbox.cc/*', 'https://*.pximg.net/*'],
+    host_permissions,
     browser_specific_settings: {
       gecko: {
         id: '@fanboxkit',

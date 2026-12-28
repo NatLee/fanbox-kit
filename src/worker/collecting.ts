@@ -6,8 +6,11 @@ import {
   stepsAfter,
   type Step,
 } from '../core/collect/steps.ts';
+import { entryBytes } from '../core/archive/zip.ts';
+import type { Words } from '../core/document/words.ts';
 import type { Post } from '../core/fanbox/post.ts';
-import { takenPaths } from '../core/naming/render.ts';
+import { archiveName, takenPaths } from '../core/naming/render.ts';
+import { formatDate } from '../core/naming/template.ts';
 import {
   forgetRequests,
   FRESH_PERMIT,
@@ -35,8 +38,11 @@ const YIELD_MS = 2_000;
 /** This many posts in a row without an answer mean that something is wrong. */
 const STRIKES = 2;
 
-/** `skipSaved` leaves out files that were saved by any earlier job. */
-export type QueueOptions = Arrangement & { skipSaved: boolean };
+/**
+ * `skipSaved` leaves out files that were saved by any earlier job. `packLimit`
+ * is the largest size of an archive, or null without archives.
+ */
+export type QueueOptions = Arrangement & { skipSaved: boolean; packLimit: number | null };
 
 export function isInterrupted(job: Job, now: number): boolean {
   if (job.collect !== 'collecting') return false;
@@ -366,15 +372,37 @@ async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): 
   if (rows.length === 0) return;
   const earlier = await tables.ofJob('tasks', job.id);
   const taken = takenPaths(earlier.map((task) => task.path));
+  const { packLimit } = arrangement;
+  if (packLimit !== null) {
+    const name = job.packing?.name ?? nameArchives(job, rows[0]!.post, arrangement.words);
+    job.packing = { limit: packLimit, name };
+  }
   for (const row of rows) {
     const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
     for (const file of planFiles(row.post, options, taken)) {
       const known = arrangement.skipSaved && (await wasSaved(tables, file.assetKey));
-      const task = newTask(job.id, file);
+      const fits = packLimit !== null && entryBytes(file.path, file.size ?? 0) <= packLimit;
+      const task = newTask(job.id, file, fits ? 'pack' : 'direct');
       const taskId = await tables.addTask(known ? { ...task, state: 'skipped' } : task);
       if (file.text) await tables.put('texts', { taskId, jobId: job.id, ...file.text });
     }
     await tables.put('posts', { ...row, state: 'queued' });
+  }
+}
+
+function nameArchives(job: Job, post: Post, words: Words): string {
+  const date = formatDate(new Date(job.grabbedAt), 'YYYY-MM-DD');
+  const { scope } = job;
+  const { name } = post.creator;
+  switch (scope.kind) {
+    case 'post':
+      return archiveName(`${name} - ${post.title}`, date);
+    case 'creator':
+      return archiveName(name, date);
+    case 'tag':
+      return archiveName(`${name} - ${scope.tag}`, date);
+    default:
+      return archiveName(words[scope.kind], date);
   }
 }
 

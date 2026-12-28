@@ -44,7 +44,12 @@ beforeEach(async () => {
 
 /** One saving tab. `frozen` imitates Android suspending it. */
 function openTab(answer: Answer, change: Partial<BenchTools> = {}) {
-  const dispatch = direct(dispatchDuties(async () => savingRules(stored.settings)));
+  const dispatch = direct(
+    dispatchDuties(
+      async () => savingRules(stored.settings),
+      async () => ['direct', 'pack'],
+    ),
+  );
   const tab = { frozen: false, view: null as BenchView | null };
   const bench = createBench({
     askDispatch: (topic, data) => (tab.frozen ? new Promise(() => {}) : dispatch(topic, data)),
@@ -66,6 +71,9 @@ function openTab(answer: Answer, change: Partial<BenchTools> = {}) {
       return new Response('data', { status, headers });
     },
     openSink: async () => memorySink(),
+    openArchive: () => Promise.reject(new Error('no archives in this test')),
+    hold: () => () => {},
+    async tidy() {},
     hand: (file, name) => void file.text().then((text) => handed.push({ name, text })),
     everySecond: (work) => world.every(1_000, () => !tab.frozen && work()),
     now: world.now,
@@ -125,7 +133,7 @@ test('hands every file to the browser within the same limits', async () => {
 });
 
 test('hands over texts without fetching anything', async () => {
-  stored.settings = DEFAULT_SETTINGS;
+  stored.settings = { ...DEFAULT_SETTINGS, saving: FILES_ONLY.saving };
   await deliver(1, 'Good morning');
   openTab(() => ({ ms: 1_000, status: 200 }));
   const job = await finish();

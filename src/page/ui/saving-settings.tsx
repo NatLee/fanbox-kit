@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Translate } from '../../locales/index.ts';
 import type { Overview } from '../../shared/jobs.ts';
-import { USUAL_DAILY_GIB, type Settings } from '../../shared/settings.ts';
+import {
+  LEAST_ZIP_GIB,
+  MOST_ZIP_GIB,
+  USUAL_DAILY_GIB,
+  usesZip,
+  type Settings,
+} from '../../shared/settings.ts';
 import type { Actions } from './app.tsx';
 import { Condition, Toggle } from './fields.tsx';
 
@@ -26,6 +32,20 @@ export function SavingFields({ settings, overview, t, onChange }: SavingFieldsPr
         checked={saving.skipSaved}
         onChange={(skipSaved) => change({ skipSaved })}
       />
+      <Condition
+        label={t('saving.zip')}
+        checked={usesZip(settings, overview.platform)}
+        onChange={(zip) => change({ zip })}
+      >
+        <NumberField
+          label={t('saving.zipGibibytes')}
+          value={saving.zipGibibytes}
+          least={LEAST_ZIP_GIB}
+          most={MOST_ZIP_GIB}
+          onChange={(zipGibibytes) => change({ zipGibibytes })}
+        />
+        <p class="note">{t('saving.zipHelp')}</p>
+      </Condition>
       {overview.platform !== 'firefox-android' && (
         <label class="field">
           <span>{t('saving.conflict')}</span>
@@ -54,6 +74,8 @@ export function SavingFields({ settings, overview, t, onChange }: SavingFieldsPr
         <NumberField
           label={t('saving.gibibytes')}
           value={dailyLimit.gibibytes}
+          least={0.1}
+          most={10_000}
           onChange={(gibibytes) => change({ dailyLimit: { ...dailyLimit, gibibytes } })}
         />
       </Condition>
@@ -66,9 +88,16 @@ export function SavingFields({ settings, overview, t, onChange }: SavingFieldsPr
   );
 }
 
-/** Stores nothing while the field is empty or zero. */
-function NumberField(props: { label: string; value: number; onChange: (value: number) => void }) {
-  const { label, value, onChange } = props;
+interface NumberFieldProps {
+  label: string;
+  value: number;
+  least: number;
+  most: number;
+  onChange: (value: number) => void;
+}
+
+/** Stores nothing while the number is outside the allowed range. */
+function NumberField({ label, value, least, most, onChange }: NumberFieldProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => {
     if (Number(draft) !== value) setDraft(String(value));
@@ -79,13 +108,14 @@ function NumberField(props: { label: string; value: number; onChange: (value: nu
       <input
         type="number"
         inputMode="decimal"
-        min="0.1"
+        min={least}
+        max={most}
         step="any"
         value={draft}
         onInput={(event) => {
           setDraft(event.currentTarget.value);
           const number = Number(event.currentTarget.value);
-          if (number >= 0.1) onChange(number);
+          if (number >= least && number <= most) onChange(number);
         }}
         onBlur={() => setDraft(String(value))}
       />

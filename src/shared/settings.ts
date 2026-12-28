@@ -19,12 +19,18 @@ export interface Settings {
     /** What happens when a file of that name exists already. */
     conflict: 'rename' | 'overwrite' | 'ask';
     dailyLimit: { on: boolean; gibibytes: number };
+    /** Null: as it suits the platform. */
+    zip: boolean | null;
+    zipGibibytes: number;
   };
 }
 
 export const USUAL_DAILY_GIB = 10;
 const LEAST_DAILY_GIB = 0.1;
 const MOST_DAILY_GIB = 10_000;
+export const LEAST_ZIP_GIB = 0.1;
+/** The common variant of the ZIP format ends at four. */
+export const MOST_ZIP_GIB = 3.9;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -45,8 +51,15 @@ export const DEFAULT_SETTINGS: Settings = {
     skipSaved: true,
     conflict: 'rename',
     dailyLimit: { on: true, gibibytes: USUAL_DAILY_GIB },
+    zip: null,
+    zipGibibytes: 1,
   },
 };
+
+/** On Android an archive is the only way to keep folders. */
+export function usesZip({ saving }: Settings, platform: Platform): boolean {
+  return saving.zip ?? platform === 'firefox-android';
+}
 
 /** What the queue has to know about the settings. */
 export interface SavingRules {
@@ -143,12 +156,17 @@ export function readSettings(stored: unknown): Settings {
             ? USUAL_DAILY_GIB
             : Math.min(Math.max(gibibytes, LEAST_DAILY_GIB), MOST_DAILY_GIB),
       },
+      zip: typeof saving?.['zip'] === 'boolean' ? saving['zip'] : null,
+      zipGibibytes: Math.min(
+        Math.max(count(saving?.['zipGibibytes']) ?? usual.saving.zipGibibytes, LEAST_ZIP_GIB),
+        MOST_ZIP_GIB,
+      ),
     },
   };
 }
 
-export function layoutFor(platform: Platform): Layout {
-  return platform === 'firefox-android' ? 'flat' : 'folders';
+export function layoutFor(settings: Settings, platform: Platform): Layout {
+  return platform === 'firefox-android' && !usesZip(settings, platform) ? 'flat' : 'folders';
 }
 
 export function parseNaming(naming: Settings['naming']): PlanOptions['naming'] {
