@@ -59,6 +59,10 @@
 ## 評論
 
 - 每則有自己的 ID、上層與根評論的 ID，以及 `replies`。使用者已刪除時 `user` 為 `null`。
+- 評論在 `body.commentList.items`，下一頁的完整網址在 `body.commentList.nextUrl`。
+- 頂層評論的 `parentCommentId` 推測為 `"0"`。本專案也接受空白或缺少。
+- 本專案每次請求 10 則。是否能用更大的 `limit` 減少請求，尚未確認。
+- 投稿的 `commentCount` 為 0 時，本專案不請求評論。
 
 ## 錯誤
 
