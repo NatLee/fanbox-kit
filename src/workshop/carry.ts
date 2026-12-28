@@ -133,7 +133,9 @@ export async function carry(
   endBeats();
   const kept = sink as Sink | null;
   if (outcome.kind !== 'saved') await kept?.discard().catch(() => {});
-  await tools.askDispatch('task.finish', { taskId: task.id, claim, outcome }).catch(() => {});
+  const { received } = progress;
+  const report = { taskId: task.id, claim, outcome, received };
+  await tools.askDispatch('task.finish', report).catch(() => {});
   return outcome.kind === 'saved'
     ? { outcome, file, sink: kept }
     : { outcome, file: null, sink: null };

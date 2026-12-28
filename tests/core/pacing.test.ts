@@ -102,7 +102,8 @@ test('a clock that was set back does not block requests for days', () => {
 
 let nextId = 1;
 function task(change: Partial<Task> = {}): Task {
-  const file = { assetKey: 'k', kind: 'image', renamed: false, size: null, text: null } as const;
+  const facts = { assetKey: 'k', postId: '1', renamed: false, size: null, text: null };
+  const file = { ...facts, kind: 'image' as const };
   return { ...newTask(1, { ...file, urls: ['u'], path: ['p'] }), id: nextId++, ...change };
 }
 
@@ -205,6 +206,8 @@ test('sorts browser and server answers', () => {
   assert.equal(readInterrupt('FILE_NO_SPACE').kind, 'refused');
   assert.equal(readInterrupt('NETWORK_FAILED').kind, 'failed');
   assert.equal(readInterrupt('SOMETHING_NEW').kind, 'failed');
+  assert.equal(readInterrupt('USER_SHUTDOWN').kind, 'lost');
+  assert.equal(readInterrupt('CRASH').kind, 'lost');
   assert.equal(readFileStatus(200), null);
   assert.equal(readFileStatus(404)?.kind, 'missing');
   assert.equal(readFileStatus(401)?.kind, 'refused');

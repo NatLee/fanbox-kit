@@ -48,6 +48,7 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
     return overview.jobs.some(needsAttention) ? t('summary.attention') : null;
   }
 
+  if (current.collect !== 'collecting' && overview.hold) return t(`summary.hold.${overview.hold}`);
   const pausedUntil =
     current.collect === 'collecting' ? overview.apiPausedUntil : overview.downloadsPausedUntil;
   if (pausedUntil !== null) return t('summary.paused', { time: clock(pausedUntil - now) });
@@ -86,7 +87,7 @@ export function noteSubject({ subject }: Note): { label: string; address: string
   };
 }
 
-const FINISHED = new Set<TaskState>(['done', 'handed', 'failed', 'canceled']);
+const FINISHED = new Set<TaskState>(['skipped', 'done', 'handed', 'failed', 'canceled']);
 
 function sum(jobs: JobView[], wanted: (state: TaskState) => boolean): number {
   return jobs

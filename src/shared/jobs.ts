@@ -80,7 +80,17 @@ export interface Overview {
   /** Set while a failure is holding back all requests of that kind. */
   apiPausedUntil: number | null;
   downloadsPausedUntil: number | null;
+  /** Saving waits until the user continues it. */
+  hold: Hold | null;
+  /** Received today, and the limit in bytes if there is one. */
+  usedToday: number;
+  dailyLimit: number | null;
+  /** Files known to have been saved before. */
+  historySize: number;
 }
+
+/** user: paused by hand. quota: the daily limit was reached. */
+export type Hold = 'user' | 'quota';
 
 /**
  * ask: report unfinished jobs instead of starting next to them. join: keep

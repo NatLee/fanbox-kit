@@ -3,13 +3,13 @@ import type { Post } from '../../core/fanbox/post.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
-import type { OpenMode, Overview } from '../../shared/jobs.ts';
+import { openFiles, type OpenMode, type Overview } from '../../shared/jobs.ts';
 import { describeError } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import type { Settings } from '../../shared/settings.ts';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection } from './settings-section.tsx';
-import { placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
+import { byteText, placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
 
 /** Something to confirm before a job begins. */
 export interface Question {
@@ -30,6 +30,13 @@ export interface Actions {
   retry(jobId: number): void;
   dismiss(jobId: number): void;
   openSavingTab(): void;
+  pauseSaving(): void;
+  continueSaving(): void;
+  /** Null: all files of the job that were skipped. */
+  saveAgain(jobId: number, taskId: number | null): void;
+  exportHistory(): void;
+  importHistory(file: File): void;
+  clearHistory(): void;
   changeSettings(settings: Settings): void;
 }
 
@@ -40,6 +47,7 @@ interface AppProps {
   /** Null until they were loaded. */
   settings: Settings | null;
   known: Post | null;
+  historyResult: string;
   problem: string;
   question: Question | null;
   starting: boolean;
@@ -110,6 +118,7 @@ function Drawer(props: AppProps) {
       {jobs.length > 0 && overview && (
         <section>
           <h2>{t('panel.jobs')}</h2>
+          <SavingState overview={overview} t={t} actions={actions} />
           {jobs.map((job) => (
             <JobCard key={job.id} {...{ job, overview, t, actions }} />
           ))}
@@ -118,6 +127,9 @@ function Drawer(props: AppProps) {
       {settings && overview && (
         <SettingsSection
           settings={settings}
+          overview={overview}
+          historyResult={props.historyResult}
+          actions={actions}
           platform={overview.platform}
           known={known}
           t={t}
@@ -125,6 +137,44 @@ function Drawer(props: AppProps) {
         />
       )}
       <StatusSection t={t} />
+    </div>
+  );
+}
+
+/** What concerns the files of all jobs together. */
+function SavingState(props: { overview: Overview; t: Translate; actions: Actions }) {
+  const { overview, t, actions } = props;
+  const { hold, usedToday, dailyLimit } = overview;
+  const saving = overview.jobs.some((job) => openFiles(job) > 0);
+  const used = byteText(usedToday);
+  return (
+    <div class="saving-state">
+      <p class="note">
+        {dailyLimit === null
+          ? t('quota.unlimited', { used })
+          : t('quota.used', { used, limit: byteText(dailyLimit) })}
+      </p>
+      {saving && hold && (
+        <p class="warning" role="status">
+          {t(`hold.${hold}`)}
+        </p>
+      )}
+      {saving && hold && (hold === 'quota' || overview.platform === 'firefox-android') && (
+        <p class="note">{t('hold.finishing')}</p>
+      )}
+      {saving && (
+        <div class="buttons">
+          {hold ? (
+            <button type="button" class="primary" onClick={actions.continueSaving}>
+              {t('saving.continue')}
+            </button>
+          ) : (
+            <button type="button" onClick={actions.pauseSaving}>
+              {t('saving.pause')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

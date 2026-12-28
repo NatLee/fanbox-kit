@@ -64,7 +64,9 @@ export function chooseNext(
       heartbeatAt: now,
       downloadId: null,
       blobUrl: null,
+      onHold: false,
       received: 0,
+      counted: 0,
     },
   };
 }
@@ -154,7 +156,12 @@ function decide(
   }
 }
 
-/** A new round for a failed task, asked for by the user. */
+/**
+ * A new round for a task that has ended, asked for by the user. It is saved
+ * even if it was saved before. After a failure the cooldown still holds.
+ */
 export function renewTask(task: Task): Task {
-  return { ...task, state: 'retrying', attempts: 0, urlAt: 0 };
+  const after = task.state === 'failed' ? 'retrying' : 'waiting';
+  const retryAt = task.state === 'failed' ? task.retryAt : 0;
+  return { ...task, state: after, retryAt, attempts: 0, urlAt: 0, received: 0, again: true };
 }

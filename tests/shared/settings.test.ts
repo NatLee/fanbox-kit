@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_SETTINGS, readSettings, type Settings } from '../../src/shared/settings.ts';
+import {
+  DEFAULT_SETTINGS,
+  readSettings,
+  savingRules,
+  type Settings,
+} from '../../src/shared/settings.ts';
 
 test('nothing stored gives the defaults', () => {
   for (const stored of [undefined, null, 'x', 5, [], {}]) {
@@ -22,6 +27,11 @@ test('valid settings come back unchanged', () => {
     },
     naming: { images: '<post.id>', others: 'x/<file.name>' },
     autoStart: false,
+    saving: {
+      skipSaved: false,
+      conflict: 'overwrite',
+      dailyLimit: { on: false, gibibytes: 2.5 },
+    },
     filter: {
       fileType: { on: true, allowed: ['video', 'design'] },
       fee: { on: true, free: false, paid: true, min: 100, max: 500 },
@@ -32,6 +42,19 @@ test('valid settings come back unchanged', () => {
     },
   };
   assert.deepEqual(readSettings(JSON.parse(JSON.stringify(settings))), settings);
+});
+
+test('a damaged daily limit falls back to protection', () => {
+  const limit = (dailyLimit: unknown) => savingRules(readSettings({ saving: { dailyLimit } }));
+  const usual = 10 * 1024 ** 3;
+  for (const broken of [undefined, null, 'off', {}, { on: 0 }, { on: 'false' }]) {
+    assert.equal(limit(broken).dailyLimit, usual);
+  }
+  for (const gibibytes of [0, -4, 'many', null, Infinity]) {
+    assert.equal(limit({ on: true, gibibytes }).dailyLimit, usual);
+  }
+  assert.equal(limit({ on: false, gibibytes: 5 }).dailyLimit, null);
+  assert.equal(limit({ on: true, gibibytes: 1e9 }).dailyLimit, 10_000 * 1024 ** 3);
 });
 
 test('one broken value does not spoil the others', () => {

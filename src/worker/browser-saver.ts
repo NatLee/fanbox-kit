@@ -1,8 +1,18 @@
 import { readInterrupt } from '../core/pacing/interrupts.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import { sourceOf, type Task, type TextContent } from '../core/plan/task.ts';
+import type { Platform } from '../shared/browser.ts';
 import { describeError } from '../shared/messages.ts';
-import { claimTask, finishTask, readActiveTasks, readText, recordProgress } from './queue.ts';
+import type { SavingRules, Settings } from '../shared/settings.ts';
+import {
+  claimTask,
+  finishTask,
+  readActiveTasks,
+  readHold,
+  readText,
+  recordProgress,
+  takeTurn,
+} from './queue.ts';
 import type { Saver } from './saver.ts';
 import { surroundings } from './surroundings.ts';
 
@@ -13,11 +23,29 @@ export interface DownloadsApi {
   download(options: chrome.downloads.DownloadOptions): Promise<number>;
   search(query: chrome.downloads.DownloadQuery): Promise<Item[]>;
   cancel(id: number): Promise<void>;
+  pause(id: number): Promise<void>;
+  resume(id: number): Promise<void>;
   erase(query: chrome.downloads.DownloadQuery): Promise<unknown>;
 }
 
 /** `incognito` exists only in Firefox, so the Chrome types do not know it. */
-export type ExtraOptions = { incognito?: boolean };
+export type ExtraOptions = Pick<
+  chrome.downloads.DownloadOptions,
+  'conflictAction' | 'saveAs'
+> & { incognito?: boolean };
+
+/** What to do when a file of the same name exists already. */
+export function conflictOptions(
+  conflict: Settings['saving']['conflict'],
+  platform: Platform,
+): ExtraOptions {
+  if (conflict === 'overwrite') return { conflictAction: 'overwrite', saveAs: false };
+  if (conflict === 'rename') return { conflictAction: 'uniquify', saveAs: false };
+  // Firefox cannot ask only when it matters, so there the user chooses always.
+  return platform === 'firefox'
+    ? { conflictAction: 'uniquify', saveAs: true }
+    : { conflictAction: 'prompt', saveAs: false };
+}
 
 /** Turns our own texts into something the browser can download. */
 export interface Blobs {
@@ -36,13 +64,20 @@ export function createBrowserSaver(
   wakeAt: (time: number | null) => void,
   optionsFor: (task: Task) => Promise<ExtraOptions>,
   blobs: Blobs,
+  rules: () => Promise<SavingRules>,
 ): Saver {
   let running = Promise.resolve();
 
   const step = async () => {
-    for (const task of await readActiveTasks()) await catchUp(task);
+    const pause = (await readHold()) === 'user';
+    let nextTurn = Infinity;
+    for (const task of await readActiveTasks()) {
+      nextTurn = Math.min(nextTurn, await catchUp(task, pause));
+    }
     for (;;) {
-      const next = await claimTask();
+      // Transfers that were paused go on before anything new begins.
+      const next: Awaited<ReturnType<typeof claimTask>> =
+        nextTurn < Infinity ? { kind: 'wait', until: nextTurn } : await claimTask(await rules());
       if (next.kind === 'start') {
         await launch(next.task, next.claim);
         continue;
@@ -80,8 +115,6 @@ export function createBrowserSaver(
         ...(await optionsFor(task)),
         url,
         filename: task.path.join('/'),
-        conflictAction: 'uniquify',
-        saveAs: false,
       });
       const wanted = await recordProgress(task.id, claim, { downloadId });
       if (!wanted) await stop(task.id, claim, downloadId);
@@ -90,33 +123,62 @@ export function createBrowserSaver(
     }
   };
 
-  /** Compares our record of a task with what the browser knows about it. */
-  const catchUp = async (task: Task) => {
+  /**
+   * Compares our record of a task with what the browser knows about it. Returns
+   * when a paused transfer may continue, or infinity if it does not wait.
+   */
+  const catchUp = async (task: Task, pause: boolean): Promise<number> => {
     const claim = task.claim!;
     const item = await findItem(task);
     if (!item) {
       await finishTask(task.id, claim, { kind: 'lost' });
-      return;
+      return Infinity;
     }
+    const received = Math.max(item.bytesReceived, 0);
     if (item.state === 'in_progress') {
-      if (task.stopping) await stop(task.id, claim, item.id);
-      else if (task.downloadId === null) await recordProgress(task.id, claim, { downloadId: item.id });
-      return;
+      if (task.stopping) {
+        await stop(task.id, claim, item.id, received);
+        return Infinity;
+      }
+      const total = item.totalBytes > 0 ? item.totalBytes : task.total;
+      await recordProgress(task.id, claim, { downloadId: item.id, received, total });
+      return pause ? hold(task, item) : release(task, item);
     }
     if (task.blobUrl) await blobs.close(task.blobUrl).catch(() => {});
     if (item.state === 'complete') {
-      const bytes = Math.max(item.fileSize, item.bytesReceived, 0);
+      const bytes = Math.max(item.fileSize, received);
       await finishTask(task.id, claim, { kind: 'saved', bytes, confirmed: true });
-      return;
+      return Infinity;
     }
-    await finishTask(task.id, claim, readInterrupt(item.error ?? 'NETWORK_FAILED'));
+    await finishTask(task.id, claim, readInterrupt(item.error ?? 'NETWORK_FAILED'), received);
     // Removes the partial file; the next attempt starts over.
     await downloads.erase({ id: item.id }).catch(() => {});
+    return Infinity;
   };
 
-  const stop = async (taskId: number, claim: string, downloadId: number) => {
+  const hold = async (task: Task, item: Item): Promise<number> => {
+    // One the user paused in the browser stays theirs to continue.
+    if (!item.paused) {
+      await recordProgress(task.id, task.claim!, { onHold: true });
+      await downloads.pause(item.id).catch(() => {});
+    }
+    return Infinity;
+  };
+
+  const release = async (task: Task, item: Item): Promise<number> => {
+    if (!task.onHold) return Infinity;
+    if (item.paused) {
+      const until = await takeTurn();
+      if (until !== null) return until;
+      await downloads.resume(item.id).catch(() => {});
+    }
+    await recordProgress(task.id, task.claim!, { onHold: false });
+    return Infinity;
+  };
+
+  const stop = async (taskId: number, claim: string, downloadId: number, received = 0) => {
     await downloads.cancel(downloadId).catch(() => {});
-    await finishTask(taskId, claim, { kind: 'canceled' });
+    await finishTask(taskId, claim, { kind: 'canceled' }, received);
   };
 
   const findItem = async (task: Task): Promise<Item | undefined> => {

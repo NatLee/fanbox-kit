@@ -1,3 +1,4 @@
+import type { TaskState } from '../../core/plan/task.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isExpected,
@@ -35,9 +36,10 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
   const android = overview.platform === 'firefox-android';
   const pausedUntil = collecting
     ? overview.apiPausedUntil
-    : saving
+    : saving && !overview.hold
       ? overview.downloadsPausedUntil
       : null;
+  const { skipped } = job.counts;
   const unread = job.collect === 'collected' && job.notes.some((note) => note.code === 'gaveUp');
 
   return (
@@ -64,7 +66,8 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
       )}
       {job.privateWindow && <p class="warning">{t('job.privateWindow')}</p>}
 
-      <Files job={job} now={now} t={t} />
+      {skipped > 0 && <p class="note">{t('job.skipped', { count: String(skipped) })}</p>}
+      <Files job={job} now={now} t={t} actions={actions} />
       {job.counts.handed > 0 && <p class="note">{t('android.unconfirmed')}</p>}
       {job.ready > 0 && <p>{t('job.ready', { count: String(job.ready) })}</p>}
 
@@ -101,6 +104,11 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         {unread && (
           <button type="button" onClick={() => actions.resume(job.id)}>
             {t('job.readAgain')}
+          </button>
+        )}
+        {skipped > 0 && (
+          <button type="button" onClick={() => actions.saveAgain(job.id, null)}>
+            {t('job.saveSkipped')}
           </button>
         )}
         {job.counts.failed > 0 && (
@@ -166,12 +174,19 @@ function NoteLink({ note }: { note: Note }) {
   );
 }
 
-function Files({ job, now, t }: { job: JobView; now: number; t: Translate }) {
+function Files(props: { job: JobView; now: number; t: Translate; actions: Actions }) {
+  const { job, now, t, actions } = props;
   if (job.files.length === 0) return null;
   const list = (
     <ul>
       {job.files.map((file) => (
-        <FileRow key={file.id} file={file} now={now} t={t} />
+        <FileRow
+          key={file.id}
+          file={file}
+          now={now}
+          t={t}
+          onAgain={() => actions.saveAgain(job.id, file.id)}
+        />
       ))}
     </ul>
   );
@@ -184,7 +199,16 @@ function Files({ job, now, t }: { job: JobView; now: number; t: Translate }) {
   );
 }
 
-function FileRow({ file, now, t }: { file: FileView; now: number; t: Translate }) {
+const ENDED = new Set<TaskState>(['skipped', 'done', 'handed', 'failed', 'canceled']);
+
+interface FileRowProps {
+  file: FileView;
+  now: number;
+  t: Translate;
+  onAgain: () => void;
+}
+
+function FileRow({ file, now, t, onAgain }: FileRowProps) {
   const moving = file.state === 'moving' && file.total !== null && file.total > 0;
   return (
     <li>
@@ -194,7 +218,19 @@ function FileRow({ file, now, t }: { file: FileView; now: number; t: Translate }
           {fileStatus(file, now, t)}
         </progress>
       )}
-      <span class={file.state === 'failed' ? 'warning' : 'note'}>{fileStatus(file, now, t)}</span>
+      <div class="file-end">
+        <span class={file.state === 'failed' ? 'warning' : 'note'}>{fileStatus(file, now, t)}</span>
+        {ENDED.has(file.state) && (
+          <button
+            type="button"
+            class="small"
+            aria-label={`${t('file.again')}: ${file.name}`}
+            onClick={onAgain}
+          >
+            {t('file.again')}
+          </button>
+        )}
+      </div>
     </li>
   );
 }

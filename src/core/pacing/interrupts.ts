@@ -5,6 +5,10 @@ export function readInterrupt(reason: string): SaveOutcome {
   switch (reason) {
     case 'USER_CANCELED':
       return { kind: 'canceled' };
+    // The browser was closed, which is nobody's failure.
+    case 'USER_SHUTDOWN':
+    case 'CRASH':
+      return { kind: 'lost' };
     // The browser reports a missing file this way.
     case 'SERVER_BAD_CONTENT':
       return { kind: 'missing', detail: reason };

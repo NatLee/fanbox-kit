@@ -1,10 +1,11 @@
 import type { Post } from '../core/fanbox/post.ts';
+import type { HistoryEntry } from '../core/history/format.ts';
 import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task, TextContent } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from './browser.ts';
-import type { Finding, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
+import type { Finding, Hold, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
 
 /**
  * Every message is a question with one answer. An extension message reaches all
@@ -37,6 +38,14 @@ export interface Contract {
     };
     'permit.settle': { ask: { ticket: string; outcome: ApiOutcome }; answer: Verdict };
     'saving.open': { ask: null; answer: null };
+    'saving.pause': { ask: null; answer: null };
+    'saving.continue': { ask: null; answer: null };
+    /** Saves files that have ended once more. Null: all that were skipped. */
+    'files.again': { ask: { jobId: number; taskIds: number[] | null }; answer: null };
+    /** Entries after the given one, in a fixed order. */
+    'history.read': { ask: { after: string | null }; answer: HistoryEntry[] };
+    'history.add': { ask: { entries: HistoryEntry[] }; answer: { added: number } };
+    'history.clear': { ask: null; answer: null };
     /** Gives a post that was read before, without asking Fanbox. */
     'post.recall': { ask: { postId: string }; answer: Post | null };
   };
@@ -47,7 +56,11 @@ export interface Contract {
       ask: { taskId: number; claim: string; received: number; total: number | null };
       answer: { keepGoing: boolean };
     };
-    'task.finish': { ask: { taskId: number; claim: string; outcome: SaveOutcome }; answer: null };
+    'task.finish': {
+      ask: { taskId: number; claim: string; outcome: SaveOutcome; received: number };
+      answer: null;
+    };
+    'saving.continue': { ask: null; answer: null };
   };
   workshop: {
     'blob.selfTest': { ask: null; answer: boolean };
@@ -73,6 +86,7 @@ export type ClaimAnswer =
   /** `text` is the content itself, for files that are not fetched. */
   | { kind: 'start'; task: Task; claim: string; text: TextContent | null }
   | { kind: 'wait'; until: number }
+  | { kind: 'held'; hold: Hold }
   | { kind: 'full' }
   | { kind: 'idle' };
 

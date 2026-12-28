@@ -1,5 +1,7 @@
 import { render } from 'preact';
 import type { Post } from '../core/fanbox/post.ts';
+import { UnreadableHistory } from '../core/history/format.ts';
+import { formatDate } from '../core/naming/template.ts';
 import { readPlace, samePlace, type Place, type Scope } from '../core/route/place.ts';
 import { pickLanguage, translator } from '../locales/index.ts';
 import { ext, extensionAlive } from '../shared/browser.ts';
@@ -11,6 +13,7 @@ import { loadSettings, storeSettings, watchSettings } from '../shared/settings-s
 import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
 import { collectJob } from './collect.ts';
+import { collectHistory, importHistory, offerFile } from './history-file.ts';
 import { App, type Actions, type Question } from './ui/app.tsx';
 import { createIsland } from './ui/island.ts';
 
@@ -37,6 +40,7 @@ export function startPage(): void {
   let settings: Settings | null = null;
   const ownChanges = new Set<string>();
   let known: Post | null = null;
+  let historyResult = '';
   let problem = '';
   let question: Question | null = null;
   /** Between pressing the button and the first answer of the worker. */
@@ -46,7 +50,8 @@ export function startPage(): void {
 
   const draw = () => {
     const onThisPage = place.kind === 'post' && known?.id === place.postId;
-    const view = { place, open, overview, settings, problem, question, starting };
+    const state = { place, open, overview, settings };
+    const view = { ...state, historyResult, problem, question, starting };
     render(
       <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
       island.root,
@@ -163,6 +168,35 @@ export function startPage(): void {
     retry: (jobId) => void act(() => askWorker('job.retry', { jobId })),
     dismiss: (jobId) => void act(() => askWorker('job.dismiss', { jobId })),
     openSavingTab: () => void act(() => askWorker('saving.open', null)),
+    pauseSaving: () => void act(() => askWorker('saving.pause', null)),
+    continueSaving: () => void act(() => askWorker('saving.continue', null)),
+    saveAgain: (jobId, taskId) =>
+      void act(() =>
+        askWorker('files.again', { jobId, taskIds: taskId === null ? null : [taskId] }),
+      ),
+    exportHistory: () =>
+      void act(async () => {
+        historyResult = '';
+        const day = formatDate(new Date(), 'YYYY-MM-DD');
+        offerFile(await collectHistory(askWorker), `fanboxkit-history-${day}.json`);
+      }),
+    importHistory: (file) =>
+      void act(async () => {
+        historyResult = '';
+        try {
+          const { added, known: same, broken } = await importHistory(askWorker, await file.text());
+          const values = { added: String(added), known: String(same), broken: String(broken) };
+          historyResult = t('history.imported', values);
+        } catch (error) {
+          if (!(error instanceof UnreadableHistory)) throw error;
+          historyResult = t('history.unreadable');
+        }
+      }),
+    clearHistory: () =>
+      void act(async () => {
+        historyResult = '';
+        await askWorker('history.clear', null);
+      }),
     changeSettings(next) {
       settings = readSettings(next);
       ownChanges.add(JSON.stringify(settings));

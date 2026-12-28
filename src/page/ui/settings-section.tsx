@@ -4,13 +4,19 @@ import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Filter, TextCondition } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import type { Platform } from '../../shared/browser.ts';
+import type { Overview } from '../../shared/jobs.ts';
 import type { Settings } from '../../shared/settings.ts';
+import type { Actions } from './app.tsx';
 import { Condition, LinesField, TextField, Toggle } from './fields.tsx';
 import { previewNames, previewSample } from './preview.ts';
+import { HistoryFields, SavingFields } from './saving-settings.tsx';
 import { TemplateField } from './template-field.tsx';
 
 interface SettingsSectionProps {
   settings: Settings;
+  overview: Overview;
+  historyResult: string;
+  actions: Actions;
   platform: Platform;
   /** The post on this page, if it was read before. */
   known: Post | null;
@@ -19,7 +25,7 @@ interface SettingsSectionProps {
 }
 
 export function SettingsSection(props: SettingsSectionProps) {
-  const { settings, t, onChange } = props;
+  const { settings, overview, historyResult, actions, t, onChange } = props;
   return (
     <section>
       <h2>{t('settings.title')}</h2>
@@ -38,6 +44,14 @@ export function SettingsSection(props: SettingsSectionProps) {
           t={t}
           onChange={(filter) => onChange({ ...settings, filter })}
         />
+      </details>
+      <details>
+        <summary>{t('settings.saving')}</summary>
+        <SavingFields {...{ settings, overview, t, onChange }} />
+      </details>
+      <details>
+        <summary>{t('settings.history')}</summary>
+        <HistoryFields size={overview.historySize} result={historyResult} t={t} actions={actions} />
       </details>
     </section>
   );

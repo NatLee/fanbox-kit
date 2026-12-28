@@ -2,8 +2,9 @@ import { outputWords, pickLanguage, translator } from '../locales/index.ts';
 import { currentPlatform, ext } from '../shared/browser.ts';
 import type { Handlers } from '../shared/messages.ts';
 import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
+import { savingRules } from '../shared/settings.ts';
 import { loadSettings } from '../shared/settings-store.ts';
-import { createBrowserSaver } from './browser-saver.ts';
+import { conflictOptions, createBrowserSaver } from './browser-saver.ts';
 import { workerDuties, type Equipment } from './duties.ts';
 import { isPrivateJob } from './jobs.ts';
 import { createTabSaver, dispatchDuties } from './tab-saver.ts';
@@ -36,15 +37,16 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
     const { platform } = await equipment();
     if (platform !== 'firefox-android') throw new Error('the saving tab is not used here');
   };
+  const rules = async () => savingRules(await loadSettings());
+  const dispatch = dispatchDuties(rules);
   listen(
     'dispatch',
     {
+      ...dispatch,
       'task.claim': async (data, sender) => {
         await needTab();
-        return dispatchDuties['task.claim'](data, sender);
+        return dispatch['task.claim'](data, sender);
       },
-      'task.progress': dispatchDuties['task.progress'],
-      'task.finish': dispatchDuties['task.finish'],
     },
     fromOwnPage,
   );
@@ -73,9 +75,13 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
     const saver = createBrowserSaver(
       ext.downloads,
       wakeAt,
-      async (task) =>
+      async (task) => {
+        const { saving } = await loadSettings();
+        const options = conflictOptions(saving.conflict, platform);
         // Only Firefox can start a download on behalf of a private window.
-        platform === 'firefox' && (await isPrivateJob(task.jobId)) ? { incognito: true } : {},
+        const hidden = platform === 'firefox' && (await isPrivateJob(task.jobId));
+        return hidden ? { ...options, incognito: true } : options;
+      },
       {
         open: (text) => workshop.ask('blob.open', text),
         async close(url) {
@@ -83,6 +89,7 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
         },
         rest: workshop.close,
       },
+      rules,
     );
     return { platform, workshop, saver };
   }

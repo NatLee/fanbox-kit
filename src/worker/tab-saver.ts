@@ -1,5 +1,13 @@
 import type { Handlers } from '../shared/messages.ts';
-import { claimTask, finishTask, readText, reclaimSilentTasks, recordProgress } from './queue.ts';
+import type { SavingRules } from '../shared/settings.ts';
+import {
+  claimTask,
+  finishTask,
+  readText,
+  reclaimSilentTasks,
+  recordProgress,
+  setHold,
+} from './queue.ts';
 import type { Saver } from './saver.ts';
 import type { WorkshopLink } from './workshop-link.ts';
 
@@ -20,17 +28,23 @@ export function createTabSaver(workshop: WorkshopLink): Saver {
   };
 }
 
-export const dispatchDuties: Handlers<'dispatch'> = {
-  async 'task.claim'() {
-    await reclaimSilentTasks();
-    const next = await claimTask();
-    return next.kind === 'start' ? { ...next, text: await readText(next.task) } : next;
-  },
-  async 'task.progress'({ taskId, claim, received, total }) {
-    return { keepGoing: await recordProgress(taskId, claim, { received, total }) };
-  },
-  async 'task.finish'({ taskId, claim, outcome }) {
-    await finishTask(taskId, claim, outcome);
-    return null;
-  },
-};
+export function dispatchDuties(rules: () => Promise<SavingRules>): Handlers<'dispatch'> {
+  return {
+    async 'task.claim'() {
+      await reclaimSilentTasks();
+      const next = await claimTask(await rules());
+      return next.kind === 'start' ? { ...next, text: await readText(next.task) } : next;
+    },
+    async 'task.progress'({ taskId, claim, received, total }) {
+      return { keepGoing: await recordProgress(taskId, claim, { received, total }) };
+    },
+    async 'task.finish'({ taskId, claim, outcome, received }) {
+      await finishTask(taskId, claim, outcome, received);
+      return null;
+    },
+    async 'saving.continue'() {
+      await setHold(null);
+      return null;
+    },
+  };
+}

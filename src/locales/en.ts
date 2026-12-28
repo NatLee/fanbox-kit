@@ -47,6 +47,8 @@ export const en = {
   'settings.contents': 'What to save',
   'settings.naming': 'File names',
   'settings.filter': 'Filters',
+  'settings.saving': 'Saving and daily limit',
+  'settings.history': 'Files saved before',
   'settings.autoStart': 'Start saving as soon as a post was read',
   'settings.nextJob': 'Changes apply from the next post you save.',
 
@@ -74,6 +76,40 @@ export const en = {
   'output.missing': 'Cannot be shown',
   'output.originalPost': 'Original post',
   'output.deletedUser': 'deleted user',
+
+  'saving.pause': 'Pause saving',
+  'saving.continue': 'Continue saving',
+  'saving.skipSaved': 'Skip files that were saved before',
+  'saving.conflict': 'If a file of the same name exists',
+  'saving.dailyLimit': 'Limit how much is downloaded per day',
+  'saving.gibibytes': 'GiB per day',
+  'saving.risk':
+    'Downloading a lot within a short time can get your account blocked. The recommended limit is {usual} GiB per day.',
+  'conflict.rename': 'Keep both, with a number added',
+  'conflict.overwrite': 'Replace the existing file',
+  'conflict.ask': 'Ask every time',
+  'conflict.askFirefox':
+    'Firefox cannot ask only when a file exists, so it will ask where to save every single file.',
+
+  'quota.used': 'Downloaded today: {used} of {limit}',
+  'quota.unlimited': 'Downloaded today: {used}, without a limit',
+  'hold.user': 'Saving is paused.',
+  'hold.quota':
+    'The daily limit is reached. Continue tomorrow, or raise the limit in the settings first.',
+  'hold.finishing': 'Files that were already being transferred are still finished.',
+  'summary.hold.user': 'Saving is paused',
+  'summary.hold.quota': 'Daily limit reached',
+
+  'history.size': 'Known files: {count}',
+  'history.help':
+    'Only identifiers, sizes and times are stored, and only on this device. A file is recognized even if you have moved or deleted it.',
+  'history.export': 'Export',
+  'history.import': 'Import from a file',
+  'history.clear': 'Clear',
+  'history.clearQuestion':
+    'Forget all files saved before? The files themselves stay, but they will be downloaded again when you save their posts.',
+  'history.imported': 'Added: {added}. Already known: {known}. Unusable: {broken}.',
+  'history.unreadable': 'This is not a file exported by FanboxKit.',
 
   'naming.images': 'Images and cover',
   'naming.others': 'All other files',
@@ -162,6 +198,8 @@ export const en = {
   'job.files': 'Files: {settled} of {total} finished, {shown} shown',
   'job.filteredOut': 'Posts that do not meet your filters: {count}.',
   'job.leftOut': 'Files left out by your settings: {count}.',
+  'job.skipped': 'Saved before, therefore skipped: {count}.',
+  'job.saveSkipped': 'Save skipped files again',
   'job.stopped': 'Stopped.',
   'job.paused':
     'Fanbox did not answer as expected. To protect your account, the next attempt waits {time}.',
@@ -207,6 +245,8 @@ export const en = {
   'file.done': 'Saved',
   'file.handed': 'Handed to the browser',
   'file.canceled': 'Stopped',
+  'file.skipped': 'Saved before',
+  'file.again': 'Save again',
 
   'trouble.network': 'The connection failed.',
   'trouble.server': 'The server reported an error.',

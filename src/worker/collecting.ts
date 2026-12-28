@@ -22,6 +22,7 @@ import { chooseFiles, planFiles, type Arrangement } from '../core/plan/files.ts'
 import { newTask } from '../core/plan/task.ts';
 import { rejectPost } from '../core/select/filter.ts';
 import type { Finding, Note, NoteCode, OpenStep } from '../shared/jobs.ts';
+import { wasSaved } from './history.ts';
 import { ALL_STORES, transact, type Job, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
@@ -33,6 +34,9 @@ const SILENCE_LIMIT_MS = 4 * 60_000;
 const YIELD_MS = 2_000;
 /** This many posts in a row without an answer mean that something is wrong. */
 const STRIKES = 2;
+
+/** `skipSaved` leaves out files that were saved by any earlier job. */
+export type QueueOptions = Arrangement & { skipSaved: boolean };
 
 export function isInterrupted(job: Job, now: number): boolean {
   if (job.collect !== 'collecting') return false;
@@ -130,7 +134,7 @@ export function deliver(
   runnerId: string,
   key: OpenStep['key'],
   found: Finding,
-  arrangement: Arrangement,
+  arrangement: QueueOptions,
   begin: boolean,
 ): Promise<boolean> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
@@ -347,8 +351,8 @@ async function splitLargePages(tables: Tables, jobId: number): Promise<void> {
 }
 
 /** Names the files collected since the last time and queues them. */
-export function beginSaving(jobId: number, arrangement: Arrangement): Promise<void> {
-  return transact(['jobs', 'posts', 'tasks', 'texts'], 'readwrite', async (tables) => {
+export function beginSaving(jobId: number, arrangement: QueueOptions): Promise<void> {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await queueFiles(tables, job, arrangement);
@@ -356,7 +360,7 @@ export function beginSaving(jobId: number, arrangement: Arrangement): Promise<vo
   });
 }
 
-async function queueFiles(tables: Tables, job: Job, arrangement: Arrangement): Promise<void> {
+async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): Promise<void> {
   const rows = await tables.unqueuedPosts(job.id);
   job.ready = 0;
   if (rows.length === 0) return;
@@ -365,7 +369,9 @@ async function queueFiles(tables: Tables, job: Job, arrangement: Arrangement): P
   for (const row of rows) {
     const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
     for (const file of planFiles(row.post, options, taken)) {
-      const taskId = await tables.addTask(newTask(job.id, file));
+      const known = arrangement.skipSaved && (await wasSaved(tables, file.assetKey));
+      const task = newTask(job.id, file);
+      const taskId = await tables.addTask(known ? { ...task, state: 'skipped' } : task);
       if (file.text) await tables.put('texts', { taskId, jobId: job.id, ...file.text });
     }
     await tables.put('posts', { ...row, state: 'queued' });

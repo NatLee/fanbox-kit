@@ -14,7 +14,17 @@ export interface Settings {
   naming: { images: string; others: string };
   /** Start saving as soon as a post was read. */
   autoStart: boolean;
+  saving: {
+    skipSaved: boolean;
+    /** What happens when a file of that name exists already. */
+    conflict: 'rename' | 'overwrite' | 'ask';
+    dailyLimit: { on: boolean; gibibytes: number };
+  };
 }
+
+export const USUAL_DAILY_GIB = 10;
+const LEAST_DAILY_GIB = 0.1;
+const MOST_DAILY_GIB = 10_000;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -31,7 +41,24 @@ export const DEFAULT_SETTINGS: Settings = {
   filter: NO_FILTER,
   naming: DEFAULT_NAMING,
   autoStart: true,
+  saving: {
+    skipSaved: true,
+    conflict: 'rename',
+    dailyLimit: { on: true, gibibytes: USUAL_DAILY_GIB },
+  },
 };
+
+/** What the queue has to know about the settings. */
+export interface SavingRules {
+  skipSaved: boolean;
+  /** In bytes; null without a limit. */
+  dailyLimit: number | null;
+}
+
+export function savingRules({ saving }: Settings): SavingRules {
+  const { on, gibibytes } = saving.dailyLimit;
+  return { skipSaved: saving.skipSaved, dailyLimit: on ? gibibytes * 1024 ** 3 : null };
+}
 
 const MOST_TEXTS = 100;
 const LONGEST_TEXT = 200;
@@ -51,6 +78,10 @@ export function readSettings(stored: unknown): Settings {
   const published = fields(filter?.['published']);
   const postId = fields(filter?.['postId']);
   const images = contents?.['images'];
+  const saving = fields(all['saving']);
+  const conflict = saving?.['conflict'];
+  const dailyLimit = fields(saving?.['dailyLimit']);
+  const gibibytes = count(dailyLimit?.['gibibytes']);
 
   return {
     version: 1,
@@ -98,6 +129,21 @@ export function readSettings(stored: unknown): Settings {
       attachmentName: textCondition(filter?.['attachmentName']),
     },
     autoStart: flag(all['autoStart'], usual.autoStart),
+    saving: {
+      skipSaved: flag(saving?.['skipSaved'], usual.saving.skipSaved),
+      conflict:
+        conflict === 'rename' || conflict === 'overwrite' || conflict === 'ask'
+          ? conflict
+          : usual.saving.conflict,
+      dailyLimit: {
+        // Only an explicit no switches the protection off.
+        on: dailyLimit?.['on'] !== false,
+        gibibytes:
+          gibibytes === null || gibibytes === 0
+            ? USUAL_DAILY_GIB
+            : Math.min(Math.max(gibibytes, LEAST_DAILY_GIB), MOST_DAILY_GIB),
+      },
+    },
   };
 }
 

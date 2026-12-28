@@ -144,6 +144,7 @@ export function planFiles(post: Post, options: PlanOptions, taken: Set<string>):
   );
   return named.map(({ file, path, renamed }) => ({
     assetKey: file.assetKey,
+    postId: post.id,
     kind: file.kind,
     // The browser reports addresses in this form, and we look them up by it.
     urls: file.urls.map((url) => new URL(url).href),

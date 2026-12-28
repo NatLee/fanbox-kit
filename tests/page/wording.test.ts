@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import type { FileView, JobView, Overview } from '../../src/shared/jobs.ts';
 
 const t = translator('en');
-const none = { waiting: 0, starting: 0, moving: 0, retrying: 0, done: 0, handed: 0, failed: 0 };
+const none = { skipped: 0, waiting: 0, starting: 0, moving: 0, retrying: 0, done: 0, handed: 0, failed: 0 };
 
 function job(change: Partial<JobView>): JobView {
   return {
@@ -39,7 +39,17 @@ function job(change: Partial<JobView>): JobView {
 }
 
 function overview(jobs: JobView[], change: Partial<Overview> = {}): Overview {
-  return { platform: 'chrome', jobs, apiPausedUntil: null, downloadsPausedUntil: null, ...change };
+  return {
+    platform: 'chrome',
+    jobs,
+    apiPausedUntil: null,
+    downloadsPausedUntil: null,
+    hold: null,
+    usedToday: 0,
+    dailyLimit: null,
+    historySize: 0,
+    ...change,
+  };
 }
 
 test('the capsule shows what is going on', () => {
@@ -48,6 +58,7 @@ test('the capsule shows what is going on', () => {
   assert.equal(summarize(null, 0, t), null);
   assert.equal(summarize(overview([job({})]), 0, t), null);
   assert.equal(summarize(overview([saving]), 0, t), 'Saving 2 of 5');
+  assert.equal(summarize(overview([saving], { hold: 'quota' }), 0, t), 'Daily limit reached');
   assert.equal(summarize(overview([collecting]), 0, t), 'Reading the post…');
   assert.equal(
     summarize(overview([collecting], { apiPausedUntil: 90_000 }), 0, t),

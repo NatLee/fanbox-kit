@@ -10,7 +10,9 @@ const askDispatch: AskParty<'dispatch'> = (topic, data) => ask('dispatch', topic
 /** The visible tab that saves files on Android. Returns how to wake it. */
 export function openSavingTab(root: HTMLElement, t: Translate): () => void {
   const sinks = prepareSinks();
-  const draw = (view: BenchView) => render(<SavingTab view={view} t={t} />, root);
+  const goOn = () => void bench.continue().catch(() => {});
+  const draw = (view: BenchView) =>
+    render(<SavingTab view={view} t={t} onContinue={goOn} />, root);
 
   const bench = createBench({
     askDispatch,
@@ -49,13 +51,28 @@ function handToBrowser(file: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
 }
 
-function SavingTab({ view, t }: { view: BenchView; t: Translate }) {
-  const { items, pausedUntil } = view;
+interface SavingTabProps {
+  view: BenchView;
+  t: Translate;
+  onContinue: () => void;
+}
+
+function SavingTab({ view, t, onContinue }: SavingTabProps) {
+  const { items, pausedUntil, hold } = view;
   const busy = pausedUntil !== null || items.some((item) => item.state === 'moving');
   return (
     <main>
       <h1>{t('workshop.title')}</h1>
-      <p role="status">{t(busy ? 'workshop.busy' : 'workshop.idle')}</p>
+      {hold ? (
+        <>
+          <p role="status">{t(`hold.${hold}`)}</p>
+          <button type="button" onClick={onContinue}>
+            {t('saving.continue')}
+          </button>
+        </>
+      ) : (
+        <p role="status">{t(busy ? 'workshop.busy' : 'workshop.idle')}</p>
+      )}
       {pausedUntil !== null && pausedUntil - Date.now() > 5_000 && (
         <p>
           {t('workshop.paused', {

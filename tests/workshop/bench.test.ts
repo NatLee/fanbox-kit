@@ -6,8 +6,15 @@ import { createTabSaver, dispatchDuties } from '../../src/worker/tab-saver.ts';
 import { createBench, type BenchTools, type BenchView } from '../../src/workshop/bench.ts';
 import { memorySink } from '../../src/workshop/sinks.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
-import { createWorker, direct, openPost, resetWorker, stored } from '../support/worker.ts';
+import { DEFAULT_SETTINGS, savingRules } from '../../src/shared/settings.ts';
+import {
+  createWorker,
+  direct,
+  FILES_ONLY,
+  openPost,
+  resetWorker,
+  stored,
+} from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -37,7 +44,7 @@ beforeEach(async () => {
 
 /** One saving tab. `frozen` imitates Android suspending it. */
 function openTab(answer: Answer, change: Partial<BenchTools> = {}) {
-  const dispatch = direct(dispatchDuties);
+  const dispatch = direct(dispatchDuties(async () => savingRules(stored.settings)));
   const tab = { frozen: false, view: null as BenchView | null };
   const bench = createBench({
     askDispatch: (topic, data) => (tab.frozen ? new Promise(() => {}) : dispatch(topic, data)),
@@ -186,6 +193,57 @@ test('a tab that vanished without a word is replaced after a while', async () =>
   const later = starts.filter((start) => start.at > vanishedAt);
   const again = later.filter((start) => start.url === starts[0]!.url);
   assert.ok(again[0]!.at - vanishedAt >= 59_000);
+});
+
+test('remembers files as saved, but not as confirmed', async () => {
+  await deliver(2);
+  openTab(() => ({ ms: 500, status: 200 }));
+  await finish();
+  const entries = await askWorker('history.read', { after: null });
+  assert.deepEqual(entries.map(({ confirmed }) => confirmed), [false, false]);
+
+  await deliver(3);
+  const job = await finish();
+  assert.deepEqual([job.counts.skipped, job.counts.handed], [2, 1]);
+});
+
+test('pause finishes what is under way and waits for the user', async () => {
+  await deliver(8);
+  const { tab, ...bench } = openTab(() => ({ ms: 20_000, status: 200 }));
+  await world.pass(10_000);
+  await askWorker('saving.pause', null);
+  await world.pass(60 * MINUTE);
+  assert.equal(starts.length, 3);
+  assert.equal(handed.length, 3);
+  assert.equal(tab.view?.hold, 'user');
+  await bench.continue();
+  assert.equal((await finish()).counts.handed, 8);
+  assertLimits();
+});
+
+test('the daily limit holds in the saving tab, too', async () => {
+  // Each file has four bytes.
+  const dailyLimit = { on: true, gibibytes: 20 / 1024 ** 3 };
+  stored.settings = { ...FILES_ONLY, saving: { ...FILES_ONLY.saving, dailyLimit } };
+  await deliver(12);
+  const { tab, ...bench } = openTab(() => ({ ms: 1_500, status: 200 }));
+  await world.pass(30 * MINUTE);
+  assert.equal(tab.view?.hold, 'quota');
+  const today = starts.length;
+  assert.ok(today >= 5 && today <= 7, String(today));
+  assert.equal((await askWorker('jobs.view', null)).usedToday, today * 4);
+
+  // Closing the tab and opening it on the next day changes nothing by itself.
+  bench.leave();
+  tab.frozen = true;
+  await world.pass(24 * 60 * MINUTE);
+  const next = openTab(() => ({ ms: 1_500, status: 200 }));
+  await world.pass(MINUTE);
+  assert.equal(starts.length, today);
+  await next.continue();
+  await world.pass(30 * MINUTE);
+  assert.ok(starts.length > today);
+  assertLimits();
 });
 
 test('stop ends the transfers before others may start', async () => {

@@ -48,6 +48,8 @@ export const zhTw: Catalog = {
   'settings.contents': '要儲存的內容',
   'settings.naming': '檔案命名',
   'settings.filter': '篩選',
+  'settings.saving': '儲存與每日上限',
+  'settings.history': '以前存過的檔案',
   'settings.autoStart': '讀取完成後立刻開始儲存',
   'settings.nextJob': '變更會從下一次儲存開始生效。',
 
@@ -74,6 +76,37 @@ export const zhTw: Catalog = {
   'output.missing': '無法顯示',
   'output.originalPost': '原始投稿',
   'output.deletedUser': '已刪除的使用者',
+
+  'saving.pause': '暫停儲存',
+  'saving.continue': '繼續儲存',
+  'saving.skipSaved': '略過以前存過的檔案',
+  'saving.conflict': '已有同名檔案時',
+  'saving.dailyLimit': '限制每日下載量',
+  'saving.gibibytes': '每日 GiB',
+  'saving.risk': '短時間大量下載可能導致帳號被封禁。建議的上限是每日 {usual} GiB。',
+  'conflict.rename': '兩個都保留，自動加上編號',
+  'conflict.overwrite': '取代原有的檔案',
+  'conflict.ask': '每次詢問',
+  'conflict.askFirefox': 'Firefox 無法只在同名時詢問，因此每個檔案都會詢問儲存位置。',
+
+  'quota.used': '今日已下載 {used} / {limit}',
+  'quota.unlimited': '今日已下載 {used}，沒有上限',
+  'hold.user': '儲存已暫停。',
+  'hold.quota': '已達到每日上限。請明天再繼續，或先到設定提高上限。',
+  'hold.finishing': '已經在傳輸的檔案仍會完成。',
+  'summary.hold.user': '儲存已暫停',
+  'summary.hold.quota': '已達每日上限',
+
+  'history.size': '已知的檔案：{count} 個',
+  'history.help':
+    '只記錄識別碼、大小與時間，而且只存在這台裝置。即使你移動或刪除了檔案，仍會視為存過。',
+  'history.export': '匯出',
+  'history.import': '從檔案匯入',
+  'history.clear': '清除',
+  'history.clearQuestion':
+    '要清除所有存過的記錄嗎？檔案本身不受影響，但再次儲存那些投稿時會重新下載。',
+  'history.imported': '新增 {added} 筆，已存在 {known} 筆，無法使用 {broken} 筆。',
+  'history.unreadable': '這不是 FanboxKit 匯出的檔案。',
 
   'naming.images': '圖片與封面',
   'naming.others': '其他檔案',
@@ -161,6 +194,8 @@ export const zhTw: Catalog = {
   'job.files': '檔案：已處理 {settled} / {total}，列出 {shown} 個',
   'job.filteredOut': '不符合篩選條件的投稿：{count} 篇。',
   'job.leftOut': '依你的設定略過的檔案：{count} 個。',
+  'job.skipped': '以前存過而略過：{count} 個檔案。',
+  'job.saveSkipped': '重新儲存略過的檔案',
   'job.stopped': '已停止。',
   'job.paused': 'Fanbox 沒有正常回應。為了保護你的帳號，{time} 後才會再試。',
   'job.privateWindow':
@@ -203,6 +238,8 @@ export const zhTw: Catalog = {
   'file.done': '已儲存',
   'file.handed': '已交給瀏覽器',
   'file.canceled': '已停止',
+  'file.skipped': '以前存過',
+  'file.again': '重新儲存',
 
   'trouble.network': '連線失敗。',
   'trouble.server': '伺服器回報錯誤。',

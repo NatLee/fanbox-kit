@@ -1,3 +1,4 @@
+import type { Hold } from '../shared/jobs.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
 import { carry, type Sink, type Tools } from './carry.ts';
 
@@ -15,6 +16,8 @@ export interface BenchView {
   items: Item[];
   /** When the next file may start, if that is what we are waiting for. */
   pausedUntil: number | null;
+  /** Set while only the user can let saving go on. */
+  hold: Hold | null;
 }
 
 export interface BenchTools extends Tools {
@@ -34,7 +37,7 @@ const IDLE_ROUNDS = 3;
  * when, is decided there; this side never starts anything on its own.
  */
 export function createBench(tools: BenchTools) {
-  const view: BenchView = { items: [], pausedUntil: null };
+  const view: BenchView = { items: [], pausedUntil: null, hold: null };
   let bell = Promise.withResolvers<void>();
   let leaving = new AbortController();
 
@@ -76,6 +79,10 @@ export function createBench(tools: BenchTools) {
 
   return {
     ring,
+    async continue() {
+      await tools.askDispatch('saving.continue', null);
+      ring();
+    },
     /** The tab is closing: gives the unfinished files back right away. */
     leave() {
       leaving.abort();
@@ -94,6 +101,7 @@ export function createBench(tools: BenchTools) {
           continue;
         }
         view.pausedUntil = next.kind === 'wait' ? next.until : null;
+        view.hold = next.kind === 'held' ? next.hold : null;
         idleRounds = next.kind === 'idle' ? idleRounds + 1 : 0;
         show();
 
@@ -106,6 +114,10 @@ export function createBench(tools: BenchTools) {
             await Promise.race([rung, tools.sleep(nap)]);
             break;
           }
+          case 'held':
+            // Continuing rings the bell, wherever the user does it.
+            await rung;
+            break;
           case 'full':
             await Promise.race([rung, tools.sleep(LONGEST_NAP_MS)]);
             break;

@@ -1,12 +1,19 @@
 import { firstStep } from '../core/collect/steps.ts';
 import type { Post } from '../core/fanbox/post.ts';
 import { FRESH_PERMIT, type PermitState } from '../core/pacing/permit.ts';
+import { FRESH_QUOTA, quotaOn, type Quota } from '../core/pacing/quota.ts';
 import { FRESH_PACE, renewTask, type Pace } from '../core/pacing/shipment.ts';
 import type { Selection } from '../core/plan/files.ts';
-import { ACTIVE_STATES, OPEN_STATES, type Task, type TaskState } from '../core/plan/task.ts';
+import {
+  ACTIVE_STATES,
+  isOpen,
+  OPEN_STATES,
+  type Task,
+  type TaskState,
+} from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from '../shared/browser.ts';
-import type { JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
+import type { Hold, JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
 import { isExpected } from '../shared/jobs.ts';
 import {
   addStep,
@@ -16,10 +23,9 @@ import {
   isInterrupted,
   PERMIT,
 } from './collecting.ts';
+import { HOLD, PACE, QUOTA } from './queue.ts';
 import { ALL_STORES, transact, type Job, type Runner, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
-
-export const PACE = 'pace';
 
 const FILES_SHOWN = 100;
 const NOTES_SHOWN = 200;
@@ -76,6 +82,8 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       leftOut: 0,
     };
     const jobId = await tables.addJob(fresh);
+    // Numbers begin again when the database was rebuilt.
+    await forgetAttempts(tables, jobId);
     await addStep(tables, { ...fresh, id: jobId }, firstStep(scope));
     return { kind: 'opened', jobId };
   });
@@ -196,6 +204,18 @@ export function retryFailed(jobId: number): Promise<void> {
   });
 }
 
+/** Saves files once more that have ended in any way. Null: all skipped ones. */
+export function saveAgain(jobId: number, taskIds: number[] | null): Promise<void> {
+  return transact(['tasks'], 'readwrite', async (tables) => {
+    const tasks: Task[] = taskIds === null ? await tables.tasksOfJobIn(jobId, 'skipped') : [];
+    for (const id of taskIds ?? []) {
+      const task = await tables.get('tasks', id);
+      if (task?.jobId === jobId && !isOpen(task)) tasks.push(task);
+    }
+    for (const task of tasks) await tables.put('tasks', renewTask(task));
+  });
+}
+
 export function dismissJob(jobId: number): Promise<void> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
@@ -226,7 +246,7 @@ export function recallPost(postId: string): Promise<Post | null> {
   });
 }
 
-export function readOverview(platform: Platform): Promise<Overview> {
+export function readOverview(platform: Platform, dailyLimit: number | null): Promise<Overview> {
   return transact(ALL_STORES, 'readonly', async (tables) => {
     const now = surroundings.now();
     const permit = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
@@ -239,6 +259,10 @@ export function readOverview(platform: Platform): Promise<Overview> {
       jobs,
       apiPausedUntil: permit.cooling && permit.nextAt > now ? permit.nextAt : null,
       downloadsPausedUntil: pace.cooling && pace.nextAt > now ? pace.nextAt : null,
+      hold: await tables.single<Hold | null>(HOLD, null),
+      usedToday: quotaOn(await tables.single<Quota>(QUOTA, FRESH_QUOTA), now).used,
+      dailyLimit,
+      historySize: await tables.historySize(),
     };
   });
 }
@@ -252,6 +276,7 @@ const SHOWN_FIRST: TaskState[] = [
   'waiting',
   'handed',
   'done',
+  'skipped',
   'canceled',
 ];
 

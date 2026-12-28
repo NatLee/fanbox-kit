@@ -1,15 +1,17 @@
 import type { Words } from '../core/document/words.ts';
-import type { Arrangement } from '../core/plan/files.ts';
 import type { Platform } from '../shared/browser.ts';
+import type { Hold } from '../shared/jobs.ts';
 import type { Handlers } from '../shared/messages.ts';
-import { layoutFor, parseNaming, type Settings } from '../shared/settings.ts';
+import { layoutFor, parseNaming, savingRules, type Settings } from '../shared/settings.ts';
 import {
   beginSaving,
   deliver,
   nextStep,
   requestForJob,
   settleRequest,
+  type QueueOptions,
 } from './collecting.ts';
+import { addToHistory, clearHistory, readHistoryAfter } from './history.ts';
 import {
   adoptJobs,
   dismissJob,
@@ -20,9 +22,11 @@ import {
   recallPost,
   resumeJob,
   retryFailed,
+  saveAgain,
   stopCollecting,
   stopJob,
 } from './jobs.ts';
+import { setHold } from './queue.ts';
 import type { Saver } from './saver.ts';
 import type { Runner } from './store/database.ts';
 import type { WorkshopLink } from './workshop-link.ts';
@@ -47,13 +51,19 @@ export function workerDuties(
   const save = async (jobId: number) => {
     if (await hasWaitingFiles(jobId)) await (await equipment()).saver.wake(true);
   };
+  const setSaving = async (hold: Hold | null) => {
+    await setHold(hold);
+    // Only going on is a reason to open the saving tab on Android.
+    await (await equipment()).saver.wake(hold === null);
+  };
   const runnerFor = async (id: string, sender: chrome.runtime.MessageSender): Promise<Runner> => ({
     id,
     tabId: sender.tab?.id ?? -1,
     session: await session(),
     left: false,
   });
-  const arrange = async ({ naming }: Settings): Promise<Arrangement> => ({
+  const arrange = async ({ naming, saving }: Settings): Promise<QueueOptions> => ({
+    skipSaved: saving.skipSaved,
     naming: parseNaming(naming),
     layout: layoutFor((await equipment()).platform),
     words: words(),
@@ -67,7 +77,8 @@ export function workerDuties(
     },
     async 'jobs.view'() {
       const { platform, saver } = await equipment();
-      return saver.refine(await readOverview(platform));
+      const { dailyLimit } = savingRules(await settings());
+      return saver.refine(await readOverview(platform, dailyLimit));
     },
     async 'job.open'({ scope, mode, runner }, sender) {
       const { contents, filter } = await settings();
@@ -133,6 +144,29 @@ export function workerDuties(
     },
     async 'saving.open'() {
       await (await equipment()).saver.wake(true);
+      return null;
+    },
+    async 'saving.pause'() {
+      await setSaving('user');
+      return null;
+    },
+    async 'saving.continue'() {
+      await setSaving(null);
+      return null;
+    },
+    async 'files.again'({ jobId, taskIds }) {
+      await saveAgain(jobId, taskIds);
+      await save(jobId);
+      return null;
+    },
+    async 'history.read'({ after }) {
+      return readHistoryAfter(after);
+    },
+    async 'history.add'({ entries }) {
+      return { added: await addToHistory(entries) };
+    },
+    async 'history.clear'() {
+      await clearHistory();
       return null;
     },
     async 'post.recall'({ postId }) {

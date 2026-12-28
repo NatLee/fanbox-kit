@@ -1,8 +1,10 @@
 /**
  * waiting → starting → moving → done, or handed when the browser cannot tell us
- * whether the file was really saved. retrying waits for retryAt.
+ * whether the file was really saved. retrying waits for retryAt. skipped was
+ * saved before.
  */
 export type TaskState =
+  | 'skipped'
   | 'waiting'
   | 'starting'
   | 'moving'
@@ -43,6 +45,7 @@ export interface PlannedFile extends FileFacts {
 export interface FileFacts {
   /** Identifies the content across jobs, independent of its address. */
   assetKey: string;
+  postId: string;
   kind: FileKind;
   /** The preferred address first, then smaller versions to fall back to. */
   urls: string[];
@@ -70,8 +73,14 @@ export interface Task extends FileFacts {
   heartbeatAt: number;
   downloadId: number | null;
   received: number;
+  /** The part of `received` that the daily quota already contains. */
+  counted: number;
   total: number | null;
   trouble: Trouble | null;
+  /** The user wants it although it was saved before. */
+  again: boolean;
+  /** We paused the transfer, so it is also up to us to continue it. */
+  onHold: boolean;
   /**
    * The user stopped it, but the transfer may still be running. It keeps its
    * place among the active tasks until it has really ended.
@@ -116,8 +125,11 @@ export function newTask(jobId: number, file: PlannedFile): NewTask {
     heartbeatAt: 0,
     downloadId: null,
     received: 0,
+    counted: 0,
     total: file.size,
     trouble: null,
+    again: false,
+    onHold: false,
     stopping: false,
   };
 }

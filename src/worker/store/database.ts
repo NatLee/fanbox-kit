@@ -1,4 +1,5 @@
 import type { Post } from '../../core/fanbox/post.ts';
+import type { HistoryEntry } from '../../core/history/format.ts';
 import type { NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { Step } from '../../core/collect/steps.ts';
@@ -79,6 +80,7 @@ interface Rows {
   posts: StoredPost;
   tasks: Task;
   texts: StoredText;
+  history: HistoryEntry;
   /** Single values such as the request permit. */
   meta: { name: string; value: unknown };
 }
@@ -86,7 +88,7 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 4;
+const VERSION = 5;
 
 export const ALL_STORES: StoreName[] = [
   'jobs',
@@ -96,6 +98,7 @@ export const ALL_STORES: StoreName[] = [
   'posts',
   'tasks',
   'texts',
+  'history',
   'meta',
 ];
 
@@ -220,6 +223,20 @@ export class Tables {
     return result(this.#transaction.objectStore('tasks').index('state').getAll(state, limit));
   }
 
+  /** In the order of their keys, beginning after the given one. */
+  historyAfter(assetKey: string | null, limit: number): Promise<HistoryEntry[]> {
+    const range = assetKey === null ? null : IDBKeyRange.lowerBound(assetKey, true);
+    return result(this.#transaction.objectStore('history').getAll(range, limit));
+  }
+
+  historySize(): Promise<number> {
+    return result(this.#transaction.objectStore('history').count());
+  }
+
+  async clearHistory(): Promise<void> {
+    await result(this.#transaction.objectStore('history').clear());
+  }
+
   async single<V>(name: string, fallback: V): Promise<V> {
     return ((await this.get('meta', name))?.value as V | undefined) ?? fallback;
   }
@@ -258,8 +275,17 @@ function connect(): Promise<IDBDatabase> {
   const request = indexedDB.open(NAME, VERSION);
   request.onupgradeneeded = () => {
     const database = request.result;
-    // Nothing was released yet, so data of older layouts is simply dropped.
-    for (const name of [...database.objectStoreNames]) database.deleteObjectStore(name);
+    // Jobs do not outlive a change of the layout. What was saved, and what
+    // protects the account, has to.
+    for (const name of [...database.objectStoreNames]) {
+      if (name !== 'history' && name !== 'meta') database.deleteObjectStore(name);
+    }
+    if (!database.objectStoreNames.contains('history')) {
+      database.createObjectStore('history', { keyPath: 'assetKey' });
+    }
+    if (!database.objectStoreNames.contains('meta')) {
+      database.createObjectStore('meta', { keyPath: 'name' });
+    }
     database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
     const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
     posts.createIndex('post', 'post.id');
@@ -268,7 +294,6 @@ function connect(): Promise<IDBDatabase> {
     texts.createIndex('job', 'jobId');
     const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
     finds.createIndex('jobState', ['jobId', 'state', 'order']);
-    database.createObjectStore('meta', { keyPath: 'name' });
     for (const name of ['steps', 'notes', 'tasks']) {
       const store = database.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
       store.createIndex('job', 'jobId');

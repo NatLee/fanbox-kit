@@ -2,19 +2,33 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import type { JobView } from '../../src/shared/jobs.ts';
 import type { AskParty } from '../../src/shared/messages.ts';
-import { createBrowserSaver, type DownloadsApi } from '../../src/worker/browser-saver.ts';
+import {
+  conflictOptions,
+  createBrowserSaver,
+  type DownloadsApi,
+} from '../../src/worker/browser-saver.ts';
 import type { Saver } from '../../src/worker/saver.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
 import type { TextContent } from '../../src/core/plan/task.ts';
-import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
-import { createWorker, direct, openPost, resetWorker, stored } from '../support/worker.ts';
+import { DEFAULT_SETTINGS, savingRules, type Settings } from '../../src/shared/settings.ts';
+import {
+  createWorker,
+  direct,
+  FILES_ONLY,
+  openPost,
+  resetWorker,
+  stored,
+} from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 type Item = chrome.downloads.DownloadItem;
 /** How long an attempt takes and how it ends: null means success. */
-type Course = (url: string, attempt: number) => { ms: number; error: string | null };
+type Course = (
+  url: string,
+  attempt: number,
+) => { ms: number; error: string | null; size?: number };
 
 const MINUTE = 60_000;
 
@@ -27,8 +41,15 @@ class Browser implements DownloadsApi {
   onStart = () => {};
   /** Simulates the worker being stopped right after a download began. */
   forgetToAnswer = false;
+  resumes: number[] = [];
   readonly #world: World;
   readonly #course: Course;
+  #nextId = 1;
+  /** What is left of each transfer, and how to stop its clock. */
+  readonly #transfers = new Map<
+    Item,
+    { left: number; since: number; error: string | null; stop: () => void }
+  >();
 
   constructor(world: World, course: Course) {
     this.#world = world;
@@ -36,25 +57,61 @@ class Browser implements DownloadsApi {
   }
 
   running(): number {
-    return this.items.filter((item) => item.state === 'in_progress').length;
+    return this.items.filter((item) => item.state === 'in_progress' && !item.paused).length;
   }
 
   async download({ url, filename }: chrome.downloads.DownloadOptions): Promise<number> {
     if (filename?.includes('refuse')) throw new Error('Invalid filename');
-    const id = this.items.length + 1;
+    const id = this.#nextId++;
     const attempt = this.starts.filter((start) => start.url === url).length + 1;
     const startTime = new Date(this.#world.now()).toISOString();
-    const item = { id, url, filename, startTime, state: 'in_progress' } as Item;
-    Object.assign(item, { bytesReceived: 10, totalBytes: 100, fileSize: 100 });
+    const { ms, error, size = 100 } = this.#course(url, attempt);
+    const item = { id, url, filename, startTime, state: 'in_progress', paused: false } as Item;
+    Object.assign(item, { bytesReceived: size / 10, totalBytes: size, fileSize: size });
     this.items.push(item);
     this.starts.push({ url, at: this.#world.now(), running: this.running() });
-    const { ms, error } = this.#course(url, attempt);
-    this.#world.after(ms, () => {
-      if (item.state === 'in_progress') this.#end(item, error);
-    });
+    this.#transfers.set(item, { left: ms, since: 0, error, stop: () => {} });
+    this.#run(item);
     this.onStart();
     if (this.forgetToAnswer) return new Promise(() => {});
     return id;
+  }
+
+  #run(item: Item): void {
+    const transfer = this.#transfers.get(item)!;
+    transfer.since = this.#world.now();
+    transfer.stop = this.#world.after(transfer.left, () => {
+      if (item.state === 'in_progress') this.#end(item, transfer.error);
+    });
+  }
+
+  async pause(id: number): Promise<void> {
+    const item = this.items.find((candidate) => candidate.id === id)!;
+    const transfer = this.#transfers.get(item)!;
+    transfer.stop();
+    transfer.left -= this.#world.now() - transfer.since;
+    item.paused = true;
+  }
+
+  async resume(id: number): Promise<void> {
+    const item = this.items.find((candidate) => candidate.id === id)!;
+    item.paused = false;
+    this.resumes.push(this.#world.now());
+    this.#run(item);
+  }
+
+  /** Chrome remembers unfinished downloads as interrupted, Firefox forgets all. */
+  close(kind: 'chrome' | 'firefox'): void {
+    for (const item of this.items) {
+      if (item.state !== 'in_progress') continue;
+      this.#transfers.get(item)!.stop();
+      item.state = 'interrupted';
+      item.error = 'USER_SHUTDOWN';
+    }
+    if (kind === 'firefox') {
+      this.items = [];
+      this.#nextId = 1;
+    }
   }
 
   async search({ id, url }: chrome.downloads.DownloadQuery): Promise<Item[]> {
@@ -73,6 +130,7 @@ class Browser implements DownloadsApi {
 
   #end(item: Item, error: string | null): void {
     item.state = error ? 'interrupted' : 'complete';
+    if (!error) item.bytesReceived = item.totalBytes;
     if (error) {
       item.error = error as NonNullable<Item['error']>;
       this.failures.push({ url: item.url, at: this.#world.now() });
@@ -108,6 +166,8 @@ function startWorker(): void {
     download: (options) => heard(browser.download(options)),
     search: (query) => heard(browser.search(query)),
     cancel: (id) => heard(browser.cancel(id)),
+    pause: (id) => heard(browser.pause(id)),
+    resume: (id) => heard(browser.resume(id)),
     erase: (query) => heard(browser.erase(query)),
   };
   killWorker = () => {
@@ -138,6 +198,7 @@ function startWorker(): void {
         blobs.rests++;
       },
     },
+    async () => savingRules(stored.settings),
   );
   saver = mine;
   browser.onChanged = () => void saver.wake(false);
@@ -161,11 +222,27 @@ async function begin(course: Course, images: number, change = {}, text = ''): Pr
   if (text !== '') stored.settings = DEFAULT_SETTINGS;
   browser = new Browser(world, course);
   startWorker();
-  const { jobId, deliver } = await openPost(askWorker);
+  return addPost(images, change, text);
+}
+
+/** Saves a post in a job of its own, next to what there is already. */
+async function addPost(images: number, change = {}, text = '', id = '501'): Promise<number> {
+  const { jobId, deliver } = await openPost(askWorker, id);
   const body = { text, images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
-  const post = readPost(postAnswer({ body, coverImageUrl: '', ...change }), noHtml);
+  const post = readPost(postAnswer({ id, body, coverImageUrl: '', ...change }), noHtml);
   void deliver(post);
   return jobId;
+}
+
+function useSaving(change: Partial<Settings['saving']>): void {
+  stored.settings = { ...FILES_ONLY, saving: { ...FILES_ONLY.saving, ...change } };
+}
+
+async function restartBrowser(kind: 'chrome' | 'firefox', awayMs: number): Promise<void> {
+  killWorker();
+  browser.close(kind);
+  await world.pass(awayMs);
+  await restartWorker();
 }
 
 async function view(): Promise<JobView> {
@@ -307,6 +384,167 @@ test('a text that cannot be prepared is tried again later', async () => {
   assert.equal((await view()).counts.retrying, 1);
   blobs.broken = false;
   assert.equal((await finish()).counts.done, 1);
+});
+
+for (const kind of ['chrome', 'firefox'] as const) {
+  test(`goes on after ${kind} was closed in the middle of saving`, async () => {
+    await begin(() => ({ ms: 20_000, error: null }), 10);
+    await world.pass(30_000);
+    const before = browser.starts.length;
+    assert.ok(before > 3);
+    await restartBrowser(kind, 60 * MINUTE);
+    const resumedAt = world.now();
+    const job = await finish();
+    assert.equal(job.counts.done, 10);
+    assert.equal(job.counts.failed, 0);
+    // Only the files that were cut off are fetched twice, and without delay.
+    assert.ok(browser.starts.length <= 13, String(browser.starts.length));
+    assert.ok(browser.starts[before]!.at - resumedAt < 5_000);
+    assertLimits();
+  });
+}
+
+test('pause holds every transfer until the user continues', async () => {
+  await begin(() => ({ ms: 20_000, error: null }), 7);
+  await world.pass(10_000);
+  void askWorker('saving.pause', null);
+  await world.pass(1_000);
+  assert.equal(browser.running(), 0);
+  assert.equal((await askWorker('jobs.view', null)).hold, 'user');
+  await restartWorker();
+  await world.pass(60 * MINUTE);
+  assert.equal(browser.starts.length, 3, 'nothing new begins');
+  assert.equal((await view()).counts.done, 0);
+
+  void askWorker('saving.continue', null);
+  const job = await finish();
+  assert.equal(job.counts.done, 7);
+  assert.equal(browser.starts.length, 7, 'paused files are continued, not repeated');
+  // Continuing sends requests as well, so these keep the interval, too.
+  const moments = [...browser.resumes, ...browser.starts.slice(3).map(({ at }) => at)];
+  assert.equal(browser.resumes.length, 3);
+  for (let i = 1; i < moments.length; i++) assert.ok(moments[i]! - moments[i - 1]! >= 1_000);
+  assertLimits();
+});
+
+test('a transfer the user paused in the browser is left to them', async () => {
+  await begin(() => ({ ms: 20_000, error: null }), 2);
+  await world.pass(3_000);
+  await browser.pause(1);
+  await restartWorker();
+  await world.pass(10 * MINUTE);
+  assert.equal(browser.items[0]?.paused, true);
+  assert.equal((await view()).counts.done, 1);
+});
+
+test('a pause ends with the files it concerned', async () => {
+  const jobId = await begin(() => ({ ms: 20_000, error: null }), 3);
+  await world.pass(3_000);
+  void askWorker('saving.pause', null);
+  await world.pass(1_000);
+  void askWorker('job.stop', { jobId });
+  await world.pass(1_000);
+  await addPost(2, {}, '', '502');
+  assert.equal((await finish()).counts.done, 2);
+});
+
+const GIB = 1024 ** 3;
+
+test('stops at the daily limit, and goes on when the user says so', async () => {
+  await begin(() => ({ ms: 5_000, error: null, size: GIB }), 25);
+  await world.pass(20 * MINUTE);
+  const first = await askWorker('jobs.view', null);
+  assert.equal(first.hold, 'quota');
+  // The size of images is not known in advance, so up to three may exceed it.
+  assert.ok(browser.starts.length >= 10 && browser.starts.length <= 12);
+  assert.equal(first.usedToday, browser.starts.length * GIB);
+  const today = browser.starts.length;
+
+  void askWorker('saving.continue', null);
+  await world.pass(MINUTE);
+  assert.equal((await askWorker('jobs.view', null)).hold, 'quota', 'still the same day');
+  assert.equal(browser.starts.length, today);
+
+  await world.pass(24 * 60 * MINUTE);
+  const nextDay = await askWorker('jobs.view', null);
+  assert.deepEqual([nextDay.hold, nextDay.usedToday], ['quota', 0]);
+  assert.equal(browser.starts.length, today, 'not without the user');
+  void askWorker('saving.continue', null);
+  await world.pass(20 * MINUTE);
+  assert.ok(browser.starts.length >= today + 10);
+  assertLimits();
+});
+
+test('failed and stopped transfers count for the daily limit', async () => {
+  useSaving({});
+  await begin((_, attempt) => ({ ms: 500, error: attempt < 3 ? 'SERVER_FAILED' : null }), 1);
+  await finish();
+  // Ten bytes of each failed attempt and the whole file.
+  assert.equal((await askWorker('jobs.view', null)).usedToday, 10 + 10 + 100);
+
+  const jobId = await addPost(3, {}, '', '502');
+  stored.settings = { ...FILES_ONLY, saving: { ...FILES_ONLY.saving, skipSaved: false } };
+  await world.pass(300);
+  void askWorker('job.stop', { jobId });
+  await world.pass(10_000);
+  assert.ok((await askWorker('jobs.view', null)).usedToday > 120);
+});
+
+test('without a limit nothing stops', async () => {
+  await begin(() => ({ ms: 1_000, error: null, size: 5 * GIB }), 1);
+  await finish();
+  useSaving({ dailyLimit: { on: false, gibibytes: 10 }, skipSaved: false });
+  await addPost(6, {}, '', '502');
+  assert.equal((await finish()).counts.done, 6);
+});
+
+test('skips what was saved before, unless the user wants it again', async () => {
+  await begin(() => ({ ms: 500, error: null }), 3);
+  await finish();
+  assert.equal((await askWorker('jobs.view', null)).historySize, 3);
+
+  const jobId = await addPost(5);
+  const job = await finish();
+  assert.deepEqual([job.counts.skipped, job.counts.done], [3, 2]);
+  assert.equal(browser.starts.length, 5);
+
+  void askWorker('files.again', { jobId, taskIds: [job.files[0]!.id] });
+  await world.pass(5_000);
+  assert.deepEqual((await view()).counts.skipped, 2);
+  void askWorker('files.again', { jobId, taskIds: null });
+  await world.pass(10_000);
+  assert.equal((await view()).counts.done, 5);
+  assert.equal(browser.starts.length, 8);
+
+  useSaving({ skipSaved: false });
+  await addPost(5);
+  await finish();
+  assert.equal(browser.starts.length, 13);
+});
+
+test('two jobs with the same files fetch them once', async () => {
+  await begin(() => ({ ms: 500, error: null }), 6);
+  await addPost(6, {}, '', '502');
+  await finish();
+  await world.pass(MINUTE);
+  const { jobs } = await askWorker('jobs.view', null);
+  assert.equal(new Set(browser.starts.map(({ url }) => url)).size, 6);
+  assert.ok(browser.starts.length <= 8, 'at most those already under way');
+  assert.ok(jobs.every((job) => job.counts.waiting === 0));
+});
+
+test('chooses how to treat files of the same name', () => {
+  assert.deepEqual(conflictOptions('rename', 'chrome'), {
+    conflictAction: 'uniquify',
+    saveAs: false,
+  });
+  assert.equal(conflictOptions('overwrite', 'firefox').conflictAction, 'overwrite');
+  assert.equal(conflictOptions('ask', 'chrome').conflictAction, 'prompt');
+  // Firefox does not know "prompt".
+  assert.deepEqual(conflictOptions('ask', 'firefox'), {
+    conflictAction: 'uniquify',
+    saveAs: true,
+  });
 });
 
 test('stop cancels running files and starts no others', async () => {
