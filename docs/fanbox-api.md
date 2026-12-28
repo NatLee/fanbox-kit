@@ -15,6 +15,18 @@
 | `creator.get` | `creatorId` | 創作者資料，含數字 `userId` | 否 |
 | `creator.listFollowing` | 無 | 追蹤中的創作者，在 `body.creators` | 否 |
 
+## 網頁網址
+
+以下路徑尚未對照實際網站確認，目前的頁面判斷依此撰寫。
+
+| 頁面 | 路徑 |
+|---|---|
+| 創作者 | `www.fanbox.cc/@id` 或 `id.fanbox.cc`，以及其下未列出的頁面 |
+| 單篇投稿 | 創作者網址加 `/posts/數字` |
+| 標籤 | 創作者網址加 `/tags/標籤` |
+| 首頁 | `www.fanbox.cc/` 或 `/home` |
+| 贊助中、追蹤中 | `/home` 或 `/creators` 之下的 `/supporting`、`/following` |
+
 ## 列表
 
 - `listTagged` 與 `listSupporting` 的項目在 `body.items`，下一頁的完整網址在 `body.nextUrl`，沒有下一頁時為 `null`。`listCreator` 的項目在 `body.posts`。

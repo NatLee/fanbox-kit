@@ -107,12 +107,13 @@ src/
   workshop/  檔案工坊
   shared/    訊息型別、設定的結構與驗證、瀏覽器差異
   locales/   繁中與英文文案
+  entry/     每個輸出檔的進入點，只負責組合上面各部分
 static/      圖示、manifest 名稱翻譯
 scripts/     建置腳本，輸出 dist/chrome 與 dist/firefox
 tests/
 ```
 
-依賴方向：`page`、`worker`、`workshop` 可以使用 `core` 與 `shared`，彼此不能互相引用。
+依賴方向：`page`、`worker`、`workshop` 可以使用 `core`、`shared` 與 `locales`，彼此不能互相引用。桌面版 Firefox 的後台需要直接呼叫檔案工坊，由 `entry` 把它傳入。測試會檢查這些規則。
 
 **資料流**
 
