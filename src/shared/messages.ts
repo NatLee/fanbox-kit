@@ -17,6 +17,7 @@ export interface Contract {
   worker: {
     'status.check': { ask: null; answer: StatusReport };
     'jobs.view': { ask: null; answer: Overview };
+    'abilities.read': { ask: null; answer: Abilities };
     'job.open': { ask: { scope: Scope; mode: OpenMode; runner: string }; answer: OpenAnswer };
     /** Continues what the previous page in this tab was collecting. */
     'job.adopt': { ask: { runner: string }; answer: { jobIds: number[] } };
@@ -90,6 +91,13 @@ export interface StatusReport {
   version: string;
   platform: Platform;
   workshopReady: boolean;
+}
+
+/** What this browser offers beyond the platform itself. */
+export interface Abilities {
+  notifications: boolean;
+  /** The keys in use, empty where none is assigned. Null without shortcuts. */
+  shortcuts: { panel: string; post: string } | null;
 }
 
 export type ClaimAnswer =

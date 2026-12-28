@@ -45,7 +45,8 @@ async function savedPaths(platform: 'chrome' | 'firefox-android'): Promise<strin
   if (!stored.settings.autoStart) await askWorker('job.start', { jobId });
   const paths: string[] = [];
   for (;;) {
-    const next = await claimTask({ skipSaved: false, dailyLimit: null }, ['direct', 'pack']);
+    const rules = { skipSaved: false, dailyLimit: null, downloadIntervalMs: 1_000 };
+    const next = await claimTask(rules, ['direct', 'pack']);
     if (next.kind !== 'start') {
       if (next.kind === 'idle') return paths;
       assert.ok(next.kind === 'wait');

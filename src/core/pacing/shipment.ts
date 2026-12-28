@@ -1,5 +1,5 @@
 import { isActive, isLocal, type Task, type Trouble } from '../plan/task.ts';
-import { cooldown, interval, LIMITS, withinReach } from './limits.ts';
+import { cooldown, downloadInterval, LIMITS, USUAL, withinReach } from './limits.ts';
 
 /** Shared by all downloads, whichever way the files are saved. */
 export interface Pace {
@@ -40,6 +40,7 @@ export function chooseNext(
   claim: string,
   now: number,
   random: number,
+  intervalMs: number = USUAL.downloadIntervalMs,
 ): Choice {
   if (tasks.filter(isActive).length >= LIMITS.parallelDownloads) return { kind: 'full' };
 
@@ -55,7 +56,7 @@ export function chooseNext(
   const readyAt = Math.max(best.readyAt, local ? 0 : withinReach(before.nextAt, now));
   if (readyAt > now) return { kind: 'wait', until: readyAt };
 
-  const nextAt = now + interval(LIMITS.downloadIntervalMs, random);
+  const nextAt = now + downloadInterval(intervalMs, random);
   return {
     kind: 'start',
     pace: local ? before : { ...before, nextAt, cooling: false },

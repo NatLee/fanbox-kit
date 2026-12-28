@@ -1,7 +1,7 @@
 import type { Words } from '../core/document/words.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Hold } from '../shared/jobs.ts';
-import type { Handlers } from '../shared/messages.ts';
+import type { Abilities, Handlers } from '../shared/messages.ts';
 import {
   layoutFor,
   parseNaming,
@@ -43,6 +43,17 @@ export interface Equipment {
   workshop: WorkshopLink;
 }
 
+export interface Extras {
+  abilities(): Promise<Abilities>;
+  /** Something may have happened that the user wants to know. */
+  onNews(): void;
+}
+
+const NO_EXTRAS: Extras = {
+  abilities: async () => ({ notifications: false, shortcuts: null }),
+  onNews() {},
+};
+
 /** What the worker does for our script on a Fanbox page. */
 export function workerDuties(
   version: () => string,
@@ -51,11 +62,13 @@ export function workerDuties(
   /** Stays the same until the browser is closed. */
   session: () => Promise<string>,
   /** For saved texts, in the language of the user. */
-  words: () => Words,
+  words: (settings: Settings) => Words,
+  { abilities, onNews }: Extras = NO_EXTRAS,
 ): Handlers<'worker'> {
   /** Does nothing for a job without files, so that no tab opens in vain. */
   const save = async (jobId: number) => {
     if (await hasWaitingFiles(jobId)) await (await equipment()).saver.wake(true);
+    onNews();
   };
   const setSaving = async (hold: Hold | null) => {
     await setHold(hold);
@@ -76,7 +89,7 @@ export function workerDuties(
       packLimit: usesZip(current, platform) ? saving.zipGibibytes * 1024 ** 3 : null,
       naming: parseNaming(naming),
       layout: layoutFor(current, platform),
-      words: words(),
+      words: words(current),
     };
   };
 
@@ -90,6 +103,9 @@ export function workerDuties(
       const { platform, saver } = await equipment();
       const { dailyLimit } = savingRules(await settings());
       return saver.refine(await readOverview(platform, dailyLimit));
+    },
+    async 'abilities.read'() {
+      return abilities();
     },
     async 'job.open'({ scope, mode, runner }, sender) {
       const { contents, filter } = await settings();
@@ -122,6 +138,7 @@ export function workerDuties(
       const { autoStart } = current;
       const queued = await deliver(jobId, runner, key, found, await arrange(current), autoStart);
       if (queued) await save(jobId);
+      else onNews();
       return null;
     },
     async 'job.stopReading'({ jobId }) {
@@ -151,7 +168,8 @@ export function workerDuties(
       return requestForJob(jobId, runner, request);
     },
     async 'permit.settle'({ ticket, outcome }) {
-      return settleRequest(ticket, outcome);
+      const { protection } = await settings();
+      return settleRequest(ticket, outcome, protection.apiSeconds * 1_000);
     },
     async 'saving.open'() {
       await (await equipment()).saver.wake(true);

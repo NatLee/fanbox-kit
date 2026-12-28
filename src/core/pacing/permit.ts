@@ -1,4 +1,4 @@
-import { cooldown, interval, LIMITS, withinReach } from './limits.ts';
+import { apiInterval, cooldown, LIMITS, USUAL, withinReach } from './limits.ts';
 
 /** There is one permit for the whole browser, so API requests never overlap. */
 export interface PermitState {
@@ -61,11 +61,12 @@ export function settlePermit(
   outcome: ApiOutcome,
   now: number,
   random: number,
+  intervalMs: number = USUAL.apiIntervalMs,
 ): { state: PermitState; verdict: Verdict } {
   const bad = outcome === 'failed' || outcome === 'login';
   const nextAt = Math.max(
     before.nextAt,
-    now + (bad ? cooldown(random) : interval(LIMITS.apiIntervalMs, random)),
+    now + (bad ? cooldown(random) : apiInterval(intervalMs, random)),
   );
 
   if (before.holder?.ticket !== ticket) {

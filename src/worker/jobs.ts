@@ -84,6 +84,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       packing: null,
       archives: 0,
       dropped: false,
+      told: null,
     };
     const jobId = await tables.addJob(fresh);
     // Numbers begin again when the database was rebuilt.
@@ -150,6 +151,7 @@ export function resumeJob(jobId: number, runner: Runner): Promise<boolean> {
       strikes: 0,
       runner,
       seenAt: now,
+      told: null,
     });
     return true;
   });
@@ -161,6 +163,8 @@ export function stopCollecting(jobId: number): Promise<void> {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await endCollecting(tables, job);
+    // Files still under way are worth a notification at the end.
+    if (!(await hasTasks(tables, jobId, OPEN_STATES))) job.told = 'user';
     await tables.put('jobs', job);
   });
 }
@@ -174,7 +178,7 @@ export function stopJob(jobId: number): Promise<void> {
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await endCollecting(tables, job);
-    await tables.put('jobs', job);
+    await tables.put('jobs', { ...job, told: 'user' });
     await cancelFiles(tables, jobId, 'keepArchives');
     await sealIfComplete(tables, jobId);
   });
@@ -212,16 +216,23 @@ async function dropJob(tables: Tables, job: Job): Promise<void> {
 }
 
 export function retryFailed(jobId: number): Promise<void> {
-  return transact(['tasks'], 'readwrite', async (tables) => {
+  return transact(['jobs', 'tasks'], 'readwrite', async (tables) => {
     for (const task of await tables.tasksOfJobIn(jobId, 'failed')) {
       await tables.put('tasks', renewTask(task));
     }
+    await expectNews(tables, jobId);
   });
+}
+
+/** The user set something going again and will want to hear how it ends. */
+async function expectNews(tables: Tables, jobId: number): Promise<void> {
+  const job = await tables.get('jobs', jobId);
+  if (job) await tables.put('jobs', { ...job, told: null });
 }
 
 /** Saves files once more that have ended in any way. Null: all skipped ones. */
 export function saveAgain(jobId: number, taskIds: number[] | null): Promise<void> {
-  return transact(['tasks'], 'readwrite', async (tables) => {
+  return transact(['jobs', 'tasks'], 'readwrite', async (tables) => {
     const tasks: Task[] = taskIds === null ? await tables.tasksOfJobIn(jobId, 'skipped') : [];
     for (const id of taskIds ?? []) {
       const task = await tables.get('tasks', id);
@@ -232,6 +243,7 @@ export function saveAgain(jobId: number, taskIds: number[] | null): Promise<void
       else tasks.push(...(await tables.filesOfPack(task.packId!)));
     }
     for (const task of tasks) await tables.put('tasks', renewTask(task));
+    if (tasks.length > 0) await expectNews(tables, jobId);
   });
 }
 

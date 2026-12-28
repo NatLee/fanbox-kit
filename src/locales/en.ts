@@ -23,9 +23,11 @@ export const en = {
   'panel.title': 'FanboxKit',
   'panel.open': 'Open FanboxKit',
   'panel.close': 'Close',
-  'panel.here': 'On this page',
-  'panel.jobs': 'Saving',
+  'panel.here': 'This page',
+  'panel.jobs': 'Jobs',
   'panel.nothingHere': 'Open a post, a creator, or your home feed to see what can be saved.',
+  'panel.sections': 'Sections',
+  'panel.noJobs': 'Nothing is being read or saved. What you start appears here.',
 
   'post.save': 'Save this post',
   'posts.save': 'Save these posts',
@@ -47,7 +49,11 @@ export const en = {
   'settings.contents': 'What to save',
   'settings.naming': 'File names',
   'settings.filter': 'Filters',
-  'settings.saving': 'Saving and daily limit',
+  'settings.saving': 'Downloads',
+  'settings.protection': 'Account protection',
+  'settings.loosened': 'less than recommended',
+  'settings.appearance': 'Appearance',
+  'settings.data': 'Your data',
   'settings.history': 'Files saved before',
   'settings.autoStart': 'Start saving as soon as a post was read',
   'settings.nextJob': 'Changes apply from the next post you save.',
@@ -97,6 +103,61 @@ export const en = {
   'conflict.askFirefox':
     'Firefox cannot ask only when a file exists, so it will ask where to save every single file.',
 
+  'saving.notify': 'Notify me when a job ends or needs me',
+  'saving.notifyHelp': 'Notifications do not mention titles or creators.',
+
+  'number.range': 'Enter a number from {least} to {most}.',
+
+  'protection.help':
+    'Many requests within a short time can get your account blocked. Longer waits are safer.',
+  'protection.api': 'Seconds between requests for posts ({least} to {most})',
+  'protection.apiRisk':
+    'Reading posts this fast raises the risk that your account is blocked. At least {usual} seconds are recommended.',
+  'protection.download': 'Seconds between downloads ({least} to {most})',
+  'protection.downloadRisk':
+    'Starting downloads this fast raises the risk that your account is blocked. At least {usual} second is recommended.',
+  'protection.fixed':
+    'These rules always apply: one request at a time, at most 3 downloads at once, a wait of 5 minutes after a failure, and at most 5 attempts. A random extra is added to every wait.',
+
+  'appearance.language': 'Language',
+  'appearance.theme': 'Colours',
+  'language.auto': 'Same as the browser',
+  'language.en': 'English',
+  'language.zh-TW': '繁體中文',
+  'theme.auto': 'Same as the system',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+
+  'shortcuts.title': 'Keyboard shortcuts',
+  'shortcuts.panel': 'Open or close this panel',
+  'shortcuts.post': 'Save the post on this page',
+  'shortcuts.none': 'not assigned',
+  'shortcuts.chrome': 'To change them, open chrome://extensions/shortcuts.',
+  'shortcuts.firefox':
+    'To change them, open the add-ons manager (about:addons) and choose “Manage Extension Shortcuts” in the gear menu.',
+
+  'settingsFile.title': 'Settings',
+  'settingsFile.export': 'Export settings',
+  'settingsFile.import': 'Import settings from a file',
+  'settingsFile.reset': 'Reset settings',
+  'settingsFile.resetQuestion':
+    'Put all settings back to their defaults? Jobs and the list of saved files are not affected.',
+  'settingsFile.wasReset': 'All settings are back to their defaults.',
+  'settingsFile.imported': 'The settings were imported.',
+  'settingsFile.unusable':
+    'Values that could not be used: {count}. Defaults were used where necessary.',
+  'settingsFile.loosened':
+    'The imported settings protect your account less than recommended. See “Account protection”.',
+  'settingsFile.unreadable': 'This is not a settings file exported by FanboxKit.',
+
+  'notice.saved': 'Files saved: {count}.',
+  'notice.handed': 'Files handed to the browser: {count}.',
+  'notice.failed': 'Files that failed: {count}.',
+  'notice.nothing': 'Finished. There was nothing new to save.',
+  'notice.ready': '{count} files are ready and wait for you to start saving.',
+  'notice.attention': 'Reading posts has stopped and needs your attention.',
+  'notice.quota': 'The daily limit is reached. Saving is paused.',
+
   'quota.used': 'Downloaded today: {used} of {limit}',
   'quota.unlimited': 'Downloaded today: {used}, without a limit',
   'hold.user': 'Saving is paused.',
@@ -106,6 +167,7 @@ export const en = {
   'summary.hold.user': 'Saving is paused',
   'summary.hold.quota': 'Daily limit reached',
 
+  'history.title': 'Files saved before',
   'history.size': 'Known files: {count}',
   'history.help':
     'Only identifiers, sizes and times are stored, and only on this device. A file is recognized even if you have moved or deleted it.',
@@ -215,7 +277,7 @@ export const en = {
     'Fanbox did not answer as expected. To protect your account, the next attempt waits {time}.',
   'job.privateWindow':
     'Started in a private window. Files that need you to be signed in may fail there; use a normal window if they do.',
-  'job.alreadyRunning': 'This is already in the list below.',
+  'job.alreadyRunning': 'This is already in the list of jobs.',
   'job.ready': '{count} files are ready. You can still change how they are named.',
   'job.start': 'Start saving',
   'job.stop': 'Stop',
@@ -268,8 +330,14 @@ export const en = {
   'trouble.refused': 'The browser refused to save the file.',
   'trouble.lost': 'Saving was interrupted too often.',
 
+  'android.title': 'What is different on Android',
   'android.limits':
-    'On Android, files are saved through a separate tab that has to stay open, and the browser may ask about each file.',
+    'Files are saved through a separate tab that has to stay open, and the browser may ask about each file.',
+  'android.folders':
+    'Folders are only possible inside ZIP archives. Without archives, folder names become part of the file name.',
+  'android.sameName': 'The browser decides what happens when a file of the same name exists.',
+  'android.noShortcuts':
+    'There are no keyboard shortcuts. Use the button on the page, or FanboxKit in the browser menu.',
   'android.unconfirmed':
     'Firefox for Android does not tell extensions whether a file was really saved. Please check your downloads.',
   'android.openTab': 'Open the saving tab',

@@ -109,7 +109,11 @@ export function requestForJob(
   });
 }
 
-export function settleRequest(ticket: string, outcome: ApiOutcome): Promise<Verdict> {
+export function settleRequest(
+  ticket: string,
+  outcome: ApiOutcome,
+  intervalMs: number,
+): Promise<Verdict> {
   return transact(['meta'], 'readwrite', async (tables) => {
     const before = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
     const { state, verdict } = settlePermit(
@@ -118,6 +122,7 @@ export function settleRequest(ticket: string, outcome: ApiOutcome): Promise<Verd
       outcome,
       surroundings.now(),
       surroundings.random(),
+      intervalMs,
     );
     await tables.setSingle(PERMIT, state);
     return verdict;
@@ -362,7 +367,7 @@ export function beginSaving(jobId: number, arrangement: QueueOptions): Promise<v
     const job = await tables.get('jobs', jobId);
     if (!job) return;
     await queueFiles(tables, job, arrangement);
-    await tables.put('jobs', job);
+    await tables.put('jobs', { ...job, told: null });
   });
 }
 

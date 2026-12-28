@@ -2,6 +2,7 @@ import { count, fields, list, text } from '../core/fanbox/values.ts';
 import { DEFAULT_NAMING } from '../core/naming/default-path.ts';
 import type { Layout } from '../core/naming/render.ts';
 import { parseTemplate, type Template } from '../core/naming/template.ts';
+import { LIMITS, USUAL } from '../core/pacing/limits.ts';
 import type { Contents, PlanOptions } from '../core/plan/files.ts';
 import { FILE_TYPES } from '../core/select/file-type.ts';
 import { NO_FILTER, startOfDay, type Filter, type TextCondition } from '../core/select/filter.ts';
@@ -23,7 +24,26 @@ export interface Settings {
     zip: boolean | null;
     zipGibibytes: number;
   };
+  /** Waits between requests, in seconds. */
+  protection: { apiSeconds: number; downloadSeconds: number };
+  appearance: {
+    language: 'auto' | 'en' | 'zh-TW';
+    theme: 'auto' | 'light' | 'dark';
+  };
+  /** Tell through the system when jobs end or need the user. */
+  notify: boolean;
 }
+
+export const API_SECONDS = {
+  least: LIMITS.leastApiIntervalMs / 1_000,
+  usual: USUAL.apiIntervalMs / 1_000,
+  most: 60,
+} as const;
+export const DOWNLOAD_SECONDS = {
+  least: LIMITS.leastDownloadIntervalMs / 1_000,
+  usual: USUAL.downloadIntervalMs / 1_000,
+  most: 60,
+} as const;
 
 export const USUAL_DAILY_GIB = 10;
 const LEAST_DAILY_GIB = 0.1;
@@ -54,6 +74,9 @@ export const DEFAULT_SETTINGS: Settings = {
     zip: null,
     zipGibibytes: 1,
   },
+  protection: { apiSeconds: API_SECONDS.usual, downloadSeconds: DOWNLOAD_SECONDS.usual },
+  appearance: { language: 'auto', theme: 'auto' },
+  notify: false,
 };
 
 /** On Android an archive is the only way to keep folders. */
@@ -66,11 +89,30 @@ export interface SavingRules {
   skipSaved: boolean;
   /** In bytes; null without a limit. */
   dailyLimit: number | null;
+  downloadIntervalMs: number;
 }
 
-export function savingRules({ saving }: Settings): SavingRules {
+export function savingRules({ saving, protection }: Settings): SavingRules {
   const { on, gibibytes } = saving.dailyLimit;
-  return { skipSaved: saving.skipSaved, dailyLimit: on ? gibibytes * 1024 ** 3 : null };
+  return {
+    skipSaved: saving.skipSaved,
+    dailyLimit: on ? gibibytes * 1024 ** 3 : null,
+    downloadIntervalMs: protection.downloadSeconds * 1_000,
+  };
+}
+
+/** Which settings protect the account less than recommended. */
+export function loosened({ saving, protection }: Settings) {
+  const { on, gibibytes } = saving.dailyLimit;
+  return {
+    api: protection.apiSeconds < API_SECONDS.usual,
+    download: protection.downloadSeconds < DOWNLOAD_SECONDS.usual,
+    daily: !on || gibibytes > USUAL_DAILY_GIB,
+  };
+}
+
+export function isLoosened(settings: Settings): boolean {
+  return Object.values(loosened(settings)).includes(true);
 }
 
 const MOST_TEXTS = 100;
@@ -95,6 +137,10 @@ export function readSettings(stored: unknown): Settings {
   const conflict = saving?.['conflict'];
   const dailyLimit = fields(saving?.['dailyLimit']);
   const gibibytes = count(dailyLimit?.['gibibytes']);
+  const protection = fields(all['protection']);
+  const appearance = fields(all['appearance']);
+  const language = appearance?.['language'];
+  const theme = appearance?.['theme'];
 
   return {
     version: 1,
@@ -162,7 +208,23 @@ export function readSettings(stored: unknown): Settings {
         MOST_ZIP_GIB,
       ),
     },
+    protection: {
+      apiSeconds: seconds(protection?.['apiSeconds'], API_SECONDS),
+      downloadSeconds: seconds(protection?.['downloadSeconds'], DOWNLOAD_SECONDS),
+    },
+    appearance: {
+      language: language === 'en' || language === 'zh-TW' ? language : 'auto',
+      theme: theme === 'light' || theme === 'dark' ? theme : 'auto',
+    },
+    notify: flag(all['notify'], usual.notify),
   };
+}
+
+/** A value below the floor is no wish we can follow, so the usual one is used. */
+function seconds(value: unknown, range: { least: number; usual: number; most: number }): number {
+  const wanted = count(value);
+  if (wanted === null || wanted < range.least) return range.usual;
+  return Math.min(wanted, range.most);
 }
 
 export function layoutFor(settings: Settings, platform: Platform): Layout {

@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MOST_BYTES } from '../../src/core/archive/zip.ts';
 import {
+  readSettingsFile,
+  UnreadableSettings,
+  writeSettingsFile,
+} from '../../src/shared/settings-file.ts';
+import {
   DEFAULT_SETTINGS,
+  isLoosened,
   readSettings,
   savingRules,
   usesZip,
@@ -36,6 +42,9 @@ test('valid settings come back unchanged', () => {
       zip: true,
       zipGibibytes: 2,
     },
+    protection: { apiSeconds: 5, downloadSeconds: 0.5 },
+    appearance: { language: 'zh-TW', theme: 'dark' },
+    notify: true,
     filter: {
       fileType: { on: true, allowed: ['video', 'design'] },
       fee: { on: true, free: false, paid: true, min: 100, max: 500 },
@@ -46,6 +55,69 @@ test('valid settings come back unchanged', () => {
     },
   };
   assert.deepEqual(readSettings(JSON.parse(JSON.stringify(settings))), settings);
+  assert.deepEqual(readSettingsFile(writeSettingsFile(settings)), { settings, unusable: 0 });
+});
+
+test('intervals never go below their floors', () => {
+  const read = (apiSeconds: unknown, downloadSeconds: unknown) =>
+    readSettings({ protection: { apiSeconds, downloadSeconds } }).protection;
+  for (const broken of [0, 0.1, -5, 'fast', null, NaN]) {
+    assert.deepEqual(read(broken, broken), { apiSeconds: 3, downloadSeconds: 1 });
+  }
+  assert.deepEqual(read(1, 0.5), { apiSeconds: 1, downloadSeconds: 0.5 });
+  assert.deepEqual(read(1e9, 1e9), { apiSeconds: 60, downloadSeconds: 60 });
+});
+
+test('notices when the account is protected less than recommended', () => {
+  assert.equal(isLoosened(DEFAULT_SETTINGS), false);
+  const { saving } = DEFAULT_SETTINGS;
+  for (const change of [
+    { protection: { apiSeconds: 2.9, downloadSeconds: 1 } },
+    { protection: { apiSeconds: 3, downloadSeconds: 0.9 } },
+    { saving: { ...saving, dailyLimit: { on: false, gibibytes: 1 } } },
+    { saving: { ...saving, dailyLimit: { on: true, gibibytes: 11 } } },
+  ]) {
+    assert.equal(isLoosened({ ...DEFAULT_SETTINGS, ...change }), true);
+  }
+  const stricter = { apiSeconds: 10, downloadSeconds: 10 };
+  assert.equal(isLoosened({ ...DEFAULT_SETTINGS, protection: stricter }), false);
+});
+
+test('imported settings are checked value by value', () => {
+  const file = (settings: unknown, format = 'fanboxkit-settings') =>
+    JSON.stringify({ format, settings });
+  const { settings, unusable } = readSettingsFile(
+    file({
+      version: 1,
+      naming: { images: '<broken', others: '<post.id>' },
+      protection: { apiSeconds: 0, downloadSeconds: 2 },
+      appearance: { language: 'xx' },
+      filter: 'none',
+      notify: true,
+      somethingNew: 1,
+    }),
+  );
+  assert.equal(unusable, 5);
+  assert.deepEqual(settings, {
+    ...DEFAULT_SETTINGS,
+    naming: { ...DEFAULT_SETTINGS.naming, others: '<post.id>' },
+    protection: { apiSeconds: 3, downloadSeconds: 2 },
+    notify: true,
+  });
+
+  for (const source of [
+    '',
+    'text',
+    'null',
+    '[]',
+    '{}',
+    file({ version: 1 }, 'fanboxkit-history'),
+    file({ version: 2 }),
+    file({}),
+    file(null),
+  ]) {
+    assert.throws(() => readSettingsFile(source), UnreadableSettings, source);
+  }
 });
 
 test('a damaged daily limit falls back to protection', () => {

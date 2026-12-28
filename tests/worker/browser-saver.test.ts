@@ -287,6 +287,17 @@ test('saves every file once, never more than three at a time', async () => {
   assertLimits();
 });
 
+test('downloads keep the interval the user chose', async () => {
+  await begin(() => ({ ms: 10, error: null }), 0);
+  const protection = { ...FILES_ONLY.protection, downloadSeconds: 8 };
+  stored.settings = { ...FILES_ONLY, protection };
+  await addPost(5, {}, '', '502');
+  assert.equal((await finish()).counts.done, 5);
+  for (let i = 1; i < 5; i++) {
+    assert.ok(browser.starts[i]!.at - browser.starts[i - 1]!.at >= 8_000);
+  }
+});
+
 test('uses the planned folders and never overwrites', async () => {
   await begin(() => ({ ms: 10, error: null }), 1);
   await finish();

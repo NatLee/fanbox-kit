@@ -47,7 +47,7 @@ for (const target of TARGETS) {
 test('the manifests declare only what each browser needs', () => {
   const chrome = manifestFor('chrome', '1.2.3');
   const firefox = manifestFor('firefox', '1.2.3');
-  const both = ['alarms', 'downloads', 'storage', 'unlimitedStorage'];
+  const both = ['alarms', 'downloads', 'notifications', 'storage', 'unlimitedStorage'];
   assert.deepEqual([...chrome.permissions].sort(), [...both, 'offscreen'].sort());
   assert.deepEqual(chrome.host_permissions, ['https://*.fanbox.cc/*', 'https://*.pximg.net/*']);
   assert.deepEqual(firefox.host_permissions, chrome.host_permissions);

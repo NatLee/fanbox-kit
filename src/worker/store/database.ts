@@ -44,7 +44,11 @@ export interface Job {
   archives: number;
   /** Replaced by another job: nothing it still brings is wanted. */
   dropped: boolean;
+  told: Told;
 }
+
+/** What the user knows about a job. user: they ended it themselves. */
+export type Told = 'finished' | 'ready' | 'attention' | 'user' | null;
 
 export interface StoredPost {
   jobId: number;

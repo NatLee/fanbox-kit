@@ -1,16 +1,19 @@
 import { outputWords, pickLanguage, translator } from '../locales/index.ts';
 import { currentPlatform, ext } from '../shared/browser.ts';
-import type { AskParty, Handlers } from '../shared/messages.ts';
+import type { Abilities, AskParty, Handlers } from '../shared/messages.ts';
 import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
-import { savingRules } from '../shared/settings.ts';
+import { savingRules, type Settings } from '../shared/settings.ts';
 import { loadSettings } from '../shared/settings-store.ts';
 import { conflictOptions, createBrowserSaver } from './browser-saver.ts';
 import { workerDuties, type Equipment } from './duties.ts';
 import { isPrivateJob } from './jobs.ts';
 import { createTabSaver, dispatchDuties } from './tab-saver.ts';
+import { canNotify, FANBOX_HOME, tellNews, watchNotifications } from './teller.ts';
 import { linkWorkshop } from './workshop-link.ts';
 
-const FANBOX_HOME = 'https://www.fanbox.cc/';
+/** Names of the commands in the manifest. */
+const TOGGLE_PANEL = 'toggle-panel';
+const SAVE_POST = 'save-post';
 const WAKE_ALARM = 'save-files';
 /** The browser stops an idle worker after about this long. */
 const TIMER_LIMIT_MS = 25_000;
@@ -25,13 +28,21 @@ export function startWorker(
 ): void {
   let prepared: Promise<Equipment> | null = null;
   const equipment = () => (prepared ??= prepare());
-  const resume = () => void equipment().then(({ saver }) => saver.wake(false));
+  const onNews = () => void tellNews(loadSettings);
+  const resume = () =>
+    void equipment()
+      .then(({ saver }) => saver.wake(false))
+      .then(onNews);
 
   const version = () => ext.runtime.getManifest().version;
-  const words = () => outputWords(translator(pickLanguage(ext.i18n.getUILanguage())));
+  const words = ({ appearance }: Settings) =>
+    outputWords(translator(pickLanguage(ext.i18n.getUILanguage(), appearance.language)));
   listen(
     'worker',
-    workerDuties(version, equipment, loadSettings, readSession, words),
+    workerDuties(version, equipment, loadSettings, readSession, words, {
+      abilities: readAbilities,
+      onNews,
+    }),
     fromFanboxPage,
   );
   const rules = async () => savingRules(await loadSettings());
@@ -42,6 +53,7 @@ export function startWorker(
     async () =>
       (await equipment()).platform === 'firefox-android' ? ['direct', 'pack'] : ['pack'],
     resume,
+    onNews,
   );
   listen('dispatch', dispatch, fromOwnPage);
   // A background cannot send messages to itself.
@@ -57,9 +69,10 @@ export function startWorker(
     if (state) resume();
   });
   ext.commands?.onCommand.addListener((command, tab) => {
-    if (command === 'toggle-panel' && tab) void tellPage(tab, 'panel.toggle');
-    if (command === 'save-post' && tab) void tellPage(tab, 'post.save');
+    if (command === TOGGLE_PANEL && tab) void tellPage(tab, 'panel.toggle');
+    if (command === SAVE_POST && tab) void tellPage(tab, 'post.save');
   });
+  watchNotifications();
   ext.action.onClicked.addListener((tab) => void tellPage(tab, 'panel.toggle'));
 
   async function prepare(): Promise<Equipment> {
@@ -109,6 +122,17 @@ export function startWorker(
     // Takes over if the worker is stopped before the timer fires.
     void ext.alarms.create(WAKE_ALARM, { when: Date.now() + Math.max(delay, SHORTEST_ALARM_MS) });
   }
+}
+
+/** Asked for each time, because the user can change shortcuts at any moment. */
+async function readAbilities(): Promise<Abilities> {
+  const commands = await ext.commands?.getAll?.();
+  const keys = (name: string) =>
+    commands?.find((command) => command.name === name)?.shortcut ?? '';
+  return {
+    notifications: canNotify(),
+    shortcuts: commands ? { panel: keys(TOGGLE_PANEL), post: keys(SAVE_POST) } : null,
+  };
 }
 
 const SESSION = 'browser-session';

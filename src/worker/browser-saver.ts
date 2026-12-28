@@ -193,7 +193,7 @@ export function createBrowserSaver(
   const release = async (task: Task, item: Item): Promise<number> => {
     if (!task.onHold) return Infinity;
     if (item.paused) {
-      const until = await takeTurn();
+      const until = await takeTurn(await rules());
       if (until !== null) return until;
       await downloads.resume(item.id).catch(() => {});
     }

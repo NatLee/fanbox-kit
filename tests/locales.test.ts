@@ -15,6 +15,8 @@ test('follows the browser language', () => {
   assert.equal(pickLanguage('zh'), 'zh-TW');
   assert.equal(pickLanguage('en-GB'), 'en');
   assert.equal(pickLanguage('ja'), 'en');
+  assert.equal(pickLanguage('zh-TW', 'en'), 'en');
+  assert.equal(pickLanguage('en', 'zh-TW'), 'zh-TW');
 });
 
 test('fills values literally, even when they look like patterns', () => {

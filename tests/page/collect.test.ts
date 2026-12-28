@@ -69,6 +69,28 @@ async function newest(): Promise<JobView> {
   return (await askWorker('jobs.view', null)).jobs[0]!;
 }
 
+test('requests keep the interval the user chose, but never less than the floor', async () => {
+  for (const [apiSeconds, least] of [
+    [12, 12_000],
+    [1, 1_000],
+    // Cannot be stored, but would do no harm either.
+    [0, 1_000],
+  ] as const) {
+    world = createWorld();
+    await resetWorker(world);
+    const protection = { ...FILES_ONLY.protection, apiSeconds };
+    stored.settings = { ...FILES_ONLY, protection };
+    const log: Log = [];
+    const tabs = ['501', '502', '503'].map((id) => save(openTab(log, () => good), post(id)));
+    await runAll(tabs);
+    assert.equal(log.length, 3);
+    for (let i = 1; i < log.length; i++) {
+      const gap = log[i]!.start - log[i - 1]!.end;
+      assert.ok(gap >= least && gap < least * 1.5 + 3_000, String(gap));
+    }
+  }
+});
+
 test('collects a post and plans its files', async () => {
   await runAll([save(openTab([], () => good), post('501'))]);
   const job = await newest();

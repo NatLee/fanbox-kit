@@ -39,12 +39,15 @@ export function dispatchDuties(
   lanes: () => Promise<readonly Mode[]>,
   /** An archive may be ready to be saved. */
   onFinish: () => void = () => {},
+  /** Only the user can let saving go on now. */
+  onHold: () => void = () => {},
 ): Handlers<'dispatch'> {
   return {
     async 'task.claim'() {
       const mine = await lanes();
       await reclaimSilentTasks(mine);
       const next = await claimTask(await rules(), mine);
+      if (next.kind === 'held') onHold();
       if (next.kind !== 'start') return next;
       const { task } = next;
       const archive = task.kind === 'archive' ? await readArchive(task) : null;

@@ -28,6 +28,8 @@ export const zhTw: Catalog = {
   'panel.here': '這一頁',
   'panel.jobs': '工作',
   'panel.nothingHere': '前往投稿、創作者頁面或首頁，就能看到可以儲存的內容。',
+  'panel.sections': '分區',
+  'panel.noJobs': '目前沒有讀取或儲存中的項目。開始後會顯示在這裡。',
 
   'post.save': '儲存這篇投稿',
   'posts.save': '儲存這些投稿',
@@ -48,7 +50,11 @@ export const zhTw: Catalog = {
   'settings.contents': '要儲存的內容',
   'settings.naming': '檔案命名',
   'settings.filter': '篩選',
-  'settings.saving': '儲存與每日上限',
+  'settings.saving': '下載',
+  'settings.protection': '帳號保護',
+  'settings.loosened': '低於建議值',
+  'settings.appearance': '外觀',
+  'settings.data': '資料管理',
   'settings.history': '以前存過的檔案',
   'settings.autoStart': '讀取完成後立刻開始儲存',
   'settings.nextJob': '變更會從下一次儲存開始生效。',
@@ -95,6 +101,55 @@ export const zhTw: Catalog = {
   'conflict.ask': '每次詢問',
   'conflict.askFirefox': 'Firefox 無法只在同名時詢問，因此每個檔案都會詢問儲存位置。',
 
+  'saving.notify': '工作結束或需要處理時通知我',
+  'saving.notifyHelp': '通知不會顯示投稿標題或創作者。',
+
+  'number.range': '請輸入 {least} 到 {most} 之間的數字。',
+
+  'protection.help': '短時間內大量請求可能導致帳號被封禁。間隔越長越安全。',
+  'protection.api': '讀取投稿的間隔秒數（{least} 到 {most}）',
+  'protection.apiRisk': '這麼快地讀取投稿會提高帳號被封禁的風險。建議至少 {usual} 秒。',
+  'protection.download': '開始下載的間隔秒數（{least} 到 {most}）',
+  'protection.downloadRisk': '這麼快地開始下載會提高帳號被封禁的風險。建議至少 {usual} 秒。',
+  'protection.fixed':
+    '以下規則一律生效：一次只送出一個請求、同時最多下載 3 個檔案、失敗後等待 5 分鐘、最多嘗試 5 次。每次等待都會再加上隨機的時間。',
+
+  'appearance.language': '語言',
+  'appearance.theme': '色彩',
+  'language.auto': '跟隨瀏覽器',
+  'language.en': 'English',
+  'language.zh-TW': '繁體中文',
+  'theme.auto': '跟隨系統',
+  'theme.light': '亮色',
+  'theme.dark': '暗色',
+
+  'shortcuts.title': '快捷鍵',
+  'shortcuts.panel': '開啟或關閉這個面板',
+  'shortcuts.post': '儲存這一頁的投稿',
+  'shortcuts.none': '未設定',
+  'shortcuts.chrome': '要修改時，請開啟 chrome://extensions/shortcuts。',
+  'shortcuts.firefox':
+    '要修改時，請開啟附加元件管理員（about:addons），在齒輪選單中選擇「管理擴充套件快捷鍵」。',
+
+  'settingsFile.title': '設定',
+  'settingsFile.export': '匯出設定',
+  'settingsFile.import': '從檔案匯入設定',
+  'settingsFile.reset': '重設',
+  'settingsFile.resetQuestion': '要將所有設定恢復成預設值嗎？工作與存過的記錄不受影響。',
+  'settingsFile.wasReset': '所有設定都已恢復成預設值。',
+  'settingsFile.imported': '設定已匯入。',
+  'settingsFile.unusable': '有 {count} 項無法使用，必要時已改用預設值。',
+  'settingsFile.loosened': '匯入的設定對帳號的保護低於建議值，請查看「帳號保護」。',
+  'settingsFile.unreadable': '這不是 FanboxKit 匯出的設定檔。',
+
+  'notice.saved': '已儲存 {count} 個檔案。',
+  'notice.handed': '已將 {count} 個檔案交給瀏覽器。',
+  'notice.failed': '{count} 個檔案失敗。',
+  'notice.nothing': '已完成，沒有新的檔案需要儲存。',
+  'notice.ready': '{count} 個檔案已就緒，等你開始儲存。',
+  'notice.attention': '讀取投稿時停了下來，需要你處理。',
+  'notice.quota': '已達到每日上限，儲存已暫停。',
+
   'quota.used': '今日已下載 {used} / {limit}',
   'quota.unlimited': '今日已下載 {used}，沒有上限',
   'hold.user': '儲存已暫停。',
@@ -103,6 +158,7 @@ export const zhTw: Catalog = {
   'summary.hold.user': '儲存已暫停',
   'summary.hold.quota': '已達每日上限',
 
+  'history.title': '以前存過的檔案',
   'history.size': '已知的檔案：{count} 個',
   'history.help':
     '只記錄識別碼、大小與時間，而且只存在這台裝置。即使你移動或刪除了檔案，仍會視為存過。',
@@ -209,7 +265,7 @@ export const zhTw: Catalog = {
   'job.paused': 'Fanbox 沒有正常回應。為了保護你的帳號，{time} 後才會再試。',
   'job.privateWindow':
     '這項工作從無痕視窗開始，需要登入的檔案可能會失敗。若失敗，請改用一般視窗。',
-  'job.alreadyRunning': '這項內容已經在下方的工作清單中。',
+  'job.alreadyRunning': '這項內容已經在工作清單中。',
   'job.ready': '{count} 個檔案已就緒，開始前仍可以修改命名方式。',
   'job.start': '開始儲存',
   'job.stop': '停止',
@@ -260,8 +316,12 @@ export const zhTw: Catalog = {
   'trouble.refused': '瀏覽器拒絕儲存這個檔案。',
   'trouble.lost': '儲存過程中斷太多次。',
 
+  'android.title': '在 Android 上的差異',
   'android.limits':
-    '在 Android 上，檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。',
+    '檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。',
+  'android.folders': '只有 ZIP 裡面才能有資料夾。不打包時，資料夾名稱會併入檔名。',
+  'android.sameName': '已有同名檔案時，由瀏覽器決定如何處理。',
+  'android.noShortcuts': '沒有快捷鍵。請使用頁面上的按鈕，或瀏覽器選單中的 FanboxKit。',
   'android.unconfirmed':
     'Firefox for Android 不會告訴擴充套件檔案是否真的存好，請自行到下載項目確認。',
   'android.openTab': '開啟存檔分頁',

@@ -8,8 +8,15 @@ export type Translate = (phrase: Phrase, values?: Record<string, string>) => str
 
 export const catalogs: Record<Language, Catalog> = { en, 'zh-TW': zhTw };
 
-/** Any Chinese variant gets Traditional Chinese, which is closer than English. */
-export function pickLanguage(browserLanguage: string): Language {
+/**
+ * Follows the browser unless the user chose a language. Any Chinese variant
+ * gets Traditional Chinese, which is closer than English.
+ */
+export function pickLanguage(
+  browserLanguage: string,
+  choice: 'auto' | Language = 'auto',
+): Language {
+  if (choice !== 'auto') return choice;
   return /^zh\b/i.test(browserLanguage) ? 'zh-TW' : 'en';
 }
 

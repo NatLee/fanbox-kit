@@ -1,5 +1,5 @@
 import { MOST_BYTES } from '../core/archive/zip.ts';
-import { interval, LIMITS, withinReach } from '../core/pacing/limits.ts';
+import { downloadInterval, LIMITS, withinReach } from '../core/pacing/limits.ts';
 import { allowsFile, FRESH_QUOTA, quotaOn, type Quota } from '../core/pacing/quota.ts';
 import {
   chooseNext,
@@ -29,6 +29,8 @@ import { surroundings } from './surroundings.ts';
 export const PACE = 'pace';
 export const QUOTA = 'quota';
 export const HOLD = 'hold';
+/** The hold the user was notified about. */
+export const HOLD_TOLD = 'hold-told';
 
 type Claim =
   | { kind: 'start'; task: Task; claim: string; packLimit: number }
@@ -60,13 +62,20 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
         ];
         if (others.length + active.length > 0) return { kind: 'held', hold };
         // Nothing is left to hold back, so later jobs begin normally.
-        await tables.setSingle(HOLD, null);
+        await changeHold(tables, null);
         return { kind: 'idle' };
       }
 
       const pace = await tables.single<Pace>(PACE, FRESH_PACE);
       const claim = surroundings.token();
-      const choice = chooseNext([...active, ...waiting], pace, claim, now, surroundings.random());
+      const choice = chooseNext(
+        [...active, ...waiting],
+        pace,
+        claim,
+        now,
+        surroundings.random(),
+        rules.downloadIntervalMs,
+      );
       if (choice.kind !== 'start') return choice;
       const { task } = choice;
 
@@ -100,7 +109,12 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
 
 /** Null continues saving. The daily limit is checked again before each file. */
 export function setHold(hold: Hold | null): Promise<void> {
-  return transact(['meta'], 'readwrite', (tables) => tables.setSingle(HOLD, hold));
+  return transact(['meta'], 'readwrite', (tables) => changeHold(tables, hold));
+}
+
+async function changeHold(tables: Tables, hold: Hold | null): Promise<void> {
+  await tables.setSingle(HOLD, hold);
+  await tables.setSingle(HOLD_TOLD, null);
 }
 
 export function readHold(): Promise<Hold | null> {
@@ -111,13 +125,13 @@ export function readHold(): Promise<Hold | null> {
  * Continuing a paused transfer sends a request too, so it takes a turn like any
  * other. Returns when that is possible, or null when it is now.
  */
-export function takeTurn(): Promise<number | null> {
+export function takeTurn({ downloadIntervalMs }: SavingRules): Promise<number | null> {
   return transact(['meta'], 'readwrite', async (tables) => {
     const now = surroundings.now();
     const pace = await tables.single<Pace>(PACE, FRESH_PACE);
     const nextAt = withinReach(pace.nextAt, now);
     if (nextAt > now) return nextAt;
-    const after = now + interval(LIMITS.downloadIntervalMs, surroundings.random());
+    const after = now + downloadInterval(downloadIntervalMs, surroundings.random());
     await tables.setSingle(PACE, { ...pace, nextAt: after, cooling: false });
     return null;
   });

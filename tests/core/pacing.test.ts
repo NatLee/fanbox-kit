@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileStatus, readInterrupt } from '../../src/core/pacing/interrupts.ts';
-import { LIMITS } from '../../src/core/pacing/limits.ts';
+import { LIMITS, USUAL } from '../../src/core/pacing/limits.ts';
 import {
   forgetRequests,
   FRESH_PERMIT,
@@ -28,12 +28,38 @@ function granted(state: PermitState, request: string, ticket: string, now: numbe
 }
 
 test('the limits themselves match the specification', () => {
-  assert.ok(LIMITS.apiIntervalMs >= 1_000);
-  assert.ok(LIMITS.downloadIntervalMs >= 500);
+  assert.ok(LIMITS.leastApiIntervalMs >= 1_000);
+  assert.ok(LIMITS.leastDownloadIntervalMs >= 500);
+  assert.ok(USUAL.apiIntervalMs >= 3_000);
+  assert.ok(USUAL.downloadIntervalMs >= 1_000);
   assert.ok(LIMITS.cooldownMs >= 5 * MINUTE);
   assert.ok(LIMITS.attempts <= 5);
   assert.ok(LIMITS.parallelDownloads <= 3);
   assert.ok(LIMITS.permitLifeMs > LIMITS.apiTimeoutMs);
+});
+
+test('chosen intervals are used, but never go below the floor', () => {
+  const held = granted(FRESH_PERMIT, 'a', 't1', START);
+  for (const [wanted, least] of [
+    [0, 1_000],
+    [-9, 1_000],
+    [1_500, 1_500],
+    [20_000, 20_000],
+  ] as const) {
+    const { state } = settlePermit(held, 't1', 'ok', START, 0, wanted);
+    assert.equal(state.nextAt, START + least);
+  }
+  for (const [wanted, least] of [
+    [0, 500],
+    [700, 700],
+    [9_000, 9_000],
+  ] as const) {
+    const choice = chooseNext([task()], FRESH_PACE, 'c', START, 0, wanted);
+    assert.ok(choice.kind === 'start' && choice.pace.nextAt === START + least);
+  }
+  // A failure means the full cooldown, whatever was chosen.
+  const { state } = settlePermit(held, 't1', 'failed', START, 0, 1_000);
+  assert.ok(state.nextAt >= START + 5 * MINUTE);
 });
 
 test('only one request holds the permit', () => {
@@ -46,7 +72,7 @@ test('the next request waits for the interval, a failure for the cooldown', () =
   for (const random of [0, 1]) {
     const good = settlePermit(held, 't1', 'ok', START + 500, random).state;
     const wait = requestPermit(good, 'b', 't2', START + 501).answer;
-    assert.ok(wait.kind === 'wait' && wait.until >= START + 500 + LIMITS.apiIntervalMs);
+    assert.ok(wait.kind === 'wait' && wait.until >= START + 500 + USUAL.apiIntervalMs);
 
     for (const outcome of ['failed', 'login'] as const) {
       const bad = settlePermit(held, 't1', outcome, START + 500, random).state;
@@ -84,7 +110,7 @@ test('a permit nobody returned counts as the latest possible failure', () => {
 test('a page that leaves hands its permit on after the usual interval', () => {
   const held = granted(FRESH_PERMIT, 'a', 't1', START);
   const { state } = settlePermit(held, 't1', 'abandoned', START + 10, 0);
-  granted(state, 'b', 't2', START + 10 + LIMITS.apiIntervalMs);
+  granted(state, 'b', 't2', START + 10 + USUAL.apiIntervalMs);
 });
 
 test('a late failure still slows down everyone', () => {
@@ -129,7 +155,7 @@ test('downloads start one interval apart', () => {
   const first = choose([task(), task()], FRESH_PACE);
   assert.ok(first.kind === 'start');
   const second = choose([task()], first.pace, START + 1);
-  assert.ok(second.kind === 'wait' && second.until >= START + LIMITS.downloadIntervalMs);
+  assert.ok(second.kind === 'wait' && second.until >= START + USUAL.downloadIntervalMs);
 });
 
 test('waiting files go ahead of files that are cooling down', () => {
