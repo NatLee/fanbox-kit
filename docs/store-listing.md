@@ -1,0 +1,60 @@
+# 商店說明
+
+上架 Chrome 線上應用程式商店與 Firefox Add-ons 時使用的文字。功能或限制改變時要同步更新。
+
+## 繁體中文
+
+**FanboxKit** 儲存你在 Pixiv Fanbox 上有權限看到的投稿。這是非官方工具，與 pixiv 無關。
+
+- 儲存單篇投稿，或某位創作者、某個標籤、所有贊助中或追蹤中創作者的投稿。
+- 圖片、附件、封面、正文、連結與評論都可以個別選擇。
+- 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
+- 略過以前存過的檔案，中斷後可以接續，也可以打包成 ZIP。
+- 繁體中文與英文介面，亮色與暗色主題。
+
+**不能做的事**：不會繞過付費限制。沒有權限的投稿只會儲存公開的封面。
+
+**帳號安全**：短時間內大量請求可能導致帳號被封禁。FanboxKit 一次只送出一個請求、同時最多下載 3 個檔案，失敗後至少等待 5 分鐘，並預設每日最多下載 10 GiB。這能降低風險，但無法保證帳號不受影響。
+
+**隱私**：不收集任何資料，也不連線到 Fanbox 以外的伺服器。設定與存過的檔案記錄只存在你的裝置上。
+
+**Firefox for Android 的限制**
+- 檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。
+- 只有 ZIP 裡面才能有資料夾，因此預設打包。不打包時，資料夾名稱會併入檔名。
+- 無法確認檔案是否真的存好，請自行到下載項目確認。
+- 已有同名檔案時，由瀏覽器決定如何處理。
+- 沒有快捷鍵。
+
+## English
+
+**FanboxKit** saves the Pixiv Fanbox posts you have access to. It is an unofficial tool and not affiliated with pixiv.
+
+- Save a single post, or the posts of a creator, a tag, or every creator you support or follow.
+- Choose between images, attachments, cover, text, links and comments.
+- Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
+- Skip files saved before, continue after an interruption, or pack files into ZIP archives.
+- English and Traditional Chinese, light and dark.
+
+**What it does not do**: It does not get around paid access. Of posts you have no access to, only the public cover is saved.
+
+**Your account**: Many requests within a short time can get an account blocked. FanboxKit sends one request at a time, downloads at most 3 files at once, waits at least 5 minutes after a failure, and by default downloads no more than 10 GiB per day. This lowers the risk but cannot rule it out.
+
+**Privacy**: Nothing is collected, and no servers other than those of Fanbox are contacted. Settings and the list of saved files stay on your device.
+
+**Limits on Firefox for Android**
+- Files are saved through a separate tab that has to stay open, and the browser may ask about each file.
+- Folders are only possible inside ZIP archives, so these are used by default. Without them, folder names become part of the file name.
+- The browser does not tell whether a file was really saved. Please check your downloads.
+- The browser decides what happens when a file of the same name exists.
+- There are no keyboard shortcuts.
+
+## 權限說明
+
+| 權限 | 用途（中文） | Purpose (English) |
+|---|---|---|
+| `fanbox.cc`、`pximg.net` | 顯示面板、讀取投稿、下載檔案 | Show the panel, read posts, fetch files |
+| `downloads` | 儲存檔案，並在重啟後接續 | Save files and continue after a restart |
+| `storage`、`unlimitedStorage` | 保存設定、工作進度與存過的檔案記錄 | Keep settings, progress and the list of saved files |
+| `alarms` | 等待結束後繼續下載 | Go on after a wait |
+| `notifications` | 使用者啟用後，在工作結束或需要處理時通知 | Tell when jobs end or need attention, if switched on |
+| `offscreen`（只有 Chrome） | 準備文字檔與 ZIP | Prepare text files and ZIP archives |
