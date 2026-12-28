@@ -1,0 +1,37 @@
+import styles from './island.css';
+
+const MARK = 'data-fanboxkit-island';
+
+export interface Island {
+  root: HTMLElement;
+  /** Puts the island back if the page removed it. */
+  keepAfloat(): void;
+}
+
+/** An element whose content neither affects the page nor is affected by it. */
+export function createIsland(): Island {
+  for (const old of document.querySelectorAll(`[${MARK}]`)) old.remove();
+
+  const host = document.createElement('div');
+  host.setAttribute(MARK, '');
+  host.setAttribute('popover', 'manual');
+
+  const shadow = host.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent = styles;
+  const root = document.createElement('div');
+  root.className = 'root';
+  shadow.append(style, root);
+
+  // Typing in the island must not trigger shortcuts of the page.
+  for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+    host.addEventListener(type, (event) => event.stopPropagation());
+  }
+
+  const keepAfloat = () => {
+    if (!host.isConnected) document.documentElement.append(host);
+    if (!host.matches(':popover-open')) host.showPopover();
+  };
+  keepAfloat();
+  return { root, keepAfloat };
+}

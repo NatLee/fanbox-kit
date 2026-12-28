@@ -1,0 +1,7 @@
+{
+  "extensionName": { "message": "FanboxKit" },
+  "extensionSummary": {
+    "message": "Saves the Pixiv Fanbox posts you have access to. Unofficial, and collects no data."
+  },
+  "togglePanel": { "message": "Open or close the FanboxKit panel" }
+}
