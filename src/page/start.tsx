@@ -3,19 +3,31 @@ import type { Post } from '../core/fanbox/post.ts';
 import { UnreadableHistory } from '../core/history/format.ts';
 import { formatDate } from '../core/naming/template.ts';
 import { readPlace, samePlace, type Place, type Scope } from '../core/route/place.ts';
-import { pickLanguage, translator } from '../locales/index.ts';
+import { pickLanguage, translator, type Translate } from '../locales/index.ts';
 import { ext, extensionAlive } from '../shared/browser.ts';
 import { isWorking, type OpenMode, type Overview } from '../shared/jobs.ts';
-import { describeError, type AskParty } from '../shared/messages.ts';
+import { describeError, type Abilities, type AskParty } from '../shared/messages.ts';
 import { ask, fromThisExtension, listen } from '../shared/post-office.ts';
-import { readSettings, type Settings } from '../shared/settings.ts';
+import {
+  LARGEST_SETTINGS_FILE,
+  readSettingsFile,
+  UnreadableSettings,
+  writeSettingsFile,
+} from '../shared/settings-file.ts';
+import {
+  DEFAULT_SETTINGS,
+  isLoosened,
+  readSettings,
+  type Settings,
+} from '../shared/settings.ts';
 import { loadSettings, storeSettings, watchSettings } from '../shared/settings-store.ts';
 import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
 import { collectJob } from './collect.ts';
 import { collectHistory, importHistory, offerFile } from './history-file.ts';
-import { App, type Actions, type Question } from './ui/app.tsx';
+import { App, type Actions, type OpenQuestion } from './ui/app.tsx';
 import { createIsland } from './ui/island.ts';
+import type { Tab } from './ui/tabs.tsx';
 
 const LOOK_OPEN_MS = 1_000;
 const LOOK_WORKING_MS = 3_000;
@@ -33,29 +45,54 @@ const line: Line = {
 export function startPage(): void {
   const { runner } = line;
   const island = createIsland();
-  const t = translator(pickLanguage(ext.i18n.getUILanguage()));
+  const systemIsDark = matchMedia('(prefers-color-scheme: dark)');
+  /** In the language of the settings, once these are known. */
+  let t: Translate;
   let place: Place = { kind: 'elsewhere' };
   let open = false;
+  let tab: Tab = 'here';
   let overview: Overview | null = null;
+  let abilities: Abilities | null = null;
   let settings: Settings | null = null;
   const ownChanges = new Set<string>();
+  let round = 0;
   let known: Post | null = null;
-  let historyResult = '';
+  let results = { settings: '', history: '' };
   let problem = '';
-  let question: Question | null = null;
+  let question: OpenQuestion | null = null;
   /** Between pressing the button and the first answer of the worker. */
   let starting = false;
   /** Jobs this page is collecting. */
   const collecting = new Set<number>();
 
+  const applyAppearance = () => {
+    const { language: choice, theme } = (settings ?? DEFAULT_SETTINGS).appearance;
+    const language = pickLanguage(ext.i18n.getUILanguage(), choice);
+    t = translator(language);
+    // Also decides which regional forms of Chinese characters are shown.
+    island.root.lang = language;
+    const dark = theme === 'auto' ? systemIsDark.matches : theme === 'dark';
+    island.root.dataset['theme'] = dark ? 'dark' : 'light';
+  };
+
   const draw = () => {
+    applyAppearance();
     const onThisPage = place.kind === 'post' && known?.id === place.postId;
-    const state = { place, open, overview, settings };
-    const view = { ...state, historyResult, problem, question, starting };
+    const state = { place, open, tab, overview, abilities, settings, round };
+    const view = { ...state, results, problem, question, starting };
     render(
       <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
       island.root,
     );
+  };
+
+  /** Shows what the user will want to see next, without taking the focus away. */
+  const goTo = (next: Tab) => {
+    if (tab === next) return;
+    const focused = island.holdsFocus();
+    tab = next;
+    draw();
+    if (focused) island.focusOn(`#tab-${next}`);
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -126,21 +163,48 @@ export function startPage(): void {
       draw();
       try {
         const answer = await askWorker('job.open', { scope, mode, runner });
+        starting = false;
+        if (answer.kind === 'unfinished') {
+          question = { kind: 'unfinished', scope };
+          return;
+        }
         if (answer.kind === 'opened') collect(answer.jobId);
-        else if (answer.kind === 'unfinished') question = { kind: 'unfinished', scope };
         else problem = t('job.alreadyRunning');
+        goTo('jobs');
       } finally {
         starting = false;
       }
     });
 
+  const replaceSettings = (next: Settings) => {
+    round++;
+    actions.changeSettings(next);
+  };
+
   const actions: Actions = {
     toggle() {
+      const focused = island.holdsFocus();
       open = !open;
       problem = '';
       question = null;
+      results = { settings: '', history: '' };
       draw();
-      if (open) void look();
+      if (open) island.focusOn('.drawer');
+      else if (focused) island.focusOn('.capsule');
+      if (!open) return;
+      void look();
+      askWorker('abilities.read', null).then(
+        (answer) => {
+          abilities = answer;
+          draw();
+        },
+        // Without an answer, what depends on it is simply not offered.
+        () => {},
+      );
+    },
+    show(next) {
+      tab = next;
+      draw();
     },
     save(scope) {
       if (scope.kind === 'following') {
@@ -176,31 +240,60 @@ export function startPage(): void {
       ),
     exportHistory: () =>
       void act(async () => {
-        historyResult = '';
-        const day = formatDate(new Date(), 'YYYY-MM-DD');
-        offerFile(await collectHistory(askWorker), `fanboxkit-history-${day}.json`);
+        results = { ...results, history: '' };
+        offerFile(await collectHistory(askWorker), `fanboxkit-history-${today()}.json`);
       }),
     importHistory: (file) =>
       void act(async () => {
-        historyResult = '';
+        results = { ...results, history: '' };
         try {
           const { added, known: same, broken } = await importHistory(askWorker, await file.text());
           const values = { added: String(added), known: String(same), broken: String(broken) };
-          historyResult = t('history.imported', values);
+          results = { ...results, history: t('history.imported', values) };
         } catch (error) {
           if (!(error instanceof UnreadableHistory)) throw error;
-          historyResult = t('history.unreadable');
+          results = { ...results, history: t('history.unreadable') };
         }
       }),
     clearHistory: () =>
       void act(async () => {
-        historyResult = '';
+        results = { ...results, history: '' };
         await askWorker('history.clear', null);
       }),
-    changeSettings(next) {
-      settings = readSettings(next);
-      ownChanges.add(JSON.stringify(settings));
+    exportSettings() {
+      results = { ...results, settings: '' };
+      if (settings) offerFile(writeSettingsFile(settings), `fanboxkit-settings-${today()}.json`);
       draw();
+    },
+    importSettings: (file) =>
+      void act(async () => {
+        try {
+          if (file.size > LARGEST_SETTINGS_FILE) throw new UnreadableSettings('too large');
+          const { settings: next, unusable } = readSettingsFile(await file.text());
+          replaceSettings(next);
+          // Said in the language that was just imported.
+          const parts = [t('settingsFile.imported')];
+          if (unusable > 0) parts.push(t('settingsFile.unusable', { count: String(unusable) }));
+          if (isLoosened(next)) parts.push(t('settingsFile.loosened'));
+          results = { ...results, settings: parts.join(' ') };
+        } catch (error) {
+          if (!(error instanceof UnreadableSettings)) throw error;
+          results = { ...results, settings: t('settingsFile.unreadable') };
+        }
+      }),
+    resetSettings() {
+      replaceSettings(DEFAULT_SETTINGS);
+      results = { ...results, settings: t('settingsFile.wasReset') };
+      draw();
+    },
+    changeSettings(next) {
+      const before = JSON.stringify(settings);
+      settings = readSettings(next);
+      const after = JSON.stringify(settings);
+      draw();
+      // Nobody would report this change, so we must not wait for the report.
+      if (after === before) return;
+      ownChanges.add(after);
       storeSettings(settings).catch((error: unknown) => {
         showError(error);
         draw();
@@ -214,6 +307,7 @@ export function startPage(): void {
     settings = next;
     draw();
   };
+  systemIsDark.addEventListener('change', draw);
   watchSettings(useSettings);
   loadSettings().then(useSettings, (error: unknown) => {
     showError(error);
@@ -251,6 +345,10 @@ export function startPage(): void {
     },
     fromThisExtension,
   );
+}
+
+function today(): string {
+  return formatDate(new Date(), 'YYYY-MM-DD');
 }
 
 /** Nothing in a parsed document runs or loads. */

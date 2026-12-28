@@ -1,32 +1,29 @@
-import { useEffect, useState } from 'preact/hooks';
-import type { Translate } from '../../locales/index.ts';
-import type { Overview } from '../../shared/jobs.ts';
 import {
+  API_SECONDS,
+  DOWNLOAD_SECONDS,
   LEAST_ZIP_GIB,
+  loosened,
   MOST_ZIP_GIB,
   USUAL_DAILY_GIB,
   usesZip,
   type Settings,
 } from '../../shared/settings.ts';
-import type { Actions } from './app.tsx';
-import { Condition, Toggle } from './fields.tsx';
+import { Choice, Condition, NumberField, Toggle } from './fields.tsx';
+import type { GroupProps } from './settings-section.tsx';
 
-interface SavingFieldsProps {
-  settings: Settings;
-  overview: Overview;
-  t: Translate;
-  onChange: (settings: Settings) => void;
-}
-
-export function SavingFields({ settings, overview, t, onChange }: SavingFieldsProps) {
+export function SavingFields({ settings, overview, abilities, t, onChange }: GroupProps) {
   const { saving } = settings;
-  const { dailyLimit } = saving;
+  const { platform } = overview;
   const change = (part: Partial<Settings['saving']>) =>
     onChange({ ...settings, saving: { ...saving, ...part } });
-  const loose = !dailyLimit.on || dailyLimit.gibibytes > USUAL_DAILY_GIB;
 
   return (
     <div class="group">
+      <Toggle
+        label={t('settings.autoStart')}
+        checked={settings.autoStart}
+        onChange={(autoStart) => onChange({ ...settings, autoStart })}
+      />
       <Toggle
         label={t('saving.skipSaved')}
         checked={saving.skipSaved}
@@ -34,7 +31,7 @@ export function SavingFields({ settings, overview, t, onChange }: SavingFieldsPr
       />
       <Condition
         label={t('saving.zip')}
-        checked={usesZip(settings, overview.platform)}
+        checked={usesZip(settings, platform)}
         onChange={(zip) => change({ zip })}
       >
         <NumberField
@@ -42,144 +39,99 @@ export function SavingFields({ settings, overview, t, onChange }: SavingFieldsPr
           value={saving.zipGibibytes}
           least={LEAST_ZIP_GIB}
           most={MOST_ZIP_GIB}
+          t={t}
           onChange={(zipGibibytes) => change({ zipGibibytes })}
         />
         <p class="note">{t('saving.zipHelp')}</p>
       </Condition>
-      {overview.platform !== 'firefox-android' && (
-        <label class="field">
-          <span>{t('saving.conflict')}</span>
-          <select
-            value={saving.conflict}
-            onChange={(event) =>
-              change({ conflict: event.currentTarget.value as Settings['saving']['conflict'] })
-            }
-          >
-            {(['rename', 'overwrite', 'ask'] as const).map((choice) => (
-              <option key={choice} value={choice}>
-                {t(`conflict.${choice}`)}
-              </option>
-            ))}
-          </select>
-          {saving.conflict === 'ask' && overview.platform === 'firefox' && (
-            <span class="note">{t('conflict.askFirefox')}</span>
+      {platform !== 'firefox-android' && (
+        <Choice
+          label={t('saving.conflict')}
+          value={saving.conflict}
+          options={(['rename', 'overwrite', 'ask'] as const).map(
+            (choice) => [choice, t(`conflict.${choice}`)] as const,
           )}
-        </label>
+          onChange={(conflict) => change({ conflict })}
+        />
+      )}
+      {saving.conflict === 'ask' && platform === 'firefox' && (
+        <p class="note">{t('conflict.askFirefox')}</p>
+      )}
+      {abilities?.notifications && (
+        <Toggle
+          label={t('saving.notify')}
+          checked={settings.notify}
+          onChange={(notify) => onChange({ ...settings, notify })}
+        />
+      )}
+      {abilities?.notifications && settings.notify && (
+        <p class="note">{t('saving.notifyHelp')}</p>
+      )}
+    </div>
+  );
+}
+
+/** Every value that is less safe than usual is met with its risk. */
+export function ProtectionFields({ settings, t, onChange }: GroupProps) {
+  const { saving, protection } = settings;
+  const { dailyLimit } = saving;
+  const loose = loosened(settings);
+  const changeWaits = (part: Partial<Settings['protection']>) =>
+    onChange({ ...settings, protection: { ...protection, ...part } });
+  const changeLimit = (part: Partial<Settings['saving']['dailyLimit']>) =>
+    onChange({ ...settings, saving: { ...saving, dailyLimit: { ...dailyLimit, ...part } } });
+  const range = ({ least, most }: { least: number; most: number }) => ({
+    least: String(least),
+    most: String(most),
+  });
+
+  return (
+    <div class="group">
+      <p class="note">{t('protection.help')}</p>
+      <NumberField
+        label={t('protection.api', range(API_SECONDS))}
+        value={protection.apiSeconds}
+        least={API_SECONDS.least}
+        most={API_SECONDS.most}
+        t={t}
+        onChange={(apiSeconds) => changeWaits({ apiSeconds })}
+      />
+      {loose.api && <Risk text={t('protection.apiRisk', { usual: String(API_SECONDS.usual) })} />}
+      <NumberField
+        label={t('protection.download', range(DOWNLOAD_SECONDS))}
+        value={protection.downloadSeconds}
+        least={DOWNLOAD_SECONDS.least}
+        most={DOWNLOAD_SECONDS.most}
+        t={t}
+        onChange={(downloadSeconds) => changeWaits({ downloadSeconds })}
+      />
+      {loose.download && (
+        <Risk text={t('protection.downloadRisk', { usual: String(DOWNLOAD_SECONDS.usual) })} />
       )}
       <Condition
         label={t('saving.dailyLimit')}
         checked={dailyLimit.on}
-        onChange={(on) => change({ dailyLimit: { ...dailyLimit, on } })}
+        onChange={(on) => changeLimit({ on })}
       >
         <NumberField
           label={t('saving.gibibytes')}
           value={dailyLimit.gibibytes}
           least={0.1}
           most={10_000}
-          onChange={(gibibytes) => change({ dailyLimit: { ...dailyLimit, gibibytes } })}
+          t={t}
+          onChange={(gibibytes) => changeLimit({ gibibytes })}
         />
       </Condition>
-      {loose && (
-        <p class="warning" role="status">
-          {t('saving.risk', { usual: String(USUAL_DAILY_GIB) })}
-        </p>
-      )}
+      {loose.daily && <Risk text={t('saving.risk', { usual: String(USUAL_DAILY_GIB) })} />}
+      <p class="note">{t('protection.fixed')}</p>
     </div>
   );
 }
 
-interface NumberFieldProps {
-  label: string;
-  value: number;
-  least: number;
-  most: number;
-  onChange: (value: number) => void;
-}
-
-/** Stores nothing while the number is outside the allowed range. */
-function NumberField({ label, value, least, most, onChange }: NumberFieldProps) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => {
-    if (Number(draft) !== value) setDraft(String(value));
-  }, [value]);
+function Risk({ text }: { text: string }) {
   return (
-    <label class="field">
-      <span>{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        min={least}
-        max={most}
-        step="any"
-        value={draft}
-        onInput={(event) => {
-          setDraft(event.currentTarget.value);
-          const number = Number(event.currentTarget.value);
-          if (number >= least && number <= most) onChange(number);
-        }}
-        onBlur={() => setDraft(String(value))}
-      />
-    </label>
-  );
-}
-
-interface HistoryFieldsProps {
-  size: number;
-  /** What the last import or export led to. */
-  result: string;
-  t: Translate;
-  actions: Actions;
-}
-
-export function HistoryFields({ size, result, t, actions }: HistoryFieldsProps) {
-  const [clearing, setClearing] = useState(false);
-  return (
-    <div class="group">
-      <p>{t('history.size', { count: String(size) })}</p>
-      <p class="note">{t('history.help')}</p>
-      <div class="buttons">
-        <button type="button" disabled={size === 0} onClick={actions.exportHistory}>
-          {t('history.export')}
-        </button>
-        <button type="button" disabled={size === 0} onClick={() => setClearing(true)}>
-          {t('history.clear')}
-        </button>
-      </div>
-      <label class="field">
-        <span>{t('history.import')}</span>
-        <input
-          type="file"
-          accept=".json,application/json"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            // Choosing the same file again should work, too.
-            event.currentTarget.value = '';
-            if (file) actions.importHistory(file);
-          }}
-        />
-      </label>
-      {clearing && (
-        <div class="question" role="alertdialog" aria-label={t('history.clearQuestion')}>
-          <p>{t('history.clearQuestion')}</p>
-          <div class="buttons">
-            <button
-              type="button"
-              onClick={() => {
-                setClearing(false);
-                actions.clearHistory();
-              }}
-            >
-              {t('history.clear')}
-            </button>
-            <button type="button" onClick={() => setClearing(false)}>
-              {t('question.cancel')}
-            </button>
-          </div>
-        </div>
-      )}
-      <p class="note" role="status">
-        {result}
-      </p>
-    </div>
+    <p class="warning" role="alert">
+      {text}
+    </p>
   );
 }

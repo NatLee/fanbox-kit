@@ -1,34 +1,40 @@
+import { useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
 import { DEFAULT_NAMING } from '../../core/naming/default-path.ts';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Filter, TextCondition } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
-import type { Platform } from '../../shared/browser.ts';
 import type { Overview } from '../../shared/jobs.ts';
-import { layoutFor, usesZip, type Settings } from '../../shared/settings.ts';
+import type { Abilities } from '../../shared/messages.ts';
+import { isLoosened, layoutFor, usesZip, type Settings } from '../../shared/settings.ts';
 import type { Actions } from './app.tsx';
-import { Condition, LinesField, TextField, Toggle } from './fields.tsx';
+import { Choice, Condition, LinesField, TextField, Toggle } from './fields.tsx';
+import { AppearanceFields, DataFields, Shortcuts } from './general-settings.tsx';
 import { previewNames, previewSample } from './preview.ts';
-import { HistoryFields, SavingFields } from './saving-settings.tsx';
+import { ProtectionFields, SavingFields } from './saving-settings.tsx';
 import { TemplateField } from './template-field.tsx';
 
-interface SettingsSectionProps {
+/** What every group of settings gets. */
+export interface GroupProps {
   settings: Settings;
   overview: Overview;
-  historyResult: string;
-  actions: Actions;
-  platform: Platform;
+  /** Null until the background has told. */
+  abilities: Abilities | null;
   /** The post on this page, if it was read before. */
   known: Post | null;
+  /** Rises when all settings were replaced, so that drafts are given up. */
+  round: number;
+  /** What the last export, import or reset led to. */
+  results: { settings: string; history: string };
+  actions: Actions;
   t: Translate;
   onChange: (settings: Settings) => void;
 }
 
-export function SettingsSection(props: SettingsSectionProps) {
-  const { settings, overview, historyResult, actions, t, onChange } = props;
+export function SettingsSection(props: GroupProps) {
+  const { settings, overview, abilities, t, onChange } = props;
   return (
     <section>
-      <h2>{t('settings.title')}</h2>
       <details>
         <summary>{t('settings.contents')}</summary>
         <ContentsFields {...props} />
@@ -47,37 +53,47 @@ export function SettingsSection(props: SettingsSectionProps) {
       </details>
       <details>
         <summary>{t('settings.saving')}</summary>
-        <SavingFields {...{ settings, overview, t, onChange }} />
+        <SavingFields {...props} />
       </details>
       <details>
-        <summary>{t('settings.history')}</summary>
-        <HistoryFields size={overview.historySize} result={historyResult} t={t} actions={actions} />
+        <summary>
+          {t('settings.protection')}
+          {isLoosened(settings) && <span class="warning"> ({t('settings.loosened')})</span>}
+        </summary>
+        <ProtectionFields {...props} />
+      </details>
+      <details>
+        <summary>{t('settings.appearance')}</summary>
+        <AppearanceFields {...props} />
+      </details>
+      {abilities?.shortcuts && (
+        <details>
+          <summary>{t('shortcuts.title')}</summary>
+          <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />
+        </details>
+      )}
+      <details>
+        <summary>{t('settings.data')}</summary>
+        <DataFields {...props} />
       </details>
     </section>
   );
 }
 
-function ContentsFields({ settings, t, onChange }: SettingsSectionProps) {
+function ContentsFields({ settings, t, onChange }: GroupProps) {
   const { contents } = settings;
   const change = (part: Partial<Settings['contents']>) =>
     onChange({ ...settings, contents: { ...contents, ...part } });
   return (
     <div class="group">
-      <label class="field">
-        <span>{t('contents.images')}</span>
-        <select
-          value={contents.images}
-          onChange={(event) =>
-            change({ images: event.currentTarget.value as Settings['contents']['images'] })
-          }
-        >
-          {(['original', 'reduced', 'none'] as const).map((choice) => (
-            <option key={choice} value={choice}>
-              {t(`contents.images.${choice}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Choice
+        label={t('contents.images')}
+        value={contents.images}
+        options={(['original', 'reduced', 'none'] as const).map(
+          (choice) => [choice, t(`contents.images.${choice}`)] as const,
+        )}
+        onChange={(images) => change({ images })}
+      />
       <Toggle
         label={t('contents.attachments')}
         checked={contents.attachments}
@@ -105,24 +121,15 @@ function ContentsFields({ settings, t, onChange }: SettingsSectionProps) {
       />
       {contents.comments && <p class="note">{t('contents.commentsHint')}</p>}
       {(contents.body || contents.comments) && (
-        <label class="field">
-          <span>{t('contents.textFormat')}</span>
-          <select
-            value={contents.textFormat}
-            onChange={(event) =>
-              change({ textFormat: event.currentTarget.value === 'text' ? 'text' : 'html' })
-            }
-          >
-            <option value="html">{t('contents.textFormat.html')}</option>
-            <option value="text">{t('contents.textFormat.text')}</option>
-          </select>
-        </label>
+        <Choice
+          label={t('contents.textFormat')}
+          value={contents.textFormat}
+          options={(['html', 'text'] as const).map(
+            (choice) => [choice, t(`contents.textFormat.${choice}`)] as const,
+          )}
+          onChange={(textFormat) => change({ textFormat })}
+        />
       )}
-      <Toggle
-        label={t('settings.autoStart')}
-        checked={settings.autoStart}
-        onChange={(autoStart) => onChange({ ...settings, autoStart })}
-      />
       <p class="note">{t('settings.nextJob')}</p>
     </div>
   );
@@ -130,8 +137,12 @@ function ContentsFields({ settings, t, onChange }: SettingsSectionProps) {
 
 const SHOWN_PATHS = 8;
 
-function NamingFields({ settings, platform, known, t, onChange }: SettingsSectionProps) {
+function NamingFields({ settings, overview, known, round, t, onChange }: GroupProps) {
   const { naming } = settings;
+  const { platform } = overview;
+  // A draft with a mistake is not stored, so resetting has to clear it as well.
+  const [resets, setResets] = useState(0);
+  const drafts = `${round}/${resets}`;
   const change = (part: Partial<Settings['naming']>) =>
     onChange({ ...settings, naming: { ...naming, ...part } });
   const now = Date.now();
@@ -142,12 +153,14 @@ function NamingFields({ settings, platform, known, t, onChange }: SettingsSectio
   return (
     <div class="group">
       <TemplateField
+        key={`images ${drafts}`}
         label={t('naming.images')}
         value={naming.images}
         t={t}
         onChange={(images) => change({ images })}
       />
       <TemplateField
+        key={`others ${drafts}`}
         label={t('naming.others')}
         value={naming.others}
         t={t}
@@ -172,7 +185,13 @@ function NamingFields({ settings, platform, known, t, onChange }: SettingsSectio
       {layoutFor(settings, platform) === 'flat' && <p class="note">{t('naming.flat')}</p>}
       {usesZip(settings, platform) && <p class="note">{t('naming.inZip')}</p>}
       <div class="buttons">
-        <button type="button" onClick={() => change(DEFAULT_NAMING)}>
+        <button
+          type="button"
+          onClick={() => {
+            setResets(resets + 1);
+            change(DEFAULT_NAMING);
+          }}
+        >
           {t('naming.reset')}
         </button>
       </div>

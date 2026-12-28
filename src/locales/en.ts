@@ -53,9 +53,7 @@ export const en = {
   'settings.protection': 'Account protection',
   'settings.loosened': 'less than recommended',
   'settings.appearance': 'Appearance',
-  'settings.data': 'Your data',
-  'settings.history': 'Files saved before',
-  'settings.autoStart': 'Start saving as soon as a post was read',
+  'settings.data': 'Your data',  'settings.autoStart': 'Start saving as soon as a post was read',
   'settings.nextJob': 'Changes apply from the next post you save.',
 
   'contents.images': 'Images',

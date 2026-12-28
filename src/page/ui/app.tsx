@@ -4,15 +4,17 @@ import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
 import { openFiles, type OpenMode, type Overview } from '../../shared/jobs.ts';
-import { describeError } from '../../shared/messages.ts';
+import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
-import { usesZip, type Settings } from '../../shared/settings.ts';
+import type { Settings } from '../../shared/settings.ts';
+import { Question } from './fields.tsx';
 import { JobCard } from './job-card.tsx';
-import { SettingsSection } from './settings-section.tsx';
+import { SettingsSection, type GroupProps } from './settings-section.tsx';
+import { Part, Tabs, type Tab } from './tabs.tsx';
 import { byteText, placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
 
 /** Something to confirm before a job begins. */
-export interface Question {
+export interface OpenQuestion {
   /** following: many requests. unfinished: there are results not saved yet. */
   kind: 'following' | 'unfinished';
   scope: Scope;
@@ -20,6 +22,7 @@ export interface Question {
 
 export interface Actions {
   toggle(): void;
+  show(tab: Tab): void;
   save(scope: Scope): void;
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
@@ -38,18 +41,24 @@ export interface Actions {
   importHistory(file: File): void;
   clearHistory(): void;
   changeSettings(settings: Settings): void;
+  exportSettings(): void;
+  importSettings(file: File): void;
+  resetSettings(): void;
 }
 
-interface AppProps {
+export interface AppProps {
   place: Place;
   open: boolean;
+  tab: Tab;
   overview: Overview | null;
   /** Null until they were loaded. */
   settings: Settings | null;
+  abilities: Abilities | null;
   known: Post | null;
-  historyResult: string;
+  round: number;
+  results: GroupProps['results'];
   problem: string;
-  question: Question | null;
+  question: OpenQuestion | null;
   starting: boolean;
   t: Translate;
   actions: Actions;
@@ -57,92 +66,118 @@ interface AppProps {
 
 export function App(props: AppProps) {
   const { place, open, overview, starting, problem, t, actions } = props;
-  const summary = starting && !overview?.jobs.length ? t('summary.collecting') : null;
-  const label =
-    summary ??
-    (problem && !open ? t('summary.attention') : null) ??
-    summarize(overview, Date.now(), t) ??
-    placeLabel(place, t);
+  const progress =
+    (starting && !overview?.jobs.length ? t('summary.collecting') : null) ??
+    summarize(overview, Date.now(), t);
+  if (open) return <Drawer {...props} progress={progress} />;
+
+  const label = (problem && t('summary.attention')) || progress || placeLabel(place, t);
   return (
-    <div
-      onKeyDown={(event) => {
-        if (open && event.key === 'Escape') actions.toggle();
-      }}
+    <button
+      type="button"
+      class="capsule"
+      aria-expanded={false}
+      aria-label={`${t('panel.open')} – ${label}`}
+      onClick={actions.toggle}
     >
-      {open && <Drawer {...props} />}
-      <button
-        type="button"
-        class="capsule"
-        aria-expanded={open}
-        aria-label={`${t(open ? 'panel.close' : 'panel.open')} – ${label}`}
-        onClick={actions.toggle}
-      >
-        <TrayIcon />
-        <span>{label}</span>
-      </button>
-    </div>
+      <TrayIcon />
+      <span>{label}</span>
+    </button>
   );
 }
 
-function Drawer(props: AppProps) {
-  const { place, overview, settings, known, problem, question, starting, t, actions } = props;
-  const scopes = scopesAt(place);
-  const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
-  const android = overview?.platform === 'firefox-android';
+function Drawer(props: AppProps & { progress: string | null }) {
+  const { tab, overview, settings, problem, progress, t, actions } = props;
   const jobs = overview?.jobs ?? [];
+  const names = {
+    here: t('panel.here'),
+    jobs: jobs.length > 0 ? `${t('panel.jobs')} (${jobs.length})` : t('panel.jobs'),
+    settings: t('settings.title'),
+  };
   return (
-    <div class="drawer" role="dialog" aria-label={t('panel.title')}>
+    <div
+      class="drawer"
+      role="dialog"
+      aria-label={t('panel.title')}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        // While composing, Escape belongs to the input method.
+        if (event.key === 'Escape' && !event.isComposing) actions.toggle();
+      }}
+    >
       <header>
-        <h1>{t('panel.title')}</h1>
+        <div>
+          <h1>{t('panel.title')}</h1>
+          {progress && <p class="note">{progress}</p>}
+        </div>
         <button type="button" onClick={actions.toggle}>
           {t('panel.close')}
         </button>
       </header>
+      <Tabs label={t('panel.sections')} current={tab} names={names} onChoose={actions.show} />
       {problem && (
         <p class="problem" role="alert">
           {problem}
         </p>
       )}
-      <section>
-        <h2>{t('panel.here')}</h2>
-        {scopes.length === 0 && <p class="note">{t('panel.nothingHere')}</p>}
-        <ul>
-          {scopes.map((scope) => (
-            <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
-          ))}
-        </ul>
-        {question && <QuestionBox question={question} t={t} actions={actions} />}
-        {selection && <p class="note">{selection}</p>}
-        {scopes.length > 0 && android && (
-          <p class="note">
-            {settings && !usesZip(settings, 'firefox-android') && `${t('naming.flat')} `}
-            {t('android.limits')}
-          </p>
-        )}
-      </section>
-      {jobs.length > 0 && overview && (
+      <Part tab="here" current={tab}>
+        <HereSection {...props} />
+      </Part>
+      <Part tab="jobs" current={tab}>
         <section>
-          <h2>{t('panel.jobs')}</h2>
-          <SavingState overview={overview} t={t} actions={actions} />
-          {jobs.map((job) => (
-            <JobCard key={job.id} {...{ job, overview, t, actions }} />
-          ))}
+          {overview && <SavingState overview={overview} t={t} actions={actions} />}
+          {jobs.length === 0 && <p>{t('panel.noJobs')}</p>}
+          {overview &&
+            jobs.map((job) => <JobCard key={job.id} {...{ job, overview, t, actions }} />)}
         </section>
-      )}
-      {settings && overview && (
-        <SettingsSection
-          settings={settings}
-          overview={overview}
-          historyResult={props.historyResult}
-          actions={actions}
-          platform={overview.platform}
-          known={known}
-          t={t}
-          onChange={actions.changeSettings}
-        />
-      )}
-      <StatusSection t={t} />
+      </Part>
+      <Part tab="settings" current={tab}>
+        {settings && overview && (
+          <SettingsSection
+            {...{ settings, overview, t, actions }}
+            abilities={props.abilities}
+            known={props.known}
+            round={props.round}
+            results={props.results}
+            onChange={actions.changeSettings}
+          />
+        )}
+        <StatusSection t={t} />
+      </Part>
     </div>
+  );
+}
+
+function HereSection(props: AppProps) {
+  const { place, overview, settings, question, starting, t, actions } = props;
+  const scopes = scopesAt(place);
+  const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
+  return (
+    <section>
+      {scopes.length === 0 && <p>{t('panel.nothingHere')}</p>}
+      <ul>
+        {scopes.map((scope) => (
+          <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
+        ))}
+      </ul>
+      {question && <StartQuestion question={question} t={t} actions={actions} />}
+      {selection && <p class="note">{selection}</p>}
+      {overview?.platform === 'firefox-android' && <AndroidLimits t={t} />}
+    </section>
+  );
+}
+
+function AndroidLimits({ t }: { t: Translate }) {
+  const limits = ['limits', 'folders', 'unconfirmed', 'sameName', 'noShortcuts'] as const;
+  return (
+    <details>
+      <summary>{t('android.title')}</summary>
+      <ul>
+        {limits.map((limit) => (
+          <li key={limit}>{t(`android.${limit}`)}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -189,47 +224,45 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
 
 function ScopeRow(props: { scope: Scope; starting: boolean; t: Translate; actions: Actions }) {
   const { scope, starting, t, actions } = props;
+  const label = t(scope.kind === 'post' ? 'post.save' : 'posts.save');
   return (
     <li>
       <p>{scopeLabel(scope, t)}</p>
       <button
         type="button"
         class="primary"
+        aria-label={`${label}: ${scopeLabel(scope, t)}`}
         disabled={starting}
         onClick={() => actions.save(scope)}
       >
-        {t(scope.kind === 'post' ? 'post.save' : 'posts.save')}
+        {label}
       </button>
     </li>
   );
 }
 
-function QuestionBox(props: { question: Question; t: Translate; actions: Actions }) {
+function StartQuestion(props: { question: OpenQuestion; t: Translate; actions: Actions }) {
   const { question, t, actions } = props;
-  const following = question.kind === 'following';
   return (
-    <div class="question" role="alertdialog" aria-label={t(`question.${question.kind}`)}>
-      <p>{t(`question.${question.kind}`)}</p>
-      <div class="buttons">
-        {following ? (
-          <button type="button" class="primary" onClick={() => actions.answer('ask')}>
-            {t('question.go')}
-          </button>
-        ) : (
-          <>
-            <button type="button" class="primary" onClick={() => actions.answer('join')}>
-              {t('question.join')}
-            </button>
-            <button type="button" onClick={() => actions.answer('replace')}>
-              {t('question.replace')}
-            </button>
-          </>
-        )}
-        <button type="button" onClick={() => actions.answer(null)}>
-          {t('question.cancel')}
+    <Question text={t(`question.${question.kind}`)} onCancel={() => actions.answer(null)}>
+      {question.kind === 'following' ? (
+        <button type="button" class="primary" onClick={() => actions.answer('ask')}>
+          {t('question.go')}
         </button>
-      </div>
-    </div>
+      ) : (
+        <>
+          <button type="button" class="primary" onClick={() => actions.answer('join')}>
+            {t('question.join')}
+          </button>
+          <button type="button" onClick={() => actions.answer('replace')}>
+            {t('question.replace')}
+          </button>
+        </>
+      )}
+      <button type="button" onClick={() => actions.answer(null)}>
+        {t('question.cancel')}
+      </button>
+    </Question>
   );
 }
 

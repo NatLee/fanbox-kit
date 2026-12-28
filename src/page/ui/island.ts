@@ -4,6 +4,9 @@ const MARK = 'data-fanboxkit-island';
 
 export interface Island {
   root: HTMLElement;
+  holdsFocus(): boolean;
+  /** Focuses the first element that matches, if there is one. */
+  focusOn(selector: string): void;
   /** Puts the island back if the page removed it. */
   keepAfloat(): void;
 }
@@ -33,5 +36,12 @@ export function createIsland(): Island {
     if (!host.matches(':popover-open')) host.showPopover();
   };
   keepAfloat();
-  return { root, keepAfloat };
+  return {
+    root,
+    keepAfloat,
+    holdsFocus: () => shadow.activeElement !== null,
+    focusOn(selector) {
+      root.querySelector<HTMLElement>(selector)?.focus();
+    },
+  };
 }

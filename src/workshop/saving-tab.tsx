@@ -5,15 +5,25 @@ import { createBench, type BenchView, type Item } from './bench.ts';
 import { createKept } from './kept.ts';
 import { createTools } from './tools.ts';
 
-/** The visible tab that saves files on Android. Returns how to wake it. */
+export interface SavingTab {
+  /** There may be something to save. */
+  wake(): void;
+  /** The language has changed. */
+  redraw(): void;
+}
+
+/** The visible tab that saves files on Android. */
 export function openSavingTab(
   root: HTMLElement,
-  t: Translate,
+  translate: () => Translate,
   askDispatch: AskParty<'dispatch'>,
-): () => void {
+): SavingTab {
+  let last: BenchView = { items: [], pausedUntil: null, hold: null };
   const goOn = () => void bench.continue().catch(() => {});
-  const draw = (view: BenchView) =>
-    render(<SavingTab view={view} t={t} onContinue={goOn} />, root);
+  const draw = (view: BenchView) => {
+    last = view;
+    render(<SavingView view={view} t={translate()} onContinue={goOn} />, root);
+  };
 
   const outward = { hand: handToBrowser, show: draw };
   const bench = createBench(createTools(askDispatch, createKept(askDispatch), outward));
@@ -24,7 +34,7 @@ export function openSavingTab(
     if (!document.hidden) bench.ring();
   });
   void bench.run();
-  return bench.ring;
+  return { wake: bench.ring, redraw: () => draw(last) };
 }
 
 /** The browser does not report what becomes of the file. */
@@ -40,13 +50,13 @@ function handToBrowser(file: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
 }
 
-interface SavingTabProps {
+interface SavingViewProps {
   view: BenchView;
   t: Translate;
   onContinue: () => void;
 }
 
-function SavingTab({ view, t, onContinue }: SavingTabProps) {
+function SavingView({ view, t, onContinue }: SavingViewProps) {
   const { items, pausedUntil, hold } = view;
   const busy = pausedUntil !== null || items.some((item) => item.state === 'moving');
   return (

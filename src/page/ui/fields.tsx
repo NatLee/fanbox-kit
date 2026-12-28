@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
+import type { Translate } from '../../locales/index.ts';
+import { useBorrowedFocus } from './focus.ts';
 
 interface ToggleProps {
   label: string;
@@ -27,6 +29,29 @@ export function Condition({ children, ...toggle }: ToggleProps & { children: Com
       <Toggle {...toggle} />
       {toggle.checked && <div class="details">{children}</div>}
     </div>
+  );
+}
+
+interface ChoiceProps<T extends string> {
+  label: string;
+  value: T;
+  /** Values with their names, in the order in which they are offered. */
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}
+
+export function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+  return (
+    <label class="field">
+      <span>{label}</span>
+      <select value={value} onChange={(event) => onChange(event.currentTarget.value as T)}>
+        {options.map(([option, name]) => (
+          <option key={option} value={option} selected={option === value}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -58,6 +83,52 @@ export function TextField({ label, value, onChange, type, digitsOnly }: TextFiel
         />
       )}
     </label>
+  );
+}
+
+interface NumberFieldProps {
+  label: string;
+  value: number;
+  least: number;
+  most: number;
+  t: Translate;
+  onChange: (value: number) => void;
+}
+
+/** Stores nothing while the number is outside the allowed range. */
+export function NumberField({ label, value, least, most, t, onChange }: NumberFieldProps) {
+  const [draft, setDraft] = useState(String(value));
+  const problemId = useId();
+  const fits = (text: string) =>
+    text.trim() !== '' && Number(text) >= least && Number(text) <= most;
+  useEffect(() => {
+    if (Number(draft) !== value) setDraft(String(value));
+  }, [value]);
+  return (
+    <div class="field">
+      <label class="field">
+        <span>{label}</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min={least}
+          max={most}
+          step="any"
+          value={draft}
+          aria-invalid={!fits(draft)}
+          aria-describedby={problemId}
+          onInput={(event) => {
+            const text = event.currentTarget.value;
+            setDraft(text);
+            if (fits(text)) onChange(Number(text));
+          }}
+          onBlur={() => setDraft(String(value))}
+        />
+      </label>
+      <p class="warning" id={problemId} role="status">
+        {!fits(draft) && t('number.range', { least: String(least), most: String(most) })}
+      </p>
+    </div>
   );
 }
 
@@ -97,4 +168,91 @@ export function LinesField({ label, hint, values, onChange }: LinesFieldProps) {
 
 export function toLines(text: string): string[] {
   return text.split('\n').filter((line) => line.trim() !== '');
+}
+
+export function JsonFileField(props: { label: string; onChoose: (file: File) => void }) {
+  return (
+    <label class="field">
+      <span>{props.label}</span>
+      <input
+        type="file"
+        accept=".json,application/json"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          // Choosing the same file again should work, too.
+          event.currentTarget.value = '';
+          if (file) props.onChoose(file);
+        }}
+      />
+    </label>
+  );
+}
+
+interface ConfirmedButtonProps {
+  label: string;
+  question: string;
+  disabled?: boolean;
+  t: Translate;
+  onConfirm: () => void;
+}
+
+/** A button for what cannot be undone. It asks first, right where it is. */
+export function ConfirmedButton(props: ConfirmedButtonProps) {
+  const { label, question, disabled = false, t, onConfirm } = props;
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <div class="buttons">
+        <button type="button" disabled={disabled} onClick={() => setAsking(true)}>
+          {label}
+        </button>
+      </div>
+      {asking && (
+        <Question text={question} onCancel={() => setAsking(false)}>
+          <button
+            type="button"
+            onClick={() => {
+              setAsking(false);
+              onConfirm();
+            }}
+          >
+            {label}
+          </button>
+          <button type="button" onClick={() => setAsking(false)}>
+            {t('question.cancel')}
+          </button>
+        </Question>
+      )}
+    </>
+  );
+}
+
+interface QuestionProps {
+  text: string;
+  /** The Escape key, which then does not close the whole panel. */
+  onCancel: () => void;
+  /** The buttons with the answers. */
+  children: ComponentChildren;
+}
+
+/** Takes the focus while it is shown, so that it cannot be missed. */
+export function Question({ text, onCancel, children }: QuestionProps) {
+  const box = useBorrowedFocus<HTMLDivElement>();
+  return (
+    <div
+      class="question"
+      role="alertdialog"
+      aria-label={text}
+      tabIndex={-1}
+      ref={box}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.isComposing) return;
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
+      <p>{text}</p>
+      <div class="buttons">{children}</div>
+    </div>
+  );
 }

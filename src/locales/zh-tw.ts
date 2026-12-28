@@ -54,9 +54,7 @@ export const zhTw: Catalog = {
   'settings.protection': '帳號保護',
   'settings.loosened': '低於建議值',
   'settings.appearance': '外觀',
-  'settings.data': '資料管理',
-  'settings.history': '以前存過的檔案',
-  'settings.autoStart': '讀取完成後立刻開始儲存',
+  'settings.data': '資料管理',  'settings.autoStart': '讀取完成後立刻開始儲存',
   'settings.nextJob': '變更會從下一次儲存開始生效。',
 
   'contents.images': '圖片',
