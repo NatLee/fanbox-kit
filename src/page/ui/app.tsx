@@ -2,65 +2,119 @@ import { useState } from 'preact/hooks';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
+import type { Overview } from '../../shared/jobs.ts';
 import { describeError } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
+import type { PostScope } from '../collect.ts';
+import { JobCard } from './job-card.tsx';
+import { placeLabel, scopeLabel, summarize } from './wording.ts';
+
+export interface Actions {
+  toggle(): void;
+  save(scope: PostScope): void;
+  stop(jobId: number): void;
+  retry(jobId: number): void;
+  dismiss(jobId: number): void;
+  openSavingTab(): void;
+}
 
 interface AppProps {
   place: Place;
   open: boolean;
+  overview: Overview | null;
+  problem: string;
+  starting: boolean;
   t: Translate;
-  onToggle: () => void;
+  actions: Actions;
 }
 
-export function App({ place, open, t, onToggle }: AppProps) {
+export function App(props: AppProps) {
+  const { place, open, overview, starting, problem, t, actions } = props;
+  const summary = starting && !overview?.jobs.length ? t('summary.collecting') : null;
+  const label =
+    summary ??
+    (problem && !open ? t('summary.attention') : null) ??
+    summarize(overview, Date.now(), t) ??
+    placeLabel(place, t);
   return (
     <div
       onKeyDown={(event) => {
-        if (open && event.key === 'Escape') onToggle();
+        if (open && event.key === 'Escape') actions.toggle();
       }}
     >
-      {open && <Drawer place={place} t={t} onClose={onToggle} />}
+      {open && <Drawer {...props} />}
       <button
         type="button"
         class="capsule"
         aria-expanded={open}
-        aria-label={`${t(open ? 'panel.close' : 'panel.open')} – ${placeLabel(place, t)}`}
-        onClick={onToggle}
+        aria-label={`${t(open ? 'panel.close' : 'panel.open')} – ${label}`}
+        onClick={actions.toggle}
       >
         <TrayIcon />
-        <span>{placeLabel(place, t)}</span>
+        <span>{label}</span>
       </button>
     </div>
   );
 }
 
-function Drawer({ place, t, onClose }: { place: Place; t: Translate; onClose: () => void }) {
+function Drawer({ place, overview, problem, starting, t, actions }: AppProps) {
   const scopes = scopesAt(place);
+  const android = overview?.platform === 'firefox-android';
+  const jobs = overview?.jobs ?? [];
   return (
     <div class="drawer" role="dialog" aria-label={t('panel.title')}>
       <header>
         <h1>{t('panel.title')}</h1>
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={actions.toggle}>
           {t('panel.close')}
         </button>
       </header>
+      {problem && (
+        <p class="problem" role="alert">
+          {problem}
+        </p>
+      )}
       <section>
         <h2>{t('panel.here')}</h2>
-        {scopes.length > 0 ? (
-          <>
-            <ul>
-              {scopes.map((scope) => (
-                <li key={scope.kind}>{scopeLabel(scope, t)}</li>
-              ))}
-            </ul>
-            <p class="note">{t('panel.notYet')}</p>
-          </>
-        ) : (
-          <p class="note">{t('panel.nothingHere')}</p>
-        )}
+        {scopes.length === 0 && <p class="note">{t('panel.nothingHere')}</p>}
+        <ul>
+          {scopes.map((scope) => (
+            <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
+          ))}
+        </ul>
+        {scopes.length > 0 && android && <p class="note">{t('android.limits')}</p>}
       </section>
+      {jobs.length > 0 && overview && (
+        <section>
+          <h2>{t('panel.jobs')}</h2>
+          {jobs.map((job) => (
+            <JobCard key={job.id} {...{ job, overview, t, actions }} />
+          ))}
+        </section>
+      )}
       <StatusSection t={t} />
     </div>
+  );
+}
+
+function ScopeRow(props: { scope: Scope; starting: boolean; t: Translate; actions: Actions }) {
+  const { scope, starting, t, actions } = props;
+  return (
+    <li>
+      <p>{scopeLabel(scope, t)}</p>
+      {scope.kind === 'post' ? (
+        <button
+          type="button"
+          class="primary"
+          disabled={starting}
+          onClick={() => actions.save(scope)}
+        >
+          {t('post.save')}
+        </button>
+      ) : (
+        <p class="note">{t('panel.notYet')}</p>
+      )}
+    </li>
   );
 }
 
@@ -95,30 +149,6 @@ async function checkStatus(t: Translate): Promise<string> {
     return workshopReady ? t('status.good', { version, platform }) : t('status.workshopBad');
   } catch (error) {
     return t('status.failed', { reason: describeError(error) });
-  }
-}
-
-function placeLabel(place: Place, t: Translate): string {
-  switch (place.kind) {
-    case 'creator':
-      return t('place.creator', { creator: place.creatorId });
-    case 'tag':
-      return t('place.tag', { tag: place.tag });
-    default:
-      return t(`place.${place.kind}`);
-  }
-}
-
-function scopeLabel(scope: Scope, t: Translate): string {
-  switch (scope.kind) {
-    case 'post':
-      return t('scope.post', { post: scope.postId });
-    case 'creator':
-      return t('scope.creator', { creator: scope.creatorId });
-    case 'tag':
-      return t('scope.tag', { creator: scope.creatorId, tag: scope.tag });
-    default:
-      return t(`scope.${scope.kind}`);
   }
 }
 

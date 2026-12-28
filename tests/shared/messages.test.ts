@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { platformFor } from '../../src/shared/browser.ts';
 import { openReply, receive, Unreachable, type Handlers } from '../../src/shared/messages.ts';
 
-const handlers: Handlers<'workshop'> = { 'blob.selfTest': async () => true };
+const handlers: Handlers<'workshop'> = {
+  'blob.selfTest': async () => true,
+  'bench.wake': async () => null,
+};
 const anyone = () => true;
 const message = { to: 'workshop', topic: 'blob.selfTest', data: null };
 
@@ -22,7 +25,10 @@ test('leaves messages for others and foreign messages alone', () => {
 
 test('refuses untrusted senders without running the handler', async () => {
   let ran = false;
-  const spy: Handlers<'workshop'> = { 'blob.selfTest': async () => (ran = true) };
+  const spy: Handlers<'workshop'> = {
+    ...handlers,
+    'blob.selfTest': async () => (ran = true),
+  };
   const reply = await receive('workshop', spy, () => false, message, {});
   assert.equal(reply?.ok, false);
   assert.equal(ran, false);
@@ -37,6 +43,7 @@ test('refuses unknown topics, including inherited names', async () => {
 
 test('carries a handler failure back as a reason', async () => {
   const failing: Handlers<'workshop'> = {
+    ...handlers,
     'blob.selfTest': async () => {
       throw new Error('disk full');
     },

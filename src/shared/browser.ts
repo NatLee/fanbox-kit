@@ -22,6 +22,8 @@ export function platformFor(target: 'chrome' | 'firefox', os: string): Platform 
 }
 
 export async function currentPlatform(): Promise<Platform> {
+  // Offscreen documents, which only exist in Chrome, cannot ask.
+  if (BUILD_TARGET === 'chrome') return 'chrome';
   const { os } = await ext.runtime.getPlatformInfo();
   return platformFor(BUILD_TARGET, os);
 }

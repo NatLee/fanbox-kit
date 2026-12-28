@@ -7,4 +7,8 @@ export const workshopDuties: Handlers<'workshop'> = {
     URL.revokeObjectURL(url);
     return url.startsWith('blob:');
   },
+  // Only the saving tab has a bench; it replaces this.
+  async 'bench.wake'() {
+    return null;
+  },
 };

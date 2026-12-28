@@ -1,43 +1,96 @@
 import { currentPlatform, ext } from '../shared/browser.ts';
 import type { Handlers } from '../shared/messages.ts';
-import { askPage, fromFanboxPage, listen } from '../shared/post-office.ts';
+import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
+import { createBrowserSaver } from './browser-saver.ts';
+import { workerDuties, type Equipment } from './duties.ts';
+import { isPrivateJob } from './jobs.ts';
+import { createTabSaver, dispatchDuties } from './tab-saver.ts';
 import { linkWorkshop } from './workshop-link.ts';
 
 const FANBOX_HOME = 'https://www.fanbox.cc/';
+const WAKE_ALARM = 'save-files';
+/** The browser stops an idle worker after about this long. */
+const TIMER_LIMIT_MS = 25_000;
+const SHORTEST_ALARM_MS = 30_000;
 
 /**
  * Listeners must be registered synchronously, otherwise the browser cannot wake
  * the worker for them.
  */
 export function startWorker(localWorkshop: Handlers<'workshop'>): void {
+  let prepared: Promise<Equipment> | null = null;
+  const equipment = () => (prepared ??= prepare(localWorkshop));
+  const resume = () => void equipment().then(({ saver }) => saver.wake(false));
+
+  const version = () => ext.runtime.getManifest().version;
+  listen('worker', workerDuties(version, equipment), fromFanboxPage);
+  // Only Android has a saving tab. On other platforms the browser saves files.
+  const needTab = async () => {
+    const { platform } = await equipment();
+    if (platform !== 'firefox-android') throw new Error('the saving tab is not used here');
+  };
   listen(
-    'worker',
+    'dispatch',
     {
-      async 'status.check'() {
-        const platform = await currentPlatform();
-        const workshop = linkWorkshop(platform, localWorkshop);
-        return {
-          version: ext.runtime.getManifest().version,
-          platform,
-          workshopReady: await workshop.ask('blob.selfTest', null),
-        };
+      'task.claim': async (data, sender) => {
+        await needTab();
+        return dispatchDuties['task.claim'](data, sender);
       },
+      'task.progress': dispatchDuties['task.progress'],
+      'task.finish': dispatchDuties['task.finish'],
     },
-    fromFanboxPage,
+    fromOwnPage,
   );
 
-  ext.action.onClicked.addListener((tab) => void togglePanel(tab));
-
-  // Firefox for Android has no commands API.
-  ext.commands?.onCommand.addListener((command, tab) => {
-    if (command === 'toggle-panel' && tab) void togglePanel(tab);
+  ext.runtime.onStartup.addListener(resume);
+  ext.runtime.onInstalled.addListener(resume);
+  ext.alarms.onAlarm.addListener(({ name }) => {
+    if (name === WAKE_ALARM) resume();
   });
+  // Firefox for Android has neither a downloads nor a commands API.
+  ext.downloads?.onChanged.addListener(({ state }) => {
+    if (state) resume();
+  });
+  ext.commands?.onCommand.addListener((command, tab) => {
+    if (command === 'toggle-panel' && tab) void tellPage(tab, 'panel.toggle');
+    if (command === 'save-post' && tab) void tellPage(tab, 'post.save');
+  });
+  ext.action.onClicked.addListener((tab) => void tellPage(tab, 'panel.toggle'));
+
+  async function prepare(local: Handlers<'workshop'>): Promise<Equipment> {
+    const platform = await currentPlatform();
+    const workshop = linkWorkshop(platform, local);
+    if (platform === 'firefox-android') {
+      return { platform, workshop, saver: createTabSaver(workshop) };
+    }
+    const saver = createBrowserSaver(ext.downloads, wakeAt, async (task) =>
+      // Only Firefox can start a download on behalf of a private window.
+      platform === 'firefox' && (await isPrivateJob(task.jobId)) ? { incognito: true } : {},
+    );
+    return { platform, workshop, saver };
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function wakeAt(time: number | null): void {
+    clearTimeout(timer);
+    if (time === null) {
+      void ext.alarms.clear(WAKE_ALARM);
+      return;
+    }
+    const delay = Math.max(time - Date.now(), 0);
+    if (delay <= TIMER_LIMIT_MS) timer = setTimeout(resume, delay);
+    // Takes over if the worker is stopped before the timer fires.
+    void ext.alarms.create(WAKE_ALARM, { when: Date.now() + Math.max(delay, SHORTEST_ALARM_MS) });
+  }
 }
 
-async function togglePanel(tab: chrome.tabs.Tab): Promise<void> {
+async function tellPage(
+  tab: chrome.tabs.Tab,
+  topic: 'panel.toggle' | 'post.save',
+): Promise<void> {
   try {
     if (tab.id === undefined) throw new Error('tab without id');
-    await askPage(tab.id, 'panel.toggle', null);
+    await askPage(tab.id, topic, null);
   } catch {
     // Not a Fanbox page, or one opened before the extension was installed.
     await ext.tabs.create({ url: FANBOX_HOME });

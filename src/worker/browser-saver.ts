@@ -1,0 +1,133 @@
+import { readInterrupt } from '../core/pacing/interrupts.ts';
+import type { SaveOutcome } from '../core/pacing/shipment.ts';
+import type { Task } from '../core/plan/task.ts';
+import { describeError } from '../shared/messages.ts';
+import { claimTask, finishTask, readActiveTasks, recordProgress } from './queue.ts';
+import type { Saver } from './saver.ts';
+import { surroundings } from './surroundings.ts';
+
+type Item = chrome.downloads.DownloadItem;
+
+/** The parts of the downloads API in use. */
+export interface DownloadsApi {
+  download(options: chrome.downloads.DownloadOptions): Promise<number>;
+  search(query: chrome.downloads.DownloadQuery): Promise<Item[]>;
+  cancel(id: number): Promise<void>;
+  erase(query: chrome.downloads.DownloadQuery): Promise<unknown>;
+}
+
+/** `incognito` exists only in Firefox, so the Chrome types do not know it. */
+export type ExtraOptions = { incognito?: boolean };
+
+const RECHECK_MS = 60_000;
+
+/** Saves through the browser's own download manager. */
+export function createBrowserSaver(
+  downloads: DownloadsApi,
+  /** Calls `wake` at the given time, even if the worker is stopped meanwhile. */
+  wakeAt: (time: number | null) => void,
+  optionsFor: (task: Task) => Promise<ExtraOptions>,
+): Saver {
+  let running = Promise.resolve();
+
+  const step = async () => {
+    for (const task of await readActiveTasks()) await catchUp(task);
+    for (;;) {
+      const next = await claimTask();
+      if (next.kind === 'start') {
+        await launch(next.task, next.claim);
+        continue;
+      }
+      const recheck = surroundings.now() + RECHECK_MS;
+      const active = (await readActiveTasks()).length > 0;
+      if (next.kind === 'wait') wakeAt(active ? Math.min(next.until, recheck) : next.until);
+      else wakeAt(active ? recheck : null);
+      return;
+    }
+  };
+
+  const launch = async (task: Task, claim: string) => {
+    try {
+      const downloadId = await downloads.download({
+        ...(await optionsFor(task)),
+        url: task.urls[task.urlAt]!,
+        filename: task.path.join('/'),
+        conflictAction: 'uniquify',
+        saveAs: false,
+      });
+      const wanted = await recordProgress(task.id, claim, { downloadId });
+      if (!wanted) await stop(task.id, claim, downloadId);
+    } catch (error) {
+      await finishTask(task.id, claim, readRefusal(describeError(error)));
+    }
+  };
+
+  /** Compares our record of a task with what the browser knows about it. */
+  const catchUp = async (task: Task) => {
+    const claim = task.claim!;
+    const item = await findItem(task);
+    if (!item) {
+      await finishTask(task.id, claim, { kind: 'lost' });
+      return;
+    }
+    if (item.state === 'in_progress') {
+      if (task.stopping) await stop(task.id, claim, item.id);
+      else if (task.downloadId === null) await recordProgress(task.id, claim, { downloadId: item.id });
+      return;
+    }
+    if (item.state === 'complete') {
+      const bytes = Math.max(item.fileSize, item.bytesReceived, 0);
+      await finishTask(task.id, claim, { kind: 'saved', bytes, confirmed: true });
+      return;
+    }
+    await finishTask(task.id, claim, readInterrupt(item.error ?? 'NETWORK_FAILED'));
+    // Removes the partial file; the next attempt starts over.
+    await downloads.erase({ id: item.id }).catch(() => {});
+  };
+
+  const stop = async (taskId: number, claim: string, downloadId: number) => {
+    await downloads.cancel(downloadId).catch(() => {});
+    await finishTask(taskId, claim, { kind: 'canceled' });
+  };
+
+  const findItem = async (task: Task): Promise<Item | undefined> => {
+    const url = task.urls[task.urlAt]!;
+    if (task.downloadId !== null) {
+      const [item] = await downloads.search({ id: task.downloadId });
+      return item?.url === url ? item : undefined;
+    }
+    // The worker stopped before it could note the id.
+    const items = await downloads.search({ url });
+    return items.find((item) => Date.parse(item.startTime) >= task.claimedAt - 1_000);
+  };
+
+  return {
+    wake() {
+      // One at a time, so that no task is mistaken for lost while it starts.
+      running = running.then(step, step);
+      return running;
+    },
+
+    async refine(overview) {
+      const ids = new Map<number, number>();
+      for (const task of await readActiveTasks()) {
+        if (task.downloadId !== null) ids.set(task.id, task.downloadId);
+      }
+      for (const file of overview.jobs.flatMap((job) => job.files)) {
+        const id = ids.get(file.id);
+        if (id === undefined) continue;
+        const [item] = await downloads.search({ id });
+        if (!item) continue;
+        file.received = item.bytesReceived;
+        if (item.totalBytes > 0) file.total = item.totalBytes;
+      }
+      return overview;
+    },
+  };
+}
+
+/** The browser did not even begin, so repeating the same call is pointless. */
+function readRefusal(detail: string): SaveOutcome {
+  if (/cancel/i.test(detail)) return { kind: 'canceled' };
+  return { kind: 'refused', trouble: { code: 'refused', detail } };
+}

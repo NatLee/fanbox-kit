@@ -3,5 +3,6 @@
   "extensionSummary": {
     "message": "儲存你在 Pixiv Fanbox 上有權限看到的投稿。非官方工具，不收集任何資料。"
   },
-  "togglePanel": { "message": "開啟或關閉 FanboxKit 面板" }
+  "togglePanel": { "message": "開啟或關閉 FanboxKit 面板" },
+  "savePost": { "message": "儲存目前瀏覽的投稿" }
 }

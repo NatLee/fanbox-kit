@@ -27,8 +27,8 @@ export function listen<P extends Party>(
   });
 }
 
-/** Asks another extension context: the worker or the workshop. */
-export function ask<P extends 'worker' | 'workshop', T extends Topic<P>>(
+/** Asks another extension context. */
+export function ask<P extends Exclude<Party, 'page'>, T extends Topic<P>>(
   to: P,
   topic: T,
   data: Ask<P, T>,
@@ -49,6 +49,11 @@ export function askPage<T extends Topic<'page'>>(
 
 export function fromThisExtension(sender: Sender): boolean {
   return sender.id === ext.runtime.id;
+}
+
+/** True for pages that belong to the extension, such as the saving tab. */
+export function fromOwnPage(sender: Sender): boolean {
+  return fromThisExtension(sender) && Boolean(sender.url?.startsWith(ext.runtime.getURL('')));
 }
 
 /** True for our own content scripts running on a Fanbox page. */

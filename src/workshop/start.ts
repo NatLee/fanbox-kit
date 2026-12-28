@@ -1,17 +1,33 @@
 import { pickLanguage, translator } from '../locales/index.ts';
+import { currentPlatform } from '../shared/browser.ts';
 import { fromThisExtension, listen } from '../shared/post-office.ts';
 import { workshopDuties } from './duties.ts';
+import { openSavingTab } from './saving-tab.tsx';
 
 /** Runs in workshop.html: hidden in Chrome, a visible tab on Android. */
 export function startWorkshopPage(): void {
-  listen('workshop', workshopDuties, (sender) => fromThisExtension(sender) && !sender.tab);
+  let wakeBench = () => {};
+  listen(
+    'workshop',
+    {
+      ...workshopDuties,
+      async 'bench.wake'() {
+        wakeBench();
+        return null;
+      },
+    },
+    (sender) => fromThisExtension(sender) && !sender.tab,
+  );
 
-  // Offscreen documents have no i18n API, and nobody sees them anyway.
+  // Nobody sees the offscreen document of Chrome.
+  if (BUILD_TARGET === 'chrome') return;
+
   const language = pickLanguage(navigator.language);
   const t = translator(language);
   document.documentElement.lang = language;
   document.title = t('workshop.title');
-  const note = document.createElement('p');
-  note.textContent = t('workshop.idle');
-  document.body.append(note);
+  void currentPlatform().then((platform) => {
+    if (platform === 'firefox-android') wakeBench = openSavingTab(document.body, t);
+    else document.body.textContent = t('workshop.unused');
+  });
 }

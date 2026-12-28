@@ -26,7 +26,7 @@ const MAY_USE: Record<string, string[]> = {
 };
 
 /** Network access must go through the request permits, so it stays in few places. */
-const MAY_CONNECT: string[] = [];
+const MAY_CONNECT = ['page/api-client.ts', 'workshop/saving-tab.tsx'];
 
 test('parts only import what the architecture allows', () => {
   for (const { name, text } of files) {

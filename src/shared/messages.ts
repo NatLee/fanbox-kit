@@ -1,18 +1,48 @@
+import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts';
+import type { SaveOutcome } from '../core/pacing/shipment.ts';
+import type { Task } from '../core/plan/task.ts';
+import type { Scope } from '../core/route/place.ts';
 import type { Platform } from './browser.ts';
+import type { Collected, Overview } from './jobs.ts';
 
 /**
  * Every message is a question with one answer. An extension message reaches all
  * extension contexts at once, so each one names the party it is meant for.
  */
 export interface Contract {
+  /** The background, as seen by our script on a Fanbox page. */
   worker: {
     'status.check': { ask: null; answer: StatusReport };
+    'jobs.view': { ask: null; answer: Overview };
+    'job.open': { ask: { scope: Scope }; answer: { jobId: number; fresh: boolean } };
+    'job.deliver': { ask: { jobId: number; result: Collected }; answer: null };
+    'job.stop': { ask: { jobId: number }; answer: null };
+    'job.retry': { ask: { jobId: number }; answer: null };
+    'job.dismiss': { ask: { jobId: number }; answer: null };
+    'permit.request': {
+      ask: { jobId: number; request: string };
+      answer: PermitAnswer | { kind: 'stopped' };
+    };
+    'permit.settle': { ask: { ticket: string; outcome: ApiOutcome }; answer: Verdict };
+    'saving.open': { ask: null; answer: null };
+  };
+  /** The background, as seen by the saving tab on Android. */
+  dispatch: {
+    'task.claim': { ask: null; answer: ClaimAnswer };
+    'task.progress': {
+      ask: { taskId: number; claim: string; received: number; total: number | null };
+      answer: { keepGoing: boolean };
+    };
+    'task.finish': { ask: { taskId: number; claim: string; outcome: SaveOutcome }; answer: null };
   };
   workshop: {
     'blob.selfTest': { ask: null; answer: boolean };
+    /** Tells the saving tab that there may be something to do. */
+    'bench.wake': { ask: null; answer: null };
   };
   page: {
     'panel.toggle': { ask: null; answer: null };
+    'post.save': { ask: null; answer: null };
   };
 }
 
@@ -21,6 +51,12 @@ export interface StatusReport {
   platform: Platform;
   workshopReady: boolean;
 }
+
+export type ClaimAnswer =
+  | { kind: 'start'; task: Task; claim: string }
+  | { kind: 'wait'; until: number }
+  | { kind: 'full' }
+  | { kind: 'idle' };
 
 export type Party = keyof Contract;
 export type Topic<P extends Party> = keyof Contract[P] & string;
@@ -39,6 +75,12 @@ export type Handlers<P extends Party> = {
     sender: chrome.runtime.MessageSender,
   ) => Promise<Answer<P, T>>;
 };
+
+/** How one party asks another; tests replace it with direct calls. */
+export type AskParty<P extends Party> = <T extends Topic<P>>(
+  topic: T,
+  data: Ask<P, T>,
+) => Promise<Answer<P, T>>;
 
 export interface Envelope {
   to: Party;
