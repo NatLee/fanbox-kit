@@ -56,6 +56,25 @@ export function renderPath(template: Template, facts: Facts, layout: Layout): st
   return finish(rendered, suffix);
 }
 
+/** Joins folders and name for a browser without folders, keeping the name whole. */
+export function flatName(path: string[]): string {
+  const name = path.at(-1) ?? '';
+  if (path.length < 2) return name;
+  const joint = FLAT_JOINT + name;
+  const room = {
+    characters: Math.max(PATH_LIMIT - joint.length, 0),
+    bytes: Math.max(NAME_LIMIT.bytes - new TextEncoder().encode(joint).length, 0),
+  };
+  const folders = trimName(shorten(path.slice(0, -1).join(FLAT_JOINT), room));
+  return folders === '' ? name : folders + joint;
+}
+
+/** The name of an archive, without its extension. */
+export function archiveName(label: string, date: string): string {
+  const name = trimName(shorten(cleanText(label), { characters: 80, bytes: 160 }));
+  return avoidReserved(name === '' ? date : `${name} ${date}`);
+}
+
 /** Adds a number when another file already has this path. */
 export function makeUnique(path: string[], extension: string, taken: Set<string>): string[] {
   const suffix = extension === '' ? '' : `.${extension}`;
