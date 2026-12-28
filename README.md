@@ -1,0 +1,179 @@
+# FanboxKit
+
+English | [繁體中文](README.zh-TW.md)
+
+FanboxKit is a browser extension that saves the Pixiv Fanbox posts you have access to. It runs on Chrome and Firefox, including Firefox for Android.
+
+It is an unofficial tool and not affiliated with pixiv. It does not get around paid access: what you cannot see on Fanbox, FanboxKit cannot save.
+
+> **Early version.** So far it has only been tried on Chrome for Windows, without signing in to Fanbox. Saving content that requires signing in, and everything on Firefox, has **not been tested in a real browser yet**. See [what has been tested](#what-has-been-tested).
+
+## Features
+
+- Save a single post, or many at once: a creator, a tag, or every creator you support or follow.
+- Choose between images, attachments, cover, text (HTML or plain text), links and comments.
+- Decide on folders and file names with templates and a live preview.
+- Filter by file type, price, date, post ID, title and attachment name.
+- Skip files saved before, and continue after closing the tab or the browser.
+- Pack files into ZIP archives.
+- English and Traditional Chinese, light and dark.
+
+## Installation
+
+FanboxKit is not in any extension store yet.
+
+### Chrome
+
+Chrome 120 or later is required.
+
+1. Download `fanboxkit-<version>-chrome.zip` from [Releases](https://github.com/NatLee/FanboxKit/releases).
+2. Extract it into a folder that you will keep. Chrome loads the extension from there every time.
+3. Open `chrome://extensions` and switch on **Developer mode**.
+4. Choose **Load unpacked** and select the folder that contains `manifest.json`.
+5. Reload any Fanbox pages that are already open.
+
+To update, replace the contents of the folder and press the reload button on `chrome://extensions`.
+
+### Firefox
+
+Firefox 140 or later is required, or 142 on Android. The ZIP is not signed by Mozilla, so regular versions of Firefox can only load it temporarily, until the browser is closed:
+
+1. Download `fanboxkit-<version>-firefox.zip` from [Releases](https://github.com/NatLee/FanboxKit/releases) and extract it.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Choose **Load Temporary Add-on** and select `manifest.json`.
+
+For Firefox for Android, load the extracted folder over USB as described in [Mozilla's guide](https://extensionworkshop.com/documentation/develop/developing-extensions-for-firefox-for-android/).
+
+### Build it yourself
+
+You need [Node.js](https://nodejs.org/) 24 or later.
+
+```sh
+git clone https://github.com/NatLee/FanboxKit.git
+cd FanboxKit
+npm ci
+npm run build
+```
+
+Then load `dist/chrome` or `dist/firefox` as described above.
+
+## Usage
+
+1. Open a post, a creator, a tag, or your home feed on Fanbox. A button at the bottom right shows what this page offers.
+2. Click it to open the panel, and choose what to save under **This page**.
+3. Follow the progress under **Jobs**. You can pause, continue and stop there, and see which files failed and why.
+4. Change names, filters, limits and appearance under **Settings**.
+
+Keep a Fanbox tab open while posts are being read. Downloads go on without it.
+
+| Shortcut | Action |
+|---|---|
+| `Alt+Shift+K` | Open or close the panel |
+| `Alt+Shift+S` | Save the current post |
+
+You can change both in the browser's shortcut settings. Clicking the extension's icon opens the panel, too.
+
+Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
+
+## File name templates
+
+Images and all other files have a template each. A slash starts a new folder, and the extension is added automatically. The default for images is:
+
+```
+<creator.name>/<post.date:YYYY-MM-DD> <post.title>/<file.index:000>
+```
+
+| Variable | Meaning |
+|---|---|
+| `<creator.name>`, `<creator.id>`, `<creator.number>` | Name, ID and numeric ID of the creator |
+| `<post.title>`, `<post.id>`, `<post.fee>` | Title, ID and price of the post |
+| `<post.date:YYYY-MM-DD>`, `<grab.date:YYYY-MM-DD>` | Dates of publication and of saving. Parts: `YYYY` `YY` `MM` `DD` `hh` `mm` `ss` |
+| `<post.tags:_>` | Tags, joined with the text after the colon |
+| `<file.index:000>` | Number within the post, here with three digits |
+| `<file.name>`, `<file.ext>` | Original name and extension |
+
+Characters that are not allowed in file names are replaced. If a value is empty, the brackets and separators around it disappear as well.
+
+## Protecting your account
+
+Many requests within a short time can get an account blocked. FanboxKit lowers this risk but cannot rule it out.
+
+| Rule | Default | Can be changed |
+|---|---|---|
+| Requests to the Fanbox API | One at a time, 3 seconds apart plus a random extra | From 1 to 60 seconds |
+| Downloads at once | At most 3 | No |
+| Time between downloads | 1 second plus a random extra | From 0.5 to 60 seconds |
+| After a failure | Wait at least 5 minutes, at most 5 attempts | No |
+| Downloads per day | 10 GiB | Yes, or switched off |
+
+The panel warns you when a setting is less safe than recommended. Browsing Fanbox yourself causes requests that FanboxKit does not control.
+
+## Limitations
+
+### What has been tested
+
+Tested on 28 December 2026 with Chrome 159 on Windows, **without signing in**, on the real Fanbox site:
+
+- The panel on creator, post and tag pages.
+- Saving a public post with its images, cover and text.
+- A ZIP archive with 6 files.
+- Reading a tag with 15 posts. 11 were read before the test ended.
+
+**Not tested in a real browser**: anything that requires signing in, supported and followed creators, all posts of a creator, comments, continuing after a restart, the daily limit, Firefox on desktop and Android, macOS and Linux. These parts are covered by automated tests with a simulated browser and a simulated Fanbox only. The full list is in [docs/manual-test.md](docs/manual-test.md) (Chinese).
+
+### Known limits
+
+- When saving all posts of a creator, public covers of posts you have no access to are not saved, because the list from Fanbox does not contain them.
+- Files that require signing in may fail in private windows.
+- Fanbox has no official API. A change on their side can break FanboxKit at any time.
+
+### Firefox for Android
+
+- Files are saved through a separate tab that has to stay open, and the browser may ask about each file.
+- Folders are only possible inside ZIP archives, so these are used by default. Without them, folder names become part of the file name.
+- The browser does not tell whether a file was really saved. Please check your downloads.
+- The browser decides what happens when a file of the same name exists.
+- There are no keyboard shortcuts.
+
+## Privacy
+
+FanboxKit collects nothing and contacts no servers other than those of Fanbox (`fanbox.cc` and `pximg.net`). Settings, progress and the list of saved files stay on your device. You can export and clear that list, which contains identifiers, sizes and times, but no titles or addresses.
+
+Please respect the creators: save posts for yourself and do not share them.
+
+## Development
+
+| Command | Purpose |
+|---|---|
+| `npm run check` | Check the types |
+| `npm test` | Run the automated tests |
+| `npm run build` | Write `dist/chrome` and `dist/firefox` |
+| `npm run package` | Build, and write ZIP files for the stores to `release/` |
+
+The project uses TypeScript, esbuild and Preact. The documentation for developers is in Chinese:
+
+- [docs/spec.md](docs/spec.md): what the extension has to do
+- [docs/architecture.md](docs/architecture.md): how it is built, and why
+- [docs/fanbox-api.md](docs/fanbox-api.md): what is known about the Fanbox API
+- [docs/provenance.md](docs/provenance.md): where the code and packages come from
+- [AGENTS.md](AGENTS.md): rules for contributing, for people and AI alike. FanboxKit is written independently, so please do not bring in code from other Fanbox downloaders.
+
+### Releasing
+
+1. Update the version in `package.json` and `package-lock.json`, commit it, and create a tag that starts with `v`. One command does all of this:
+
+   ```sh
+   npm version 1.2.3
+   ```
+
+2. Push the commit and the tag:
+
+   ```sh
+   git push --follow-tags
+   ```
+
+GitHub Actions then runs all checks and publishes a release with ZIP files that can be uploaded to the stores. The tag has to match the version in `package.json`.
+
+## License
+
+[GPL-3.0-only](LICENSE). The extension contains [Preact](https://preactjs.com/), which is under the MIT license.
