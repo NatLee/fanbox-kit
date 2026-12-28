@@ -7,7 +7,14 @@ import { previewNames, previewSample } from '../../src/page/ui/preview.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings.ts';
 import { claimTask, finishTask } from '../../src/worker/queue.ts';
 import { file, image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, idleSaver, resetWorker, stored } from '../support/worker.ts';
+import {
+  createWorker,
+  direct,
+  idleSaver,
+  openPost,
+  resetWorker,
+  stored,
+} from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const post = readPost(
@@ -30,9 +37,8 @@ beforeEach(async () => {
 /** Saves the post and returns the paths the queue really hands out. */
 async function savedPaths(platform: 'chrome' | 'firefox-android'): Promise<string[]> {
   const askWorker = direct(createWorker(idleSaver, platform));
-  const scope = { kind: 'post', creatorId: 'miravale', postId: post.id } as const;
-  const { jobId } = await askWorker('job.open', { scope });
-  await askWorker('job.deliver', { jobId, result: { kind: 'post', post } });
+  const { jobId, deliver } = await openPost(askWorker, post.id);
+  await deliver(post);
   if (!stored.settings.autoStart) await askWorker('job.start', { jobId });
   const paths: string[] = [];
   for (;;) {

@@ -4,7 +4,7 @@ import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from './browser.ts';
-import type { Collected, Overview } from './jobs.ts';
+import type { Finding, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
 
 /**
  * Every message is a question with one answer. An extension message reaches all
@@ -15,15 +15,25 @@ export interface Contract {
   worker: {
     'status.check': { ask: null; answer: StatusReport };
     'jobs.view': { ask: null; answer: Overview };
-    'job.open': { ask: { scope: Scope }; answer: { jobId: number; fresh: boolean } };
-    'job.deliver': { ask: { jobId: number; result: Collected }; answer: null };
+    'job.open': { ask: { scope: Scope; mode: OpenMode; runner: string }; answer: OpenAnswer };
+    /** Continues what the previous page in this tab was collecting. */
+    'job.adopt': { ask: { runner: string }; answer: { jobIds: number[] } };
+    'job.leave': { ask: { runner: string }; answer: null };
+    'job.resume': { ask: { jobId: number; runner: string }; answer: { going: boolean } };
+    'job.next': { ask: { jobId: number; runner: string }; answer: OpenStep | { kind: 'ended' } };
+    'job.deliver': {
+      ask: { jobId: number; runner: string; key: OpenStep['key']; found: Finding };
+      answer: null;
+    };
+    /** Ends reading only. */
+    'job.stopReading': { ask: { jobId: number }; answer: null };
     'job.start': { ask: { jobId: number }; answer: null };
     'job.stop': { ask: { jobId: number }; answer: null };
     'job.retry': { ask: { jobId: number }; answer: null };
     'job.dismiss': { ask: { jobId: number }; answer: null };
     'permit.request': {
-      ask: { jobId: number; request: string };
-      answer: PermitAnswer | { kind: 'stopped' };
+      ask: { jobId: number; runner: string; request: string };
+      answer: PermitAnswer | { kind: 'ended' };
     };
     'permit.settle': { ask: { ticket: string; outcome: ApiOutcome }; answer: Verdict };
     'saving.open': { ask: null; answer: null };

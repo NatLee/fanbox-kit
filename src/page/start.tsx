@@ -1,17 +1,17 @@
 import { render } from 'preact';
 import type { Post } from '../core/fanbox/post.ts';
-import { readPlace, samePlace, type Place } from '../core/route/place.ts';
+import { readPlace, samePlace, type Place, type Scope } from '../core/route/place.ts';
 import { pickLanguage, translator } from '../locales/index.ts';
 import { ext, extensionAlive } from '../shared/browser.ts';
-import { isWorking, type Overview } from '../shared/jobs.ts';
+import { isWorking, type OpenMode, type Overview } from '../shared/jobs.ts';
 import { describeError, type AskParty } from '../shared/messages.ts';
 import { ask, fromThisExtension, listen } from '../shared/post-office.ts';
 import { readSettings, type Settings } from '../shared/settings.ts';
 import { loadSettings, storeSettings, watchSettings } from '../shared/settings-store.ts';
 import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
-import { collectPost, type PostScope } from './collect.ts';
-import { App, type Actions } from './ui/app.tsx';
+import { collectJob } from './collect.ts';
+import { App, type Actions, type Question } from './ui/app.tsx';
 import { createIsland } from './ui/island.ts';
 
 const LOOK_OPEN_MS = 1_000;
@@ -21,12 +21,14 @@ const askWorker: AskParty<'worker'> = (topic, data) => ask('worker', topic, data
 
 const line: Line = {
   askWorker,
+  runner: crypto.randomUUID(),
   send: sendToFanbox,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: Date.now,
 };
 
 export function startPage(): void {
+  const { runner } = line;
   const island = createIsland();
   const t = translator(pickLanguage(ext.i18n.getUILanguage()));
   let place: Place = { kind: 'elsewhere' };
@@ -36,12 +38,15 @@ export function startPage(): void {
   const ownChanges = new Set<string>();
   let known: Post | null = null;
   let problem = '';
+  let question: Question | null = null;
   /** Between pressing the button and the first answer of the worker. */
   let starting = false;
+  /** Jobs this page is collecting. */
+  const collecting = new Set<number>();
 
   const draw = () => {
     const onThisPage = place.kind === 'post' && known?.id === place.postId;
-    const view = { place, open, overview, settings, problem, starting };
+    const view = { place, open, overview, settings, problem, question, starting };
     render(
       <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
       island.root,
@@ -69,7 +74,11 @@ export function startPage(): void {
     if (document.hidden) return;
     const working = overview?.jobs.some(isWorking) ?? false;
     if (open) timer = setTimeout(look, LOOK_OPEN_MS);
-    else if (working || starting) timer = setTimeout(look, LOOK_WORKING_MS);
+    else if (working || collecting.size > 0) timer = setTimeout(look, LOOK_WORKING_MS);
+  };
+
+  const showError = (error: unknown) => {
+    problem = extensionAlive() ? describeError(error) : t('status.stale');
   };
 
   /** Runs something the user asked for and shows the result right away. */
@@ -78,31 +87,77 @@ export function startPage(): void {
     try {
       await work();
     } catch (error) {
-      problem = extensionAlive() ? describeError(error) : t('status.stale');
+      showError(error);
     }
     await look();
   };
 
-  const savePost = (scope: PostScope) =>
+  /** Works on a job in the background until it is over. */
+  const collect = (jobId: number) => {
+    if (collecting.has(jobId)) return;
+    collecting.add(jobId);
+    collectJob(line, jobId, parseHtml)
+      .catch((error: unknown) => {
+        showError(error);
+        // Shown as interrupted, so that the user can continue it.
+        return askWorker('job.leave', { runner }).catch(() => {});
+      })
+      .finally(() => {
+        collecting.delete(jobId);
+        void look();
+      });
+  };
+
+  const adopt = async () => {
+    const { jobIds } = await askWorker('job.adopt', { runner });
+    jobIds.forEach(collect);
+  };
+
+  const openJob = (scope: Scope, mode: OpenMode) =>
     act(async () => {
       if (starting) return;
       starting = true;
+      question = null;
       draw();
-      const collecting = collectPost(line, scope, parseHtml).finally(() => {
+      try {
+        const answer = await askWorker('job.open', { scope, mode, runner });
+        if (answer.kind === 'opened') collect(answer.jobId);
+        else if (answer.kind === 'unfinished') question = { kind: 'unfinished', scope };
+        else problem = t('job.alreadyRunning');
+      } finally {
         starting = false;
-      });
-      setTimeout(look, 300);
-      if ((await collecting) === 'alreadyRunning') problem = t('job.alreadyRunning');
+      }
     });
 
   const actions: Actions = {
     toggle() {
       open = !open;
       problem = '';
+      question = null;
       draw();
       if (open) void look();
     },
-    save: (scope) => void savePost(scope),
+    save(scope) {
+      if (scope.kind === 'following') {
+        // This can mean thousands of requests.
+        question = { kind: 'following', scope };
+        draw();
+      } else {
+        void openJob(scope, 'ask');
+      }
+    },
+    answer(mode) {
+      const scope = question?.scope;
+      question = null;
+      draw();
+      if (scope && mode) void openJob(scope, mode);
+    },
+    resume: (jobId) =>
+      void act(async () => {
+        const { going } = await askWorker('job.resume', { jobId, runner });
+        if (going) collect(jobId);
+      }),
+    stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
     start: (jobId) => void act(() => askWorker('job.start', { jobId })),
     stop: (jobId) => void act(() => askWorker('job.stop', { jobId })),
     retry: (jobId) => void act(() => askWorker('job.retry', { jobId })),
@@ -113,7 +168,7 @@ export function startPage(): void {
       ownChanges.add(JSON.stringify(settings));
       draw();
       storeSettings(settings).catch((error: unknown) => {
-        problem = extensionAlive() ? describeError(error) : t('status.stale');
+        showError(error);
         draw();
       });
     },
@@ -127,11 +182,11 @@ export function startPage(): void {
   };
   watchSettings(useSettings);
   loadSettings().then(useSettings, (error: unknown) => {
-    problem = describeError(error);
+    showError(error);
     draw();
   });
 
-  watchForLeaving(askWorker);
+  watchForLeaving(line, () => void act(adopt));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && extensionAlive()) void look();
   });
@@ -141,10 +196,11 @@ export function startPage(): void {
     const seen = readPlace(address);
     if (samePlace(place, seen)) return;
     place = seen;
+    question = null;
     draw();
   });
   draw();
-  void look();
+  void act(adopt);
 
   listen(
     'page',
@@ -154,7 +210,7 @@ export function startPage(): void {
         return null;
       },
       async 'post.save'() {
-        if (place.kind === 'post') void savePost(place);
+        if (place.kind === 'post') void openJob(place, 'ask');
         else if (!open) actions.toggle();
         return null;
       },

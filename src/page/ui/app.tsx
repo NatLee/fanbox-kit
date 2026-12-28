@@ -3,18 +3,28 @@ import type { Post } from '../../core/fanbox/post.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
-import type { Overview } from '../../shared/jobs.ts';
+import type { OpenMode, Overview } from '../../shared/jobs.ts';
 import { describeError } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import type { Settings } from '../../shared/settings.ts';
-import type { PostScope } from '../collect.ts';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection } from './settings-section.tsx';
 import { placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
 
+/** Something to confirm before a job begins. */
+export interface Question {
+  /** following: many requests. unfinished: there are results not saved yet. */
+  kind: 'following' | 'unfinished';
+  scope: Scope;
+}
+
 export interface Actions {
   toggle(): void;
-  save(scope: PostScope): void;
+  save(scope: Scope): void;
+  /** Answers the open question. Null means no. */
+  answer(mode: OpenMode | null): void;
+  resume(jobId: number): void;
+  stopReading(jobId: number): void;
   start(jobId: number): void;
   stop(jobId: number): void;
   retry(jobId: number): void;
@@ -31,6 +41,7 @@ interface AppProps {
   settings: Settings | null;
   known: Post | null;
   problem: string;
+  question: Question | null;
   starting: boolean;
   t: Translate;
   actions: Actions;
@@ -66,7 +77,7 @@ export function App(props: AppProps) {
 }
 
 function Drawer(props: AppProps) {
-  const { place, overview, settings, known, problem, starting, t, actions } = props;
+  const { place, overview, settings, known, problem, question, starting, t, actions } = props;
   const scopes = scopesAt(place);
   const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
   const android = overview?.platform === 'firefox-android';
@@ -92,6 +103,7 @@ function Drawer(props: AppProps) {
             <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
           ))}
         </ul>
+        {question && <QuestionBox question={question} t={t} actions={actions} />}
         {selection && <p class="note">{selection}</p>}
         {scopes.length > 0 && android && <p class="note">{t('android.limits')}</p>}
       </section>
@@ -122,19 +134,44 @@ function ScopeRow(props: { scope: Scope; starting: boolean; t: Translate; action
   return (
     <li>
       <p>{scopeLabel(scope, t)}</p>
-      {scope.kind === 'post' ? (
-        <button
-          type="button"
-          class="primary"
-          disabled={starting}
-          onClick={() => actions.save(scope)}
-        >
-          {t('post.save')}
-        </button>
-      ) : (
-        <p class="note">{t('panel.notYet')}</p>
-      )}
+      <button
+        type="button"
+        class="primary"
+        disabled={starting}
+        onClick={() => actions.save(scope)}
+      >
+        {t(scope.kind === 'post' ? 'post.save' : 'posts.save')}
+      </button>
     </li>
+  );
+}
+
+function QuestionBox(props: { question: Question; t: Translate; actions: Actions }) {
+  const { question, t, actions } = props;
+  const following = question.kind === 'following';
+  return (
+    <div class="question" role="alertdialog" aria-label={t(`question.${question.kind}`)}>
+      <p>{t(`question.${question.kind}`)}</p>
+      <div class="buttons">
+        {following ? (
+          <button type="button" class="primary" onClick={() => actions.answer('ask')}>
+            {t('question.go')}
+          </button>
+        ) : (
+          <>
+            <button type="button" class="primary" onClick={() => actions.answer('join')}>
+              {t('question.join')}
+            </button>
+            <button type="button" onClick={() => actions.answer('replace')}>
+              {t('question.replace')}
+            </button>
+          </>
+        )}
+        <button type="button" onClick={() => actions.answer(null)}>
+          {t('question.cancel')}
+        </button>
+      </div>
+    </div>
   );
 }
 

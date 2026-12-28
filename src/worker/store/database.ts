@@ -1,37 +1,76 @@
 import type { Post } from '../../core/fanbox/post.ts';
 import type { NewTask, Task, TaskState } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
-import type { CollectState, Note } from '../../shared/jobs.ts';
+import type { Step } from '../../core/collect/steps.ts';
+import type { CollectState, JobView, Note } from '../../shared/jobs.ts';
 import type { Selection } from '../../shared/settings.ts';
+
+/** The page that collects a job. */
+export interface Runner {
+  /** New for every page load. */
+  id: string;
+  tabId: number;
+  /** Tab numbers only mean something until the browser is closed. */
+  session: string;
+  /** The page announced that it is going away. */
+  left: boolean;
+}
 
 export interface Job {
   id: number;
   scope: Scope;
   title: string;
   collect: CollectState;
-  notes: Note[];
-  privateWindow: boolean;
-  /** Last sign of life of the page that is collecting. */
+  pause: JobView['pause'];
+  runner: Runner | null;
+  /** Last sign of life of the runner. */
   seenAt: number;
+  privateWindow: boolean;
   grabbedAt: number;
   /** What to save, as it was set when the job began. */
   selection: Selection;
-  /**
-   * Files get their names when saving begins, so the templates can still be
-   * changed until then. `ready` counts the files that wait for it.
-   */
-  saving: 'pending' | 'begun';
+  /** Files of posts that are not queued yet. They get their names then. */
   ready: number;
+  /** Posts in a row for which every attempt failed. */
+  strikes: number;
+  /** Counts posts in the order in which they were found. */
+  found: number;
+  filteredOut: number;
+  leftOut: number;
 }
 
 export interface StoredPost {
   jobId: number;
   order: number;
   post: Post;
+  /** A number, because only numbers can be part of an index. */
+  queued: 0 | 1;
 }
+
+/** An open request for a list. */
+export interface StoredStep {
+  id: number;
+  jobId: number;
+  step: Step;
+}
+
+/** A post the job came across. Remembering it prevents reading it twice. */
+export interface Find {
+  jobId: number;
+  postId: string;
+  creatorId: string;
+  title: string;
+  order: number;
+  state: 'open' | 'read';
+}
+
+export type StoredNote = Note & { id: number; jobId: number };
 
 interface Rows {
   jobs: Job;
+  steps: StoredStep;
+  finds: Find;
+  notes: StoredNote;
   posts: StoredPost;
   tasks: Task;
   /** Single values such as the request permit. */
@@ -41,7 +80,17 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 2;
+const VERSION = 3;
+
+export const ALL_STORES: StoreName[] = [
+  'jobs',
+  'steps',
+  'finds',
+  'notes',
+  'posts',
+  'tasks',
+  'meta',
+];
 
 let connection: Promise<IDBDatabase> | null = null;
 
@@ -102,14 +151,56 @@ export class Tables {
     return result(this.#transaction.objectStore('tasks').add(task));
   }
 
-  tasksOfJob(jobId: number): Promise<Task[]> {
-    return result(this.#transaction.objectStore('tasks').index('job').getAll(jobId));
+  addStep(step: Omit<StoredStep, 'id'>): Promise<IDBValidKey> {
+    return result(this.#transaction.objectStore('steps').add(step));
   }
 
-  /** In the order in which they were collected. */
-  postsOfJob(jobId: number): Promise<StoredPost[]> {
-    const range = IDBKeyRange.bound([jobId], [jobId, []]);
-    return result(this.#transaction.objectStore('posts').getAll(range));
+  addNote(note: Omit<StoredNote, 'id'>): Promise<IDBValidKey> {
+    return result(this.#transaction.objectStore('notes').add(note));
+  }
+
+  async delete(store: 'steps' | 'notes', id: number): Promise<void> {
+    await result(this.#transaction.objectStore(store).delete(id));
+  }
+
+  /** Oldest first. */
+  ofJob<S extends 'steps' | 'notes' | 'tasks'>(
+    store: S,
+    jobId: number,
+    limit?: number,
+  ): Promise<Rows[S][]> {
+    return result(this.#transaction.objectStore(store).index('job').getAll(jobId, limit));
+  }
+
+  countOfJob(store: 'steps' | 'notes' | 'tasks', jobId: number): Promise<number> {
+    return result(this.#transaction.objectStore(store).index('job').count(jobId));
+  }
+
+  tasksOfJobIn(jobId: number, state: TaskState, limit?: number): Promise<Task[]> {
+    const index = this.#transaction.objectStore('tasks').index('jobState');
+    return result(index.getAll([jobId, state], limit));
+  }
+
+  countTasks(jobId: number, state: TaskState): Promise<number> {
+    const index = this.#transaction.objectStore('tasks').index('jobState');
+    return result(index.count([jobId, state]));
+  }
+
+  /** In the order in which they were found. */
+  findsIn(jobId: number, state: Find['state'], limit?: number): Promise<Find[]> {
+    const index = this.#transaction.objectStore('finds').index('jobState');
+    return result(index.getAll(within(jobId, state), limit));
+  }
+
+  countFinds(jobId: number, state: Find['state']): Promise<number> {
+    const index = this.#transaction.objectStore('finds').index('jobState');
+    return result(index.count(within(jobId, state)));
+  }
+
+  /** In the order in which they were found. */
+  unqueuedPosts(jobId: number): Promise<StoredPost[]> {
+    const index = this.#transaction.objectStore('posts').index('jobQueued');
+    return result(index.getAll(within(jobId, 0)));
   }
 
   /** The same post from any job, oldest job first. */
@@ -132,13 +223,21 @@ export class Tables {
 
   async deleteJob(jobId: number): Promise<void> {
     await result(this.#transaction.objectStore('jobs').delete(jobId));
-    const posts = this.#transaction.objectStore('posts');
-    await result(posts.delete(IDBKeyRange.bound([jobId], [jobId, []])));
-    const tasks = this.#transaction.objectStore('tasks');
-    for (const key of await result(tasks.index('job').getAllKeys(jobId))) {
-      await result(tasks.delete(key));
+    for (const name of ['posts', 'finds'] as const) {
+      await result(this.#transaction.objectStore(name).delete(within(jobId)));
+    }
+    for (const name of ['steps', 'notes', 'tasks'] as const) {
+      const store = this.#transaction.objectStore(name);
+      for (const key of await result(store.index('job').getAllKeys(jobId))) {
+        await result(store.delete(key));
+      }
     }
   }
+}
+
+/** All keys that begin with these values. Arrays sort after everything else. */
+function within(...values: (string | number)[]): IDBKeyRange {
+  return IDBKeyRange.bound(values, [...values, []]);
 }
 
 /** Lets tests pretend that the worker was stopped and started again. */
@@ -157,10 +256,17 @@ function connect(): Promise<IDBDatabase> {
     database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
     const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
     posts.createIndex('post', 'post.id');
+    posts.createIndex('jobQueued', ['jobId', 'queued', 'order']);
+    const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
+    finds.createIndex('jobState', ['jobId', 'state', 'order']);
     database.createObjectStore('meta', { keyPath: 'name' });
-    const tasks = database.createObjectStore('tasks', { keyPath: 'id', autoIncrement: true });
-    tasks.createIndex('job', 'jobId');
+    for (const name of ['steps', 'notes', 'tasks']) {
+      const store = database.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
+      store.createIndex('job', 'jobId');
+    }
+    const tasks = request.transaction!.objectStore('tasks');
     tasks.createIndex('state', 'state');
+    tasks.createIndex('jobState', ['jobId', 'state']);
   };
   return result(request).then(
     (database) => {

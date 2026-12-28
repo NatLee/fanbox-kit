@@ -62,9 +62,17 @@ export function createWorld(start = Date.UTC(2026, 2, 4, 3)): World {
   };
 }
 
-/** The simulated database answers through setImmediate, so give it some turns. */
+/** Database transactions under way. Time must not move while there are any. */
+export const activity = { transactions: 0 };
+
+const QUIET_TURNS = 20;
+
+/** Waits until nothing has happened for a number of turns. */
 async function settle(): Promise<void> {
-  for (let i = 0; i < 80; i++) await new Promise((resolve) => setImmediate(resolve));
+  for (let quiet = 0; quiet < QUIET_TURNS; quiet++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    if (activity.transactions > 0) quiet = 0;
+  }
 }
 
 /** Repeatable numbers between 0 and 1. */

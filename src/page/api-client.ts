@@ -14,10 +14,13 @@ export interface RawAnswer {
 export type ApiResult =
   | { kind: 'ok'; json: unknown }
   | { kind: 'missing' | 'login' | 'gaveUp'; detail: string }
-  | { kind: 'stopped' };
+  /** Stopped by the user, or taken over by another page. */
+  | { kind: 'ended' };
 
 export interface Line {
   askWorker: AskParty<'worker'>;
+  /** Identifies this page as the one that collects. New for every page load. */
+  runner: string;
   /** Sends one request, right now. */
   send: (request: string, ticket: string) => Promise<RawAnswer>;
   sleep: (ms: number) => Promise<void>;
@@ -33,12 +36,13 @@ const SHORTEST_NAP_MS = 250;
  * from the worker, which is what keeps all tabs together within the limits.
  */
 export async function callApi(line: Line, jobId: number, request: string): Promise<ApiResult> {
+  const { runner } = line;
   let detail = '';
   for (;;) {
-    const permit = await line.askWorker('permit.request', { jobId, request });
+    const permit = await line.askWorker('permit.request', { jobId, runner, request });
     switch (permit.kind) {
-      case 'stopped':
-        return { kind: 'stopped' };
+      case 'ended':
+        return { kind: 'ended' };
       case 'exhausted':
         return { kind: 'gaveUp', detail };
       case 'wait': {
@@ -88,16 +92,23 @@ export async function sendToFanbox(request: string, ticket: string): Promise<Raw
  * Ends the running request when the user leaves and returns its permit at once.
  * If that message gets lost, the permit expires and everyone waits longer.
  */
-export function watchForLeaving(askWorker: AskParty<'worker'>): void {
+export function watchForLeaving(
+  { askWorker, runner }: Pick<Line, 'askWorker' | 'runner'>,
+  onReturn: () => void,
+): void {
   addEventListener('pagehide', () => {
     const ticket = ticketInUse;
     leaving.abort();
-    if (ticket === null) return;
-    askWorker('permit.settle', { ticket, outcome: 'abandoned' }).catch(() => {});
+    if (ticket !== null) {
+      askWorker('permit.settle', { ticket, outcome: 'abandoned' }).catch(() => {});
+    }
+    askWorker('job.leave', { runner }).catch(() => {});
   });
   // The page can come back from the browser's cache.
   addEventListener('pageshow', () => {
-    if (leaving.signal.aborted) leaving = new AbortController();
+    if (!leaving.signal.aborted) return;
+    leaving = new AbortController();
+    onReturn();
   });
 }
 

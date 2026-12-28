@@ -1,212 +1,214 @@
-import {
-  forgetRequests,
-  FRESH_PERMIT,
-  requestPermit,
-  settlePermit,
-  type ApiOutcome,
-  type PermitAnswer,
-  type PermitState,
-  type Verdict,
-} from '../core/pacing/permit.ts';
-import { FRESH_PACE, renewTask, type Pace } from '../core/pacing/shipment.ts';
+import { firstStep } from '../core/collect/steps.ts';
 import type { Post } from '../core/fanbox/post.ts';
-import { planFiles, type PlanOptions } from '../core/plan/files.ts';
-import { isActive, isOpen, newTask, type Task, type TaskState } from '../core/plan/task.ts';
+import { FRESH_PERMIT, type PermitState } from '../core/pacing/permit.ts';
+import { FRESH_PACE, renewTask, type Pace } from '../core/pacing/shipment.ts';
+import { ACTIVE_STATES, OPEN_STATES, type Task, type TaskState } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
-import { rejectPost } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
-import type { Collected, JobView, Overview } from '../shared/jobs.ts';
+import type { JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
+import { isExpected } from '../shared/jobs.ts';
 import type { Selection } from '../shared/settings.ts';
-import { transact, type Job, type Tables } from './store/database.ts';
+import {
+  addStep,
+  endCollecting,
+  forgetAttempts,
+  goesFirst,
+  isInterrupted,
+  PERMIT,
+} from './collecting.ts';
+import { ALL_STORES, transact, type Job, type Runner, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
-export const PERMIT = 'permit';
 export const PACE = 'pace';
 
-/** A collecting page asks for permits far more often than this. */
-const SILENCE_LIMIT_MS = 4 * 60_000;
 const FILES_SHOWN = 100;
+const NOTES_SHOWN = 200;
 
-export function openJob(
-  scope: Scope,
-  privateWindow: boolean,
-  selection: Selection,
-): Promise<{ jobId: number; fresh: boolean }> {
-  return transact(['jobs', 'posts', 'tasks', 'meta'], 'readwrite', async (tables) => {
+export interface OpenRequest {
+  scope: Scope;
+  mode: OpenMode;
+  runner: Runner;
+  privateWindow: boolean;
+  selection: Selection;
+}
+
+export function openJob(request: OpenRequest): Promise<OpenAnswer> {
+  const { scope, mode, runner, privateWindow, selection } = request;
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
     const now = surroundings.now();
+    const unfinished: Job[] = [];
     for (const job of await tables.all('jobs')) {
-      const tasks = await tables.tasksOfJob(job.id);
-      const same = JSON.stringify(job.scope) === JSON.stringify(scope);
-      // Files that wait for the user to start saving count as well.
-      const working =
-        job.ready > 0 ||
-        tasks.some(isOpen) ||
-        (job.collect === 'collecting' && !isInterrupted(job, now));
-      if (same && working) return { jobId: job.id, fresh: false };
-
-      const clean = job.notes.length === 0 && !tasks.some((task) => task.state === 'failed');
-      if (!working && (same || (clean && job.collect === 'collected'))) {
-        await tables.deleteJob(job.id);
-        const permit = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
-        await tables.setSingle(PERMIT, forgetRequests(permit, requestPrefix(job.id)));
+      if (await isUnfinished(tables, job, now)) unfinished.push(job);
+      else if (isSame(job.scope, scope) || (await isSettled(tables, job))) {
+        await removeJob(tables, job.id);
       }
     }
-    const jobId = await tables.addJob({
+
+    if (mode === 'replace') {
+      for (const job of unfinished) await dropJob(tables, job);
+    } else {
+      const same = unfinished.find((job) => isSame(job.scope, scope));
+      const abandoned = same && scope.kind === 'post' && isInterrupted(same, now);
+      if (abandoned) await removeJob(tables, same.id);
+      else if (same && (mode === 'join' || scope.kind === 'post' || isBusy(same, now))) {
+        return { kind: 'alreadyRunning', jobId: same.id };
+      }
+      // A single post is quickly done and simply joins the others.
+      if (mode === 'ask' && scope.kind !== 'post' && unfinished.length > 0) {
+        return { kind: 'unfinished' };
+      }
+    }
+
+    const fresh: Omit<Job, 'id'> = {
       scope,
       title: '',
       collect: 'collecting',
-      notes: [],
-      privateWindow,
+      pause: null,
+      runner,
       seenAt: now,
+      privateWindow,
       grabbedAt: now,
       selection,
-      saving: 'pending',
       ready: 0,
-    });
-    return { jobId, fresh: true };
+      strikes: 0,
+      found: 0,
+      filteredOut: 0,
+      leftOut: 0,
+    };
+    const jobId = await tables.addJob(fresh);
+    await addStep(tables, { ...fresh, id: jobId }, firstStep(scope));
+    return { kind: 'opened', jobId };
   });
 }
-
-export function requestForJob(
-  jobId: number,
-  request: string,
-): Promise<PermitAnswer | { kind: 'stopped' }> {
-  return transact(['jobs', 'meta'], 'readwrite', async (tables) => {
-    const job = await tables.get('jobs', jobId);
-    if (job?.collect !== 'collecting') return { kind: 'stopped' };
-
-    const now = surroundings.now();
-    await tables.put('jobs', { ...job, seenAt: now });
-    const before = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
-    const key = requestPrefix(jobId) + request;
-    const { state, answer } = requestPermit(before, key, surroundings.token(), now);
-    await tables.setSingle(PERMIT, state);
-    return answer;
-  });
-}
-
-export function settleRequest(ticket: string, outcome: ApiOutcome): Promise<Verdict> {
-  return transact(['meta'], 'readwrite', async (tables) => {
-    const before = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
-    const { state, verdict } = settlePermit(
-      before,
-      ticket,
-      outcome,
-      surroundings.now(),
-      surroundings.random(),
-    );
-    await tables.setSingle(PERMIT, state);
-    return verdict;
-  });
-}
-
-/** How files are named and arranged, which is decided when saving begins. */
-export type Arrangement = Pick<PlanOptions, 'naming' | 'layout'>;
 
 /**
- * Stores what the page found. With `begin`, its files are queued in the same
- * step, so that a stop in between cannot separate the two.
+ * Hands the jobs of a tab to the page that was just loaded in it. Returns the
+ * jobs this page has to go on with.
  */
-export function deliver(
-  jobId: number,
-  found: Collected,
-  arrangement: Arrangement,
-  begin: boolean,
-): Promise<void> {
-  return transact(['jobs', 'posts', 'tasks', 'meta'], 'readwrite', async (tables) => {
-    const job = await tables.get('jobs', jobId);
-    // Stopped meanwhile, or delivered twice.
-    if (job?.collect !== 'collecting') return;
-
-    const permit = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
-    await tables.setSingle(PERMIT, forgetRequests(permit, requestPrefix(jobId)));
-
-    if (found.kind === 'problem') {
-      const note = { code: found.code, detail: found.detail };
-      await tables.put('jobs', { ...job, collect: 'failed', notes: [...job.notes, note] });
-      return;
+export function adoptJobs(runner: Runner): Promise<number[]> {
+  return transact(['jobs'], 'readwrite', async (tables) => {
+    const adopted: number[] = [];
+    for (const job of await tables.all('jobs')) {
+      const { runner: before, collect } = job;
+      if (collect !== 'collecting' || !before) continue;
+      if (before.tabId !== runner.tabId || before.session !== runner.session) continue;
+      await tables.put('jobs', { ...job, runner, seenAt: surroundings.now() });
+      adopted.push(job.id);
     }
-
-    const { post } = found;
-    const collected: Job = { ...job, title: post.title, collect: 'collected' };
-    const rejected = rejectPost(job.selection.filter, post);
-    if (rejected) {
-      const note = { code: 'filtered', detail: rejected } as const;
-      await tables.put('jobs', { ...collected, notes: [...job.notes, note] });
-      return;
-    }
-
-    await tables.put('posts', { jobId, order: 0, post });
-    const plan = planFiles(post, planOptions(job, arrangement), new Set());
-    const notes = [...job.notes];
-    if (!post.accessible) notes.push({ code: 'locked', detail: String(post.fee) });
-    else if (post.assets.length === 0) notes.push({ code: 'empty', detail: '' });
-    else if (plan.leftOut > 0) notes.push({ code: 'leftOut', detail: String(plan.leftOut) });
-    await tables.put('jobs', { ...collected, notes, ready: plan.files.length });
-    if (begin) await queueFiles(tables, jobId, arrangement);
+    return adopted;
   });
 }
 
-/** Names the files of a collected job and queues them. */
-export function beginSaving(jobId: number, arrangement: Arrangement): Promise<void> {
-  return transact(['jobs', 'posts', 'tasks'], 'readwrite', (tables) =>
-    queueFiles(tables, jobId, arrangement),
-  );
+/** The page is going away. Another one in the same tab may still take over. */
+export function leaveJobs(runnerId: string): Promise<void> {
+  return transact(['jobs'], 'readwrite', async (tables) => {
+    for (const job of await tables.all('jobs')) {
+      if (job.runner?.id !== runnerId) continue;
+      await tables.put('jobs', { ...job, runner: { ...job.runner, left: true } });
+    }
+  });
 }
 
-async function queueFiles(
-  tables: Tables,
-  jobId: number,
-  arrangement: Arrangement,
-): Promise<void> {
-  const job = await tables.get('jobs', jobId);
-  if (!job || job.collect === 'collecting' || job.saving === 'begun') return;
-  const taken = new Set<string>();
-  for (const { post } of await tables.postsOfJob(jobId)) {
-    const { files } = planFiles(post, planOptions(job, arrangement), taken);
-    for (const file of files) await tables.addTask(newTask(jobId, file));
-  }
-  await tables.put('jobs', { ...job, saving: 'begun', ready: 0 });
+/**
+ * Continues a paused or interrupted job, or reads posts again that failed.
+ * Returns whether there is something to do for this page.
+ */
+export function resumeJob(jobId: number, runner: Runner): Promise<boolean> {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
+    const now = surroundings.now();
+    const job = await tables.get('jobs', jobId);
+    if (!job || job.collect === 'stopped' || job.collect === 'failed') return false;
+    if (job.collect === 'collecting' && !isInterrupted(job, now)) return false;
+
+    let again = 0;
+    for (const note of await tables.ofJob('notes', jobId)) {
+      if (note.code !== 'gaveUp' || !note.subject?.postId) continue;
+      const find = await tables.get('finds', [jobId, note.subject.postId]);
+      if (!find) continue;
+      await tables.put('finds', { ...find, state: 'open' });
+      await tables.delete('notes', note.id);
+      again++;
+    }
+    if (job.collect === 'collected' && again === 0) return false;
+    if (job.collect !== 'collecting') await forgetAttempts(tables, jobId);
+    await tables.put('jobs', {
+      ...job,
+      collect: 'collecting',
+      pause: null,
+      strikes: 0,
+      runner,
+      seenAt: now,
+    });
+    return true;
+  });
 }
 
-function planOptions(job: Job, arrangement: Arrangement): PlanOptions {
-  return { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
-}
-
-/** A post we already know, for the preview of names. */
-export function recallPost(postId: string): Promise<Post | null> {
-  return transact(['posts'], 'readonly', async (tables) => {
-    return (await tables.copiesOfPost(postId)).at(-1)?.post ?? null;
+/** Stops reading. Files that are being saved are not affected. */
+export function stopCollecting(jobId: number): Promise<void> {
+  return transact(['jobs', 'steps', 'finds'], 'readwrite', async (tables) => {
+    const job = await tables.get('jobs', jobId);
+    if (!job) return;
+    await endCollecting(tables, job);
+    await tables.put('jobs', job);
   });
 }
 
 /** Running transfers are only marked here; the saver ends them. */
 export function stopJob(jobId: number): Promise<void> {
-  return transact(['jobs', 'tasks'], 'readwrite', async (tables) => {
+  return transact(['jobs', 'steps', 'finds', 'tasks'], 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
-    if (job?.collect === 'collecting') await tables.put('jobs', { ...job, collect: 'stopped' });
-    for (const task of await tables.tasksOfJob(jobId)) {
-      if (isActive(task)) await tables.put('tasks', { ...task, stopping: true });
-      else if (isOpen(task)) await tables.put('tasks', { ...task, state: 'canceled' });
-    }
+    if (!job) return;
+    await endCollecting(tables, job);
+    await tables.put('jobs', job);
+    await cancelFiles(tables, jobId);
   });
+}
+
+async function cancelFiles(tables: Tables, jobId: number): Promise<void> {
+  for (const state of OPEN_STATES) {
+    for (const task of await tables.tasksOfJobIn(jobId, state)) {
+      if (state === 'starting' || state === 'moving') {
+        await tables.put('tasks', { ...task, stopping: true });
+      } else {
+        await tables.put('tasks', { ...task, state: 'canceled' });
+      }
+    }
+  }
+}
+
+/** Ends a job and forgets it, unless transfers still have to be ended first. */
+async function dropJob(tables: Tables, job: Job): Promise<void> {
+  await endCollecting(tables, job);
+  job.ready = 0;
+  for (const row of await tables.unqueuedPosts(job.id)) {
+    await tables.put('posts', { ...row, queued: 1 });
+  }
+  await tables.put('jobs', job);
+  await cancelFiles(tables, job.id);
+  if (!(await hasTasks(tables, job.id, ACTIVE_STATES))) await removeJob(tables, job.id);
 }
 
 export function retryFailed(jobId: number): Promise<void> {
   return transact(['tasks'], 'readwrite', async (tables) => {
-    for (const task of await tables.tasksOfJob(jobId)) {
-      if (task.state === 'failed') await tables.put('tasks', renewTask(task));
+    for (const task of await tables.tasksOfJobIn(jobId, 'failed')) {
+      await tables.put('tasks', renewTask(task));
     }
   });
 }
 
 export function dismissJob(jobId: number): Promise<void> {
-  return transact(['jobs', 'posts', 'tasks'], 'readwrite', async (tables) => {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
-    if (!job || (job.collect === 'collecting' && !isInterrupted(job, surroundings.now()))) return;
-    if ((await tables.tasksOfJob(jobId)).some(isOpen)) return;
-    await tables.deleteJob(jobId);
+    if (!job || isBusy(job, surroundings.now())) return;
+    if (await hasTasks(tables, jobId, OPEN_STATES)) return;
+    await removeJob(tables, jobId);
   });
+}
+
+export function hasWaitingFiles(jobId: number): Promise<boolean> {
+  return transact(['tasks'], 'readonly', (tables) =>
+    hasTasks(tables, jobId, ['waiting', 'retrying']),
+  );
 }
 
 export function isPrivateJob(jobId: number): Promise<boolean> {
@@ -217,15 +219,21 @@ export function isPrivateJob(jobId: number): Promise<boolean> {
   );
 }
 
+/** A post we already know, for the preview of names. */
+export function recallPost(postId: string): Promise<Post | null> {
+  return transact(['posts'], 'readonly', async (tables) => {
+    return (await tables.copiesOfPost(postId)).at(-1)?.post ?? null;
+  });
+}
+
 export function readOverview(platform: Platform): Promise<Overview> {
-  return transact(['jobs', 'tasks', 'meta'], 'readonly', async (tables) => {
+  return transact(ALL_STORES, 'readonly', async (tables) => {
     const now = surroundings.now();
     const permit = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
     const pace = await tables.single<Pace>(PACE, FRESH_PACE);
+    const all = await tables.all('jobs');
     const jobs: JobView[] = [];
-    for (const job of (await tables.all('jobs')).reverse()) {
-      jobs.push(viewJob(job, await tables.tasksOfJob(job.id), now));
-    }
+    for (const job of all.toReversed()) jobs.push(await viewJob(tables, job, all, now));
     return {
       platform,
       jobs,
@@ -235,28 +243,53 @@ export function readOverview(platform: Platform): Promise<Overview> {
   });
 }
 
-function viewJob(job: Job, tasks: Task[], now: number): JobView {
-  const counts: Record<TaskState, number> = {
-    waiting: 0,
-    starting: 0,
-    moving: 0,
-    retrying: 0,
-    done: 0,
-    handed: 0,
-    failed: 0,
-    canceled: 0,
-  };
-  for (const task of tasks) counts[task.state]++;
+/** What needs attention comes first, so that it is shown in any case. */
+const SHOWN_FIRST: TaskState[] = [
+  'moving',
+  'starting',
+  'failed',
+  'retrying',
+  'waiting',
+  'handed',
+  'done',
+  'canceled',
+];
+
+async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promise<JobView> {
+  const counts = {} as Record<TaskState, number>;
+  const tasks: Task[] = [];
+  for (const state of SHOWN_FIRST) {
+    counts[state] = await tables.countTasks(job.id, state);
+    const room = FILES_SHOWN - tasks.length;
+    // A limit of zero would mean no limit.
+    if (room > 0 && counts[state] > 0) {
+      tasks.push(...(await tables.tasksOfJobIn(job.id, state, room)));
+    }
+  }
+  tasks.sort((a, b) => a.id - b.id);
+
+  const interrupted = isInterrupted(job, now);
+  const notes = await tables.ofJob('notes', job.id, NOTES_SHOWN);
   return {
     id: job.id,
     scope: job.scope,
     title: job.title,
-    collect: isInterrupted(job, now) ? 'interrupted' : job.collect,
-    notes: job.notes,
+    collect: interrupted ? 'interrupted' : job.collect,
+    pause: job.pause,
+    queued: job.collect === 'collecting' && !interrupted && !goesFirst(job, all, now),
+    progress: {
+      read: job.found - (await tables.countFinds(job.id, 'open')),
+      found: job.found,
+      lists: await tables.countOfJob('steps', job.id),
+    },
+    notes: notes.map(({ code, detail, subject }) => ({ code, detail, subject })),
+    noteCount: await tables.countOfJob('notes', job.id),
+    filteredOut: job.filteredOut,
+    leftOut: job.leftOut,
     privateWindow: job.privateWindow,
     counts,
     ready: job.ready,
-    files: tasks.slice(0, FILES_SHOWN).map((task) => ({
+    files: tasks.map((task) => ({
       id: task.id,
       name: task.path.at(-1) ?? '',
       kind: task.kind,
@@ -269,10 +302,40 @@ function viewJob(job: Job, tasks: Task[], now: number): JobView {
   };
 }
 
-function isInterrupted(job: Job, now: number): boolean {
-  return job.collect === 'collecting' && now - job.seenAt > SILENCE_LIMIT_MS;
+function isSame(a: Scope, b: Scope): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function requestPrefix(jobId: number): string {
-  return `${jobId}:`;
+function isBusy(job: Job, now: number): boolean {
+  return job.collect === 'collecting' && !isInterrupted(job, now);
+}
+
+/** Something would be lost if the job disappeared now. */
+async function isUnfinished(tables: Tables, job: Job, now: number): Promise<boolean> {
+  if (job.collect === 'collecting' || job.collect === 'paused' || job.ready > 0) return true;
+  return isBusy(job, now) || hasTasks(tables, job.id, OPEN_STATES);
+}
+
+/** Finished without anything the user should still see. */
+async function isSettled(tables: Tables, job: Job): Promise<boolean> {
+  if (job.collect === 'failed') return false;
+  if (await hasTasks(tables, job.id, ['failed'])) return false;
+  const notes = await tables.ofJob('notes', job.id);
+  return notes.every((note) => isExpected(note, job.scope));
+}
+
+async function hasTasks(
+  tables: Tables,
+  jobId: number,
+  states: readonly TaskState[],
+): Promise<boolean> {
+  for (const state of states) {
+    if ((await tables.countTasks(jobId, state)) > 0) return true;
+  }
+  return false;
+}
+
+async function removeJob(tables: Tables, jobId: number): Promise<void> {
+  await tables.deleteJob(jobId);
+  await forgetAttempts(tables, jobId);
 }

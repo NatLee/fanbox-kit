@@ -1,30 +1,37 @@
-import type { Post } from '../core/fanbox/post.ts';
+import type { Answer, Step } from '../core/collect/steps.ts';
 import type { FileKind, TaskState, Trouble } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Platform } from './browser.ts';
 
-/** What a page found out about one post. */
-export type Collected =
-  | { kind: 'post'; post: Post }
-  | { kind: 'problem'; code: ProblemCode; detail: string };
+/** An open step of a job, with the key under which it is stored. */
+export interface OpenStep {
+  key: { list: number } | { post: string };
+  step: Step;
+}
+
+/** What a page found out about one step. */
+export type Finding = Answer | { kind: 'problem'; code: ProblemCode; detail: string };
 
 /**
- * gone: Fanbox says the post does not exist. gaveUp: every attempt failed.
+ * gone: Fanbox says that it does not exist. gaveUp: every attempt failed.
  */
 export type ProblemCode = 'gone' | 'login' | 'unreadable' | 'gaveUp';
 
 /**
- * locked: no permission. empty: the post contains no files. filtered: the post
- * fails a filter, named in the detail. leftOut: this many files are not wanted.
+ * locked: no permission. empty: the post contains no files. filtered: the only
+ * post of the job fails a filter, named in the detail.
  */
-export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered' | 'leftOut';
+export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered';
 
 export interface Note {
   code: NoteCode;
   detail: string;
+  /** What it is about, unless that is the whole job. */
+  subject: { creatorId: string; postId: string | null; title: string } | null;
 }
 
-export type CollectState = 'collecting' | 'collected' | 'failed' | 'stopped';
+/** paused: only the user can decide to go on. */
+export type CollectState = 'collecting' | 'paused' | 'collected' | 'failed' | 'stopped';
 
 export interface JobView {
   id: number;
@@ -32,12 +39,25 @@ export interface JobView {
   title: string;
   /** interrupted: the page that was collecting is gone. */
   collect: CollectState | 'interrupted';
+  /** Why collecting is paused. */
+  pause: { code: ProblemCode; detail: string } | null;
+  /** Another job is collecting first. */
+  queued: boolean;
+  /** Posts read so far and found so far, and lists that are still open. */
+  progress: { read: number; found: number; lists: number };
+  /** The first notes only; `noteCount` counts all of them. */
   notes: Note[];
+  noteCount: number;
+  /** Posts that do not meet the filter. */
+  filteredOut: number;
+  /** Files that are not wanted, in posts that are. */
+  leftOut: number;
   /** Started in a private window, where files that need a login may fail. */
   privateWindow: boolean;
   counts: Record<TaskState, number>;
   /** Files that will be saved once the user starts it. */
   ready: number;
+  /** Files of interest first when there are too many to show. */
   files: FileView[];
 }
 
@@ -61,13 +81,36 @@ export interface Overview {
   downloadsPausedUntil: number | null;
 }
 
+/**
+ * ask: report unfinished jobs instead of starting next to them. join: keep
+ * them. replace: stop them and drop what they have not saved.
+ */
+export type OpenMode = 'ask' | 'join' | 'replace';
+
+export type OpenAnswer =
+  | { kind: 'opened'; jobId: number }
+  /** The same thing is already being collected or saved. */
+  | { kind: 'alreadyRunning'; jobId: number }
+  | { kind: 'unfinished' };
+
+export function openFiles({ counts }: JobView): number {
+  return counts.waiting + counts.retrying + counts.starting + counts.moving;
+}
+
 export function isWorking(job: JobView): boolean {
-  const { waiting, retrying, starting, moving } = job.counts;
-  return job.collect === 'collecting' || waiting + retrying + starting + moving > 0;
+  return job.collect === 'collecting' || openFiles(job) > 0;
+}
+
+/** Among many posts, some without access or files are to be expected. */
+export function isExpected(note: Note, scope: Scope): boolean {
+  return scope.kind !== 'post' && (note.code === 'locked' || note.code === 'empty');
 }
 
 export function needsAttention(job: JobView): boolean {
-  // Files left out on purpose are worth a remark, not an alarm.
-  const notes = job.notes.some((note) => note.code !== 'leftOut');
-  return job.collect === 'interrupted' || notes || job.counts.failed > 0;
+  return (
+    job.collect === 'interrupted' ||
+    job.collect === 'paused' ||
+    job.counts.failed > 0 ||
+    job.notes.some((note) => !isExpected(note, job.scope))
+  );
 }

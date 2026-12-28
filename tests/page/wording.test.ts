@@ -5,7 +5,9 @@ import {
   byteText,
   clock,
   fileStatus,
+  noteSubject,
   noteText,
+  readingText,
   selectionText,
   summarize,
 } from '../../src/page/ui/wording.ts';
@@ -21,7 +23,13 @@ function job(change: Partial<JobView>): JobView {
     scope: { kind: 'post', creatorId: 'miravale', postId: '1' },
     title: '',
     collect: 'collected',
+    pause: null,
+    queued: false,
+    progress: { read: 1, found: 1, lists: 0 },
     notes: [],
+    noteCount: 0,
+    filteredOut: 0,
+    leftOut: 0,
     privateWindow: false,
     counts: { ...none, canceled: 0 },
     ready: 0,
@@ -45,8 +53,18 @@ test('the capsule shows what is going on', () => {
     summarize(overview([collecting], { apiPausedUntil: 90_000 }), 0, t),
     'Paused, continues in 1:30',
   );
+  const many = job({
+    scope: { kind: 'supporting' },
+    collect: 'collecting',
+    progress: { read: 4, found: 90, lists: 1 },
+  });
+  const queued = { ...many, id: 2, queued: true, progress: { read: 0, found: 0, lists: 1 } };
+  assert.equal(summarize(overview([queued, many]), 0, t), 'Reading 4 of 90 posts');
+  assert.equal(readingText(many, t), 'Read 4 of 90 posts. Lists still to read: 1.');
+  assert.match(readingText(queued, t), /another job/);
   for (const bad of [
-    job({ notes: [{ code: 'locked', detail: '500' }] }),
+    job({ notes: [{ code: 'locked', detail: '500', subject: null }] }),
+    job({ collect: 'paused', pause: { code: 'login', detail: '' } }),
     job({ counts: { ...none, canceled: 0, failed: 1 } }),
     job({ collect: 'interrupted' }),
   ]) {
@@ -54,10 +72,17 @@ test('the capsule shows what is going on', () => {
   }
 });
 
-test('files waiting for the user are announced, left out files are no alarm', () => {
+test('files waiting for the user are announced, expected gaps are no alarm', () => {
   assert.equal(summarize(overview([job({ ready: 4 })]), 0, t), '4 files are ready to save');
-  const leftOut = job({ notes: [{ code: 'leftOut', detail: '2' }] });
-  assert.equal(summarize(overview([leftOut]), 0, t), null);
+  assert.equal(summarize(overview([job({ leftOut: 2 })]), 0, t), null);
+  const subject = { creatorId: 'mira', postId: '7', title: 'Hills' };
+  const locked = { code: 'locked', detail: '500', subject } as const;
+  const scope = { kind: 'supporting' } as const;
+  assert.equal(summarize(overview([job({ scope, notes: [locked] })]), 0, t), null);
+  assert.deepEqual(noteSubject(locked), {
+    label: 'Hills',
+    address: 'https://www.fanbox.cc/@mira/posts/7',
+  });
 });
 
 test('active settings that hold files back are named', () => {
@@ -72,12 +97,12 @@ test('active settings that hold files back are named', () => {
     t,
   );
   assert.equal(text, 'Active filters: Price, Post title. Not saved: Cover image.');
-  assert.match(noteText({ code: 'filtered', detail: 'title' }, t), /“Post title”/);
+  assert.match(noteText({ code: 'filtered', detail: 'title', subject: null }, t), /“Post title”/);
 });
 
 test('reasons are spelled out', () => {
-  assert.match(noteText({ code: 'locked', detail: '500' }, t), /500 JPY/);
-  assert.match(noteText({ code: 'gaveUp', detail: 'HTTP 429' }, t), /\(HTTP 429\)$/);
+  assert.match(noteText({ code: 'locked', detail: '500', subject: null }, t), /500 JPY/);
+  assert.match(noteText({ code: 'gaveUp', detail: 'HTTP 429', subject: null }, t), /429\)$/);
   const file: FileView = {
     id: 1,
     name: 'a.png',

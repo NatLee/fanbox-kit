@@ -7,7 +7,7 @@ import type { Saver } from '../../src/worker/saver.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, resetWorker } from '../support/worker.ts';
+import { createWorker, direct, openPost, resetWorker } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 type Item = chrome.downloads.DownloadItem;
@@ -134,11 +134,10 @@ async function begin(course: Course, images: number, change = {}): Promise<numbe
   await resetWorker(world);
   browser = new Browser(world, course);
   startWorker();
-  const scope = { kind: 'post', creatorId: 'miravale', postId: '501' } as const;
-  const { jobId } = await askWorker('job.open', { scope });
+  const { jobId, deliver } = await openPost(askWorker);
   const body = { images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
   const post = readPost(postAnswer({ body, coverImageUrl: '', ...change }), noHtml);
-  void askWorker('job.deliver', { jobId, result: { kind: 'post', post } });
+  void deliver(post);
   return jobId;
 }
 

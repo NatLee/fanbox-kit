@@ -4,17 +4,26 @@ import { layoutFor, parseNaming, type Settings } from '../shared/settings.ts';
 import {
   beginSaving,
   deliver,
+  nextStep,
+  requestForJob,
+  settleRequest,
+  type Arrangement,
+} from './collecting.ts';
+import {
+  adoptJobs,
   dismissJob,
+  hasWaitingFiles,
+  leaveJobs,
   openJob,
   readOverview,
   recallPost,
-  requestForJob,
+  resumeJob,
   retryFailed,
-  settleRequest,
+  stopCollecting,
   stopJob,
-  type Arrangement,
 } from './jobs.ts';
 import type { Saver } from './saver.ts';
+import type { Runner } from './store/database.ts';
 import type { WorkshopLink } from './workshop-link.ts';
 
 export interface Equipment {
@@ -28,13 +37,19 @@ export function workerDuties(
   version: () => string,
   equipment: () => Promise<Equipment>,
   settings: () => Promise<Settings>,
+  /** Stays the same until the browser is closed. */
+  session: () => Promise<string>,
 ): Handlers<'worker'> {
   /** Does nothing for a job without files, so that no tab opens in vain. */
   const save = async (jobId: number) => {
-    const { platform, saver } = await equipment();
-    const job = (await readOverview(platform)).jobs.find(({ id }) => id === jobId);
-    if (job && job.counts.waiting + job.counts.retrying > 0) await saver.wake(true);
+    if (await hasWaitingFiles(jobId)) await (await equipment()).saver.wake(true);
   };
+  const runnerFor = async (id: string, sender: chrome.runtime.MessageSender): Promise<Runner> => ({
+    id,
+    tabId: sender.tab?.id ?? -1,
+    session: await session(),
+    left: false,
+  });
   const arrange = async ({ naming }: Settings): Promise<Arrangement> => ({
     naming: parseNaming(naming),
     layout: layoutFor((await equipment()).platform),
@@ -50,14 +65,41 @@ export function workerDuties(
       const { platform, saver } = await equipment();
       return saver.refine(await readOverview(platform));
     },
-    async 'job.open'({ scope }, sender) {
+    async 'job.open'({ scope, mode, runner }, sender) {
       const { contents, filter } = await settings();
-      return openJob(scope, sender.tab?.incognito ?? false, { contents, filter });
+      const answer = await openJob({
+        scope,
+        mode,
+        runner: await runnerFor(runner, sender),
+        privateWindow: sender.tab?.incognito ?? false,
+        selection: { contents, filter },
+      });
+      // Ends the transfers of jobs that were replaced.
+      if (mode === 'replace') await (await equipment()).saver.wake(false);
+      return answer;
     },
-    async 'job.deliver'({ jobId, result }) {
+    async 'job.adopt'({ runner }, sender) {
+      return { jobIds: await adoptJobs(await runnerFor(runner, sender)) };
+    },
+    async 'job.leave'({ runner }) {
+      await leaveJobs(runner);
+      return null;
+    },
+    async 'job.resume'({ jobId, runner }, sender) {
+      return { going: await resumeJob(jobId, await runnerFor(runner, sender)) };
+    },
+    async 'job.next'({ jobId, runner }) {
+      return nextStep(jobId, runner);
+    },
+    async 'job.deliver'({ jobId, runner, key, found }) {
       const current = await settings();
-      await deliver(jobId, result, await arrange(current), current.autoStart);
-      await save(jobId);
+      const { autoStart } = current;
+      const queued = await deliver(jobId, runner, key, found, await arrange(current), autoStart);
+      if (queued) await save(jobId);
+      return null;
+    },
+    async 'job.stopReading'({ jobId }) {
+      await stopCollecting(jobId);
       return null;
     },
     async 'job.start'({ jobId }) {
@@ -79,8 +121,8 @@ export function workerDuties(
       await dismissJob(jobId);
       return null;
     },
-    async 'permit.request'({ jobId, request }) {
-      return requestForJob(jobId, request);
+    async 'permit.request'({ jobId, runner, request }) {
+      return requestForJob(jobId, runner, request);
     },
     async 'permit.settle'({ ticket, outcome }) {
       return settleRequest(ticket, outcome);

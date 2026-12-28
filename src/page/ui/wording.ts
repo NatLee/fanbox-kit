@@ -40,7 +40,8 @@ export function scopeLabel(scope: Scope, t: Translate): string {
 export function summarize(overview: Overview | null, now: number, t: Translate): string | null {
   if (!overview) return null;
   const working = overview.jobs.filter(isWorking);
-  const [current] = working;
+  const reading = working.find((job) => job.collect === 'collecting' && !job.queued);
+  const current = reading ?? working[0];
   if (!current) {
     const ready = overview.jobs.reduce((total, job) => total + job.ready, 0);
     if (ready > 0) return t('summary.ready', { count: String(ready) });
@@ -50,11 +51,39 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
   const pausedUntil =
     current.collect === 'collecting' ? overview.apiPausedUntil : overview.downloadsPausedUntil;
   if (pausedUntil !== null) return t('summary.paused', { time: clock(pausedUntil - now) });
-  if (current.collect === 'collecting') return t('summary.collecting');
+  if (current.collect === 'collecting') {
+    const { read, found } = current.progress;
+    if (current.scope.kind === 'post' || found === 0) return t('summary.collecting');
+    return t('summary.reading', { read: String(read), found: String(found) });
+  }
 
   const total = sum(working, () => true);
   const settled = sum(working, (state) => FINISHED.has(state));
   return t('summary.saving', { settled: String(settled), total: String(total) });
+}
+
+/** How far reading has got. */
+export function readingText(job: JobView, t: Translate): string {
+  const { read, found, lists } = job.progress;
+  if (job.queued) return t('job.queued');
+  if (job.scope.kind === 'post') return t('job.collecting');
+  const posts = t('job.reading', { read: String(read), found: String(found) });
+  return lists > 0 ? `${posts} ${t('job.openLists', { count: String(lists) })}` : posts;
+}
+
+export function filesSummary(job: JobView, t: Translate): string {
+  const total = String(sum([job], () => true));
+  const settled = String(sum([job], (state) => FINISHED.has(state)));
+  return t('job.files', { settled, total, shown: String(job.files.length) });
+}
+
+export function noteSubject({ subject }: Note): { label: string; address: string } {
+  const { creatorId, postId, title } = subject!;
+  const creator = `https://www.fanbox.cc/@${encodeURIComponent(creatorId)}`;
+  return {
+    label: title || postId || creatorId,
+    address: postId === null ? creator : `${creator}/posts/${postId}`,
+  };
 }
 
 const FINISHED = new Set<TaskState>(['done', 'handed', 'failed', 'canceled']);
@@ -69,8 +98,6 @@ export function noteText({ code, detail }: Note, t: Translate): string {
   switch (code) {
     case 'locked':
       return t('note.locked', { fee: detail });
-    case 'leftOut':
-      return t('note.leftOut', { count: detail });
     case 'filtered':
       return t('note.filtered', { condition: t(`filter.${detail as PostCondition}`) });
     default:

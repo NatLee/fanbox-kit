@@ -24,7 +24,7 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
   const resume = () => void equipment().then(({ saver }) => saver.wake(false));
 
   const version = () => ext.runtime.getManifest().version;
-  listen('worker', workerDuties(version, equipment, loadSettings), fromFanboxPage);
+  listen('worker', workerDuties(version, equipment, loadSettings, readSession), fromFanboxPage);
   // Only Android has a saving tab. On other platforms the browser saves files.
   const needTab = async () => {
     const { platform } = await equipment();
@@ -83,6 +83,21 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
     // Takes over if the worker is stopped before the timer fires.
     void ext.alarms.create(WAKE_ALARM, { when: Date.now() + Math.max(delay, SHORTEST_ALARM_MS) });
   }
+}
+
+const SESSION = 'browser-session';
+let session: Promise<string> | null = null;
+
+/** Session storage is emptied when the browser closes, but not when we stop. */
+function readSession(): Promise<string> {
+  session ??= (async () => {
+    const stored: unknown = (await ext.storage.session.get(SESSION))[SESSION];
+    if (typeof stored === 'string') return stored;
+    const fresh = crypto.randomUUID();
+    await ext.storage.session.set({ [SESSION]: fresh });
+    return fresh;
+  })();
+  return session;
 }
 
 async function tellPage(

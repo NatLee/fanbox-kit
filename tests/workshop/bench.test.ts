@@ -6,7 +6,7 @@ import { createTabSaver, dispatchDuties } from '../../src/worker/tab-saver.ts';
 import { createBench, type BenchTools, type BenchView } from '../../src/workshop/bench.ts';
 import { memorySink } from '../../src/workshop/sinks.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, resetWorker } from '../support/worker.ts';
+import { createWorker, direct, openPost, resetWorker } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -67,12 +67,11 @@ function openTab(answer: Answer, change: Partial<BenchTools> = {}) {
 }
 
 async function deliver(images: number): Promise<number> {
-  const scope = { kind: 'post', creatorId: 'miravale', postId: '501' } as const;
-  const { jobId } = await askWorker('job.open', { scope });
+  const opened = await openPost(askWorker);
   const body = { images: Array.from({ length: images }, (_, i) => image(`p${i + 1}`)) };
   const post = readPost(postAnswer({ body, coverImageUrl: '' }), noHtml);
-  await askWorker('job.deliver', { jobId, result: { kind: 'post', post } });
-  return jobId;
+  await opened.deliver(post);
+  return opened.jobId;
 }
 
 async function finish(): Promise<JobView> {

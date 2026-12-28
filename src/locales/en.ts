@@ -14,6 +14,7 @@ export const en = {
   'scope.following': 'Posts from every creator you follow',
 
   'summary.collecting': 'Reading the post…',
+  'summary.reading': 'Reading {read} of {found} posts',
   'summary.saving': 'Saving {settled} of {total}',
   'summary.paused': 'Paused, continues in {time}',
   'summary.ready': '{count} files are ready to save',
@@ -25,9 +26,18 @@ export const en = {
   'panel.here': 'On this page',
   'panel.jobs': 'Saving',
   'panel.nothingHere': 'Open a post, a creator, or your home feed to see what can be saved.',
-  'panel.notYet': 'Saving many posts at once is not available in this version yet.',
 
   'post.save': 'Save this post',
+  'posts.save': 'Save these posts',
+
+  'question.following':
+    'This reads every post of every creator you follow. It can take thousands of requests and many hours, and a very large number of requests may put your account at risk. Consider setting filters first.',
+  'question.unfinished':
+    'There are unfinished jobs, or results that are not saved yet. What should happen to them?',
+  'question.go': 'Continue',
+  'question.join': 'Keep them and add this',
+  'question.replace': 'Stop and remove them',
+  'question.cancel': 'Cancel',
 
   'selection.filter': 'Active filters: {names}.',
   'selection.without': 'Not saved: {names}.',
@@ -119,14 +129,26 @@ export const en = {
   'sample.tagTwo': 'watercolour',
   'sample.file': 'Brushes',
 
-  'job.collecting': 'Reading the post from Fanbox. Keep this tab open.',
-  'job.interrupted': 'The tab that was reading this post is gone. Save the post again to restart.',
+  'job.collecting': 'Reading the post from Fanbox.',
+  'job.reading': 'Read {read} of {found} posts.',
+  'job.openLists': 'Lists still to read: {count}.',
+  'job.queued': 'Waiting until another job has finished reading.',
+  'job.keepOpen': 'Keep the Fanbox tab that is reading open. In the background it may be slower.',
+  'job.interrupted': 'The tab that was reading is gone. You can continue from here.',
+  'job.resume': 'Continue reading',
+  'job.readAgain': 'Read the failed posts again',
+  'job.stopReading': 'Stop reading',
+  'job.stopAll': 'Stop everything',
+  'job.startEarly': 'Save what was read so far',
+  'job.files': 'Files: {settled} of {total} finished, {shown} shown',
+  'job.filteredOut': 'Posts that do not meet your filters: {count}.',
+  'job.leftOut': 'Files left out by your settings: {count}.',
   'job.stopped': 'Stopped.',
   'job.paused':
     'Fanbox did not answer as expected. To protect your account, the next attempt waits {time}.',
   'job.privateWindow':
     'Started in a private window. Files that need you to be signed in may fail there; use a normal window if they do.',
-  'job.alreadyRunning': 'This post is already being saved.',
+  'job.alreadyRunning': 'This is already in the list below.',
   'job.ready': '{count} files are ready. You can still change how they are named.',
   'job.start': 'Start saving',
   'job.stop': 'Stop',
@@ -137,11 +159,26 @@ export const en = {
     'You have no access to this post (plan from {fee} JPY). Only the public cover, if there is one, is saved.',
   'note.empty': 'This post contains no images or files.',
   'note.filtered': 'Not saved, because the post does not meet your filter “{condition}”.',
-  'note.leftOut': 'Files left out by your settings: {count}.',
-  'note.gone': 'Fanbox says that this post does not exist.',
+  'note.gone': 'Fanbox says that this does not exist.',
   'note.login': 'Fanbox asks you to sign in. Sign in and save the post again.',
   'note.unreadable': 'The post has a format this version cannot read, so it was skipped.',
   'note.gaveUp': 'Fanbox did not answer after 5 attempts, so the post was skipped.',
+
+  'notes.locked': 'No access, only the cover is saved: {count}',
+  'notes.empty': 'Without images or files: {count}',
+  'notes.filtered': 'Not meeting your filters: {count}',
+  'notes.gone': 'No longer available: {count}',
+  'notes.login': 'Sign-in required: {count}',
+  'notes.unreadable': 'Format cannot be read, skipped: {count}',
+  'notes.gaveUp': 'No answer after 5 attempts, skipped: {count}',
+  'notes.more': 'Only the first {count} remarks are listed.',
+
+  'pause.gone': 'Paused, because a list no longer exists.',
+  'pause.login': 'Paused, because Fanbox asks you to sign in. Sign in, then continue.',
+  'pause.unreadable':
+    'Paused, because a list of posts has a format this version cannot read. Going on would lose posts.',
+  'pause.gaveUp':
+    'Paused, because Fanbox kept failing after 5 attempts. Check in a while whether Fanbox works normally, then continue.',
 
   'file.waiting': 'Waiting',
   'file.retrying': 'Next attempt in {time}.',

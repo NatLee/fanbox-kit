@@ -1,33 +1,35 @@
+import { readAnswer, requestOf, type Step } from '../core/collect/steps.ts';
 import type { HtmlNode } from '../core/fanbox/legacy-html.ts';
-import { readPost } from '../core/fanbox/read-post.ts';
-import type { Scope } from '../core/route/place.ts';
-import type { Collected } from '../shared/jobs.ts';
+import type { Finding } from '../shared/jobs.ts';
 import { describeError } from '../shared/messages.ts';
 import { callApi, type ApiResult, type Line } from './api-client.ts';
 
-export type PostScope = Extract<Scope, { kind: 'post' }>;
-
-/** Collects one post and hands it to the worker, which saves the files. */
-export async function collectPost(
+/**
+ * Works through the open steps of a job until none is left, or until the worker
+ * says that it is over. All progress is stored by the worker, so this page may
+ * disappear at any moment.
+ */
+export async function collectJob(
   line: Line,
-  scope: PostScope,
+  jobId: number,
   parseHtml: (html: string) => HtmlNode,
-): Promise<'collected' | 'alreadyRunning' | 'stopped'> {
-  const { jobId, fresh } = await line.askWorker('job.open', { scope });
-  if (!fresh) return 'alreadyRunning';
-
-  const request = `post.info?postId=${encodeURIComponent(scope.postId)}`;
-  const answer = await callApi(line, jobId, request);
-  if (answer.kind === 'stopped') return 'stopped';
-  const result = interpret(answer, parseHtml);
-  await line.askWorker('job.deliver', { jobId, result });
-  return 'collected';
+): Promise<void> {
+  const { askWorker, runner } = line;
+  for (;;) {
+    const next = await askWorker('job.next', { jobId, runner });
+    if ('kind' in next) return;
+    const answer = await callApi(line, jobId, requestOf(next.step));
+    if (answer.kind === 'ended') return;
+    const found = interpret(next.step, answer, parseHtml);
+    await askWorker('job.deliver', { jobId, runner, key: next.key, found });
+  }
 }
 
 function interpret(
-  answer: Exclude<ApiResult, { kind: 'stopped' }>,
+  step: Step,
+  answer: Exclude<ApiResult, { kind: 'ended' }>,
   parseHtml: (html: string) => HtmlNode,
-): Collected {
+): Finding {
   switch (answer.kind) {
     case 'missing':
       return { kind: 'problem', code: 'gone', detail: answer.detail };
@@ -36,7 +38,7 @@ function interpret(
       return { kind: 'problem', code: answer.kind, detail: answer.detail };
     case 'ok':
       try {
-        return { kind: 'post', post: readPost(answer.json, parseHtml) };
+        return readAnswer(step, answer.json, parseHtml);
       } catch (error) {
         return { kind: 'problem', code: 'unreadable', detail: describeError(error) };
       }
