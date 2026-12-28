@@ -31,7 +31,8 @@
 
 - `listTagged` 與 `listSupporting` 的項目在 `body.items`，下一頁的完整網址在 `body.nextUrl`，沒有下一頁時為 `null`。`listCreator` 的項目在 `body.posts`。
 - `paginateCreator` 給的網址每頁 10 篇，列表的 `limit` 最大可到 300，因此可以大幅減少請求數。
-- 分頁網址裡的 `maxPublishedDatetime` 沒有時區，是日本時間。
+- 分頁網址裡的 `maxPublishedDatetime` 沒有時區，是日本時間。本專案假設它與 `maxId` 指向該頁最新的一篇，且頁面由新到舊排列。
+- 列表項目的 `isRestricted` 為 `true` 時表示沒有權限，本專案據此不再請求 `post.info`。
 - 列表項目沒有完整正文，需要再請求 `post.info`。
 
 ## 投稿
