@@ -29,7 +29,7 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         <p class="warning">{t('job.paused', { time: clock(pausedUntil - now) })}</p>
       )}
       {job.notes.map((note) => (
-        <p class="warning" key={note.code}>
+        <p class={note.code === 'leftOut' ? 'note' : 'warning'} key={note.code}>
           {noteText(note, t)}
         </p>
       ))}
@@ -43,8 +43,14 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         </ul>
       )}
       {counts.handed > 0 && <p class="note">{t('android.unconfirmed')}</p>}
+      {job.ready > 0 && <p>{t('job.ready', { count: String(job.ready) })}</p>}
 
       <div class="buttons">
+        {job.ready > 0 && (
+          <button type="button" class="primary" onClick={() => actions.start(job.id)}>
+            {t('job.start')}
+          </button>
+        )}
         {working && (
           <button type="button" onClick={() => actions.stop(job.id)}>
             {t('job.stop')}

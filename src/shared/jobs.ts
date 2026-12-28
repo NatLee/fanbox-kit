@@ -13,8 +13,11 @@ export type Collected =
  */
 export type ProblemCode = 'gone' | 'login' | 'unreadable' | 'gaveUp';
 
-/** locked: no permission. empty: the post contains no files. */
-export type NoteCode = ProblemCode | 'locked' | 'empty';
+/**
+ * locked: no permission. empty: the post contains no files. filtered: the post
+ * fails a filter, named in the detail. leftOut: this many files are not wanted.
+ */
+export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered' | 'leftOut';
 
 export interface Note {
   code: NoteCode;
@@ -33,6 +36,8 @@ export interface JobView {
   /** Started in a private window, where files that need a login may fail. */
   privateWindow: boolean;
   counts: Record<TaskState, number>;
+  /** Files that will be saved once the user starts it. */
+  ready: number;
   files: FileView[];
 }
 
@@ -62,5 +67,7 @@ export function isWorking(job: JobView): boolean {
 }
 
 export function needsAttention(job: JobView): boolean {
-  return job.collect === 'interrupted' || job.notes.length > 0 || job.counts.failed > 0;
+  // Files left out on purpose are worth a remark, not an alarm.
+  const notes = job.notes.some((note) => note.code !== 'leftOut');
+  return job.collect === 'interrupted' || notes || job.counts.failed > 0;
 }

@@ -47,9 +47,9 @@ for (const target of TARGETS) {
 test('the manifests declare only what each browser needs', () => {
   const chrome = manifestFor('chrome', '1.2.3');
   const firefox = manifestFor('firefox', '1.2.3');
-  assert.deepEqual(chrome.permissions, ['alarms', 'downloads', 'offscreen']);
+  assert.deepEqual(chrome.permissions, ['alarms', 'downloads', 'offscreen', 'storage']);
   assert.equal('host_permissions' in chrome, false);
-  assert.deepEqual(firefox.permissions, ['alarms', 'downloads']);
+  assert.deepEqual(firefox.permissions, ['alarms', 'downloads', 'storage']);
   assert.ok('browser_specific_settings' in firefox);
   assert.equal(firefox.browser_specific_settings?.gecko_android.strict_min_version, '142.0');
 });

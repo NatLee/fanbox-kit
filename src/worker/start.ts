@@ -1,6 +1,7 @@
 import { currentPlatform, ext } from '../shared/browser.ts';
 import type { Handlers } from '../shared/messages.ts';
 import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-office.ts';
+import { loadSettings } from '../shared/settings-store.ts';
 import { createBrowserSaver } from './browser-saver.ts';
 import { workerDuties, type Equipment } from './duties.ts';
 import { isPrivateJob } from './jobs.ts';
@@ -23,7 +24,7 @@ export function startWorker(localWorkshop: Handlers<'workshop'>): void {
   const resume = () => void equipment().then(({ saver }) => saver.wake(false));
 
   const version = () => ext.runtime.getManifest().version;
-  listen('worker', workerDuties(version, equipment), fromFanboxPage);
+  listen('worker', workerDuties(version, equipment, loadSettings), fromFanboxPage);
   // Only Android has a saving tab. On other platforms the browser saves files.
   const needTab = async () => {
     const { platform } = await equipment();

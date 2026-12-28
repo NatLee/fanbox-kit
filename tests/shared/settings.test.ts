@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DEFAULT_SETTINGS, readSettings, type Settings } from '../../src/shared/settings.ts';
+
+test('nothing stored gives the defaults', () => {
+  for (const stored of [undefined, null, 'x', 5, [], {}]) {
+    assert.deepEqual(readSettings(stored), DEFAULT_SETTINGS);
+  }
+});
+
+test('valid settings come back unchanged', () => {
+  const settings: Settings = {
+    version: 1,
+    contents: { images: 'reduced', attachments: false, cover: false },
+    naming: { images: '<post.id>', others: 'x/<file.name>' },
+    autoStart: false,
+    filter: {
+      fileType: { on: true, allowed: ['video', 'design'] },
+      fee: { on: true, free: false, paid: true, min: 100, max: 500 },
+      published: { on: true, from: '2026-01-01', until: '' },
+      postId: { on: true, from: '10', until: '20' },
+      title: { on: true, include: ['a', 'b'], exclude: ['c'] },
+      attachmentName: { on: true, include: [], exclude: ['d'] },
+    },
+  };
+  assert.deepEqual(readSettings(JSON.parse(JSON.stringify(settings))), settings);
+});
+
+test('one broken value does not spoil the others', () => {
+  const settings = readSettings({
+    contents: { images: 'huge', attachments: 'no', cover: false },
+    naming: { images: '<broken', others: '<post.id>' },
+    autoStart: 1,
+    filter: {
+      fileType: { on: true, allowed: ['image', 'virus', 7] },
+      fee: { on: true, min: -5, max: 'x' },
+      published: { on: true, from: 'yesterday', until: '2026-02-03' },
+      postId: { on: true, from: '12a', until: 34 },
+      title: { on: true, include: ['ok', '', {}, 'x'.repeat(999)], exclude: 'text' },
+    },
+  });
+  assert.deepEqual(settings.contents, { images: 'original', attachments: true, cover: false });
+  assert.equal(settings.naming.images, DEFAULT_SETTINGS.naming.images);
+  assert.equal(settings.naming.others, '<post.id>');
+  assert.equal(settings.autoStart, true);
+  assert.deepEqual(settings.filter.fileType, { on: true, allowed: ['image'] });
+  assert.deepEqual([settings.filter.fee.min, settings.filter.fee.max], [null, null]);
+  assert.deepEqual(settings.filter.published, { on: true, from: '', until: '2026-02-03' });
+  assert.deepEqual(settings.filter.postId, { on: true, from: '', until: '34' });
+  assert.deepEqual(settings.filter.title.include, ['ok', 'x'.repeat(200)]);
+  assert.deepEqual(settings.filter.title.exclude, []);
+});

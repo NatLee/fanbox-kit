@@ -6,8 +6,10 @@ import {
   clock,
   fileStatus,
   noteText,
+  selectionText,
   summarize,
 } from '../../src/page/ui/wording.ts';
+import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import type { FileView, JobView, Overview } from '../../src/shared/jobs.ts';
 
 const t = translator('en');
@@ -22,6 +24,7 @@ function job(change: Partial<JobView>): JobView {
     notes: [],
     privateWindow: false,
     counts: { ...none, canceled: 0 },
+    ready: 0,
     files: [],
     ...change,
   };
@@ -49,6 +52,27 @@ test('the capsule shows what is going on', () => {
   ]) {
     assert.equal(summarize(overview([bad]), 0, t), 'Something needs your attention');
   }
+});
+
+test('files waiting for the user are announced, left out files are no alarm', () => {
+  assert.equal(summarize(overview([job({ ready: 4 })]), 0, t), '4 files are ready to save');
+  const leftOut = job({ notes: [{ code: 'leftOut', detail: '2' }] });
+  assert.equal(summarize(overview([leftOut]), 0, t), null);
+});
+
+test('active settings that hold files back are named', () => {
+  assert.equal(selectionText(DEFAULT_SETTINGS, t), '');
+  const { filter, contents } = DEFAULT_SETTINGS;
+  const text = selectionText(
+    {
+      ...DEFAULT_SETTINGS,
+      contents: { ...contents, cover: false },
+      filter: { ...filter, title: { ...filter.title, on: true }, fee: { ...filter.fee, on: true } },
+    },
+    t,
+  );
+  assert.equal(text, 'Active filters: Price, Post title. Not saved: Cover image.');
+  assert.match(noteText({ code: 'filtered', detail: 'title' }, t), /“Post title”/);
 });
 
 test('reasons are spelled out', () => {

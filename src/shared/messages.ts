@@ -1,3 +1,4 @@
+import type { Post } from '../core/fanbox/post.ts';
 import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task } from '../core/plan/task.ts';
@@ -16,6 +17,7 @@ export interface Contract {
     'jobs.view': { ask: null; answer: Overview };
     'job.open': { ask: { scope: Scope }; answer: { jobId: number; fresh: boolean } };
     'job.deliver': { ask: { jobId: number; result: Collected }; answer: null };
+    'job.start': { ask: { jobId: number }; answer: null };
     'job.stop': { ask: { jobId: number }; answer: null };
     'job.retry': { ask: { jobId: number }; answer: null };
     'job.dismiss': { ask: { jobId: number }; answer: null };
@@ -25,6 +27,8 @@ export interface Contract {
     };
     'permit.settle': { ask: { ticket: string; outcome: ApiOutcome }; answer: Verdict };
     'saving.open': { ask: null; answer: null };
+    /** Gives a post that was read before, without asking Fanbox. */
+    'post.recall': { ask: { postId: string }; answer: Post | null };
   };
   /** The background, as seen by the saving tab on Android. */
   dispatch: {

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { readApiStatus, type Line, type RawAnswer } from '../../src/page/api-client.ts';
 import { collectPost, type PostScope } from '../../src/page/collect.ts';
+import { DEFAULT_SETTINGS } from '../../src/shared/settings.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { noHtml, postAnswer } from '../support/fanbox.ts';
-import { createWorker, direct, idleSaver, resetWorker } from '../support/worker.ts';
+import { createWorker, direct, idleSaver, resetWorker, stored } from '../support/worker.ts';
 import { createWorld, type World } from '../support/world.ts';
 
 const MINUTE = 60_000;
@@ -53,6 +54,50 @@ test('collects a post and plans its files', async () => {
   assert.equal(job.collect, 'collected');
   assert.equal(job.counts.waiting, 3);
   assert.deepEqual(job.notes, []);
+});
+
+test('names can be changed until saving begins, the filter cannot', async () => {
+  const naming = { images: '<file.index>', others: '<file.name>' };
+  stored.settings = { ...DEFAULT_SETTINGS, autoStart: false };
+  await runAll([collectPost(openTab([], () => good), post('501'), noHtml)]);
+  const [job] = (await askWorker('jobs.view', null)).jobs;
+  assert.deepEqual([job?.ready, job?.counts.waiting], [3, 0]);
+  assert.equal((await askWorker('job.open', { scope: post('501') })).fresh, false);
+
+  const contents = { images: 'none', attachments: false, cover: false } as const;
+  stored.settings = { ...stored.settings, naming, contents };
+  // Starting twice must not queue anything twice.
+  await askWorker('job.start', { jobId: job!.id });
+  await askWorker('job.start', { jobId: job!.id });
+  const [started] = (await askWorker('jobs.view', null)).jobs;
+  assert.equal(started?.ready, 0);
+  assert.deepEqual(started.files.map((item) => item.name), ['0.jpeg', '1.png', '2.png']);
+});
+
+test('a post that fails the filter is not saved, and the reason is given', async () => {
+  const { filter } = DEFAULT_SETTINGS;
+  const title = { on: true, include: ['mountain'], exclude: [] };
+  stored.settings = { ...DEFAULT_SETTINGS, filter: { ...filter, title } };
+  await runAll([collectPost(openTab([], () => good), post('501'), noHtml)]);
+  const [job] = (await askWorker('jobs.view', null)).jobs;
+  assert.deepEqual(job?.notes, [{ code: 'filtered', detail: 'title' }]);
+  assert.equal(job.files.length, 0);
+});
+
+test('tells how many files the settings left out', async () => {
+  const { filter } = DEFAULT_SETTINGS;
+  const fileType = { on: true, allowed: ['archive' as const] };
+  stored.settings = { ...DEFAULT_SETTINGS, filter: { ...filter, fileType } };
+  await runAll([collectPost(openTab([], () => good), post('501'), noHtml)]);
+  const [job] = (await askWorker('jobs.view', null)).jobs;
+  assert.deepEqual(job?.notes, [{ code: 'leftOut', detail: '2' }]);
+  assert.deepEqual(job.files.map((item) => item.kind), ['cover']);
+});
+
+test('remembers a post for the preview without asking Fanbox', async () => {
+  assert.equal(await askWorker('post.recall', { postId: '501' }), null);
+  await runAll([collectPost(openTab([], () => good), post('501'), noHtml)]);
+  assert.equal((await askWorker('post.recall', { postId: '501' }))?.title, 'Harbour sketches');
 });
 
 test('several tabs never request at the same time or too soon', async () => {

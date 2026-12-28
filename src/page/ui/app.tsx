@@ -1,27 +1,35 @@
 import { useState } from 'preact/hooks';
+import type { Post } from '../../core/fanbox/post.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
 import type { Overview } from '../../shared/jobs.ts';
 import { describeError } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
+import type { Settings } from '../../shared/settings.ts';
 import type { PostScope } from '../collect.ts';
 import { JobCard } from './job-card.tsx';
-import { placeLabel, scopeLabel, summarize } from './wording.ts';
+import { SettingsSection } from './settings-section.tsx';
+import { placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
 
 export interface Actions {
   toggle(): void;
   save(scope: PostScope): void;
+  start(jobId: number): void;
   stop(jobId: number): void;
   retry(jobId: number): void;
   dismiss(jobId: number): void;
   openSavingTab(): void;
+  changeSettings(settings: Settings): void;
 }
 
 interface AppProps {
   place: Place;
   open: boolean;
   overview: Overview | null;
+  /** Null until they were loaded. */
+  settings: Settings | null;
+  known: Post | null;
   problem: string;
   starting: boolean;
   t: Translate;
@@ -57,8 +65,10 @@ export function App(props: AppProps) {
   );
 }
 
-function Drawer({ place, overview, problem, starting, t, actions }: AppProps) {
+function Drawer(props: AppProps) {
+  const { place, overview, settings, known, problem, starting, t, actions } = props;
   const scopes = scopesAt(place);
+  const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
   const android = overview?.platform === 'firefox-android';
   const jobs = overview?.jobs ?? [];
   return (
@@ -82,6 +92,7 @@ function Drawer({ place, overview, problem, starting, t, actions }: AppProps) {
             <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
           ))}
         </ul>
+        {selection && <p class="note">{selection}</p>}
         {scopes.length > 0 && android && <p class="note">{t('android.limits')}</p>}
       </section>
       {jobs.length > 0 && overview && (
@@ -91,6 +102,15 @@ function Drawer({ place, overview, problem, starting, t, actions }: AppProps) {
             <JobCard key={job.id} {...{ job, overview, t, actions }} />
           ))}
         </section>
+      )}
+      {settings && overview && (
+        <SettingsSection
+          settings={settings}
+          platform={overview.platform}
+          known={known}
+          t={t}
+          onChange={actions.changeSettings}
+        />
       )}
       <StatusSection t={t} />
     </div>

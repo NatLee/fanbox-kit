@@ -1,4 +1,3 @@
-import { flatName } from '../core/naming/default-path.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
 import { carry, type Sink, type Tools } from './carry.ts';
 
@@ -49,7 +48,7 @@ export function createBench(tools: BenchTools) {
     const { task, claim } = next;
     const item: Item = {
       taskId: task.id,
-      name: flatName(task.path),
+      name: task.path.at(-1)!,
       state: 'moving',
       received: 0,
       total: task.size,

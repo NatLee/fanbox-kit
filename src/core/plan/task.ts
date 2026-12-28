@@ -37,6 +37,8 @@ export interface PlannedFile {
   urls: string[];
   /** Folder names followed by the file name. */
   path: string[];
+  /** The template gave the same path to an earlier file, so a number was added. */
+  renamed: boolean;
   size: number | null;
 }
 

@@ -1,6 +1,5 @@
 import { readFileStatus } from '../core/pacing/interrupts.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
-import { flatName } from '../core/naming/default-path.ts';
 import type { Task } from '../core/plan/task.ts';
 import { describeError, type AskParty } from '../shared/messages.ts';
 
@@ -83,7 +82,8 @@ export async function carry(
     const exact = length > 0 && !response.headers.get('Content-Encoding');
     if (exact) progress.total = length;
 
-    const name = flatName(task.path);
+    // On Android the path was planned as a single name.
+    const name = task.path.at(-1)!;
     try {
       sink = await tools.openSink(name);
     } catch (error) {

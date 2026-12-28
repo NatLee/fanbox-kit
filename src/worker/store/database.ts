@@ -2,6 +2,7 @@ import type { Post } from '../../core/fanbox/post.ts';
 import type { NewTask, Task, TaskState } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { CollectState, Note } from '../../shared/jobs.ts';
+import type { Selection } from '../../shared/settings.ts';
 
 export interface Job {
   id: number;
@@ -12,6 +13,15 @@ export interface Job {
   privateWindow: boolean;
   /** Last sign of life of the page that is collecting. */
   seenAt: number;
+  grabbedAt: number;
+  /** What to save, as it was set when the job began. */
+  selection: Selection;
+  /**
+   * Files get their names when saving begins, so the templates can still be
+   * changed until then. `ready` counts the files that wait for it.
+   */
+  saving: 'pending' | 'begun';
+  ready: number;
 }
 
 export interface StoredPost {
@@ -31,7 +41,7 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 1;
+const VERSION = 2;
 
 let connection: Promise<IDBDatabase> | null = null;
 
@@ -96,6 +106,17 @@ export class Tables {
     return result(this.#transaction.objectStore('tasks').index('job').getAll(jobId));
   }
 
+  /** In the order in which they were collected. */
+  postsOfJob(jobId: number): Promise<StoredPost[]> {
+    const range = IDBKeyRange.bound([jobId], [jobId, []]);
+    return result(this.#transaction.objectStore('posts').getAll(range));
+  }
+
+  /** The same post from any job, oldest job first. */
+  copiesOfPost(postId: string): Promise<StoredPost[]> {
+    return result(this.#transaction.objectStore('posts').index('post').getAll(postId));
+  }
+
   /** In the order in which they were planned. */
   tasksIn(state: TaskState, limit?: number): Promise<Task[]> {
     return result(this.#transaction.objectStore('tasks').index('state').getAll(state, limit));
@@ -131,8 +152,11 @@ function connect(): Promise<IDBDatabase> {
   const request = indexedDB.open(NAME, VERSION);
   request.onupgradeneeded = () => {
     const database = request.result;
+    // Nothing was released yet, so data of older layouts is simply dropped.
+    for (const name of [...database.objectStoreNames]) database.deleteObjectStore(name);
     database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
-    database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
+    const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
+    posts.createIndex('post', 'post.id');
     database.createObjectStore('meta', { keyPath: 'name' });
     const tasks = database.createObjectStore('tasks', { keyPath: 'id', autoIncrement: true });
     tasks.createIndex('job', 'jobId');

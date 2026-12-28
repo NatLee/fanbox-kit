@@ -9,12 +9,15 @@ import {
   type Verdict,
 } from '../core/pacing/permit.ts';
 import { FRESH_PACE, renewTask, type Pace } from '../core/pacing/shipment.ts';
-import { planFiles } from '../core/plan/files.ts';
+import type { Post } from '../core/fanbox/post.ts';
+import { planFiles, type PlanOptions } from '../core/plan/files.ts';
 import { isActive, isOpen, newTask, type Task, type TaskState } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
+import { rejectPost } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Collected, JobView, Overview } from '../shared/jobs.ts';
-import { transact, type Job } from './store/database.ts';
+import type { Selection } from '../shared/settings.ts';
+import { transact, type Job, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
 export const PERMIT = 'permit';
@@ -27,14 +30,18 @@ const FILES_SHOWN = 100;
 export function openJob(
   scope: Scope,
   privateWindow: boolean,
+  selection: Selection,
 ): Promise<{ jobId: number; fresh: boolean }> {
   return transact(['jobs', 'posts', 'tasks', 'meta'], 'readwrite', async (tables) => {
     const now = surroundings.now();
     for (const job of await tables.all('jobs')) {
       const tasks = await tables.tasksOfJob(job.id);
       const same = JSON.stringify(job.scope) === JSON.stringify(scope);
+      // Files that wait for the user to start saving count as well.
       const working =
-        tasks.some(isOpen) || (job.collect === 'collecting' && !isInterrupted(job, now));
+        job.ready > 0 ||
+        tasks.some(isOpen) ||
+        (job.collect === 'collecting' && !isInterrupted(job, now));
       if (same && working) return { jobId: job.id, fresh: false };
 
       const clean = job.notes.length === 0 && !tasks.some((task) => task.state === 'failed');
@@ -51,6 +58,10 @@ export function openJob(
       notes: [],
       privateWindow,
       seenAt: now,
+      grabbedAt: now,
+      selection,
+      saving: 'pending',
+      ready: 0,
     });
     return { jobId, fresh: true };
   });
@@ -89,8 +100,19 @@ export function settleRequest(ticket: string, outcome: ApiOutcome): Promise<Verd
   });
 }
 
-/** Stores what the page found and plans its files in the same step. */
-export function deliver(jobId: number, found: Collected): Promise<void> {
+/** How files are named and arranged, which is decided when saving begins. */
+export type Arrangement = Pick<PlanOptions, 'naming' | 'layout'>;
+
+/**
+ * Stores what the page found. With `begin`, its files are queued in the same
+ * step, so that a stop in between cannot separate the two.
+ */
+export function deliver(
+  jobId: number,
+  found: Collected,
+  arrangement: Arrangement,
+  begin: boolean,
+): Promise<void> {
   return transact(['jobs', 'posts', 'tasks', 'meta'], 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     // Stopped meanwhile, or delivered twice.
@@ -106,14 +128,55 @@ export function deliver(jobId: number, found: Collected): Promise<void> {
     }
 
     const { post } = found;
-    const files = planFiles(post);
-    for (const file of files) await tables.addTask(newTask(jobId, file));
-    await tables.put('posts', { jobId, order: 0, post });
+    const collected: Job = { ...job, title: post.title, collect: 'collected' };
+    const rejected = rejectPost(job.selection.filter, post);
+    if (rejected) {
+      const note = { code: 'filtered', detail: rejected } as const;
+      await tables.put('jobs', { ...collected, notes: [...job.notes, note] });
+      return;
+    }
 
+    await tables.put('posts', { jobId, order: 0, post });
+    const plan = planFiles(post, planOptions(job, arrangement), new Set());
     const notes = [...job.notes];
     if (!post.accessible) notes.push({ code: 'locked', detail: String(post.fee) });
-    else if (files.every((file) => file.kind === 'cover')) notes.push({ code: 'empty', detail: '' });
-    await tables.put('jobs', { ...job, title: post.title, collect: 'collected', notes });
+    else if (post.assets.length === 0) notes.push({ code: 'empty', detail: '' });
+    else if (plan.leftOut > 0) notes.push({ code: 'leftOut', detail: String(plan.leftOut) });
+    await tables.put('jobs', { ...collected, notes, ready: plan.files.length });
+    if (begin) await queueFiles(tables, jobId, arrangement);
+  });
+}
+
+/** Names the files of a collected job and queues them. */
+export function beginSaving(jobId: number, arrangement: Arrangement): Promise<void> {
+  return transact(['jobs', 'posts', 'tasks'], 'readwrite', (tables) =>
+    queueFiles(tables, jobId, arrangement),
+  );
+}
+
+async function queueFiles(
+  tables: Tables,
+  jobId: number,
+  arrangement: Arrangement,
+): Promise<void> {
+  const job = await tables.get('jobs', jobId);
+  if (!job || job.collect === 'collecting' || job.saving === 'begun') return;
+  const taken = new Set<string>();
+  for (const { post } of await tables.postsOfJob(jobId)) {
+    const { files } = planFiles(post, planOptions(job, arrangement), taken);
+    for (const file of files) await tables.addTask(newTask(jobId, file));
+  }
+  await tables.put('jobs', { ...job, saving: 'begun', ready: 0 });
+}
+
+function planOptions(job: Job, arrangement: Arrangement): PlanOptions {
+  return { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
+}
+
+/** A post we already know, for the preview of names. */
+export function recallPost(postId: string): Promise<Post | null> {
+  return transact(['posts'], 'readonly', async (tables) => {
+    return (await tables.copiesOfPost(postId)).at(-1)?.post ?? null;
   });
 }
 
@@ -192,6 +255,7 @@ function viewJob(job: Job, tasks: Task[], now: number): JobView {
     notes: job.notes,
     privateWindow: job.privateWindow,
     counts,
+    ready: job.ready,
     files: tasks.slice(0, FILES_SHOWN).map((task) => ({
       id: task.id,
       name: task.path.at(-1) ?? '',

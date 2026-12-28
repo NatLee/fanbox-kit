@@ -102,7 +102,7 @@ test('a clock that was set back does not block requests for days', () => {
 
 let nextId = 1;
 function task(change: Partial<Task> = {}): Task {
-  const file = { assetKey: 'k', kind: 'image', urls: ['u'], path: ['p'], size: null } as const;
+  const file = { assetKey: 'k', kind: 'image', renamed: false, size: null } as const;
   return { ...newTask(1, { ...file, urls: ['u'], path: ['p'] }), id: nextId++, ...change };
 }
 

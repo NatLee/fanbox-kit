@@ -1,5 +1,6 @@
 import type { TaskState } from '../../core/plan/task.ts';
 import type { Place, Scope } from '../../core/route/place.ts';
+import type { Filter, PostCondition } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isWorking,
@@ -9,6 +10,7 @@ import {
   type Note,
   type Overview,
 } from '../../shared/jobs.ts';
+import type { Settings } from '../../shared/settings.ts';
 
 export function placeLabel(place: Place, t: Translate): string {
   switch (place.kind) {
@@ -39,7 +41,11 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
   if (!overview) return null;
   const working = overview.jobs.filter(isWorking);
   const [current] = working;
-  if (!current) return overview.jobs.some(needsAttention) ? t('summary.attention') : null;
+  if (!current) {
+    const ready = overview.jobs.reduce((total, job) => total + job.ready, 0);
+    if (ready > 0) return t('summary.ready', { count: String(ready) });
+    return overview.jobs.some(needsAttention) ? t('summary.attention') : null;
+  }
 
   const pausedUntil =
     current.collect === 'collecting' ? overview.apiPausedUntil : overview.downloadsPausedUntil;
@@ -59,10 +65,35 @@ function sum(jobs: JobView[], wanted: (state: TaskState) => boolean): number {
     .reduce((total, [state, count]) => total + (wanted(state) ? count : 0), 0);
 }
 
-export function noteText(note: Note, t: Translate): string {
-  const text = t(`note.${note.code}`, { fee: note.detail });
-  const showDetail = note.detail !== '' && note.code !== 'locked';
-  return showDetail ? `${text} (${note.detail})` : text;
+export function noteText({ code, detail }: Note, t: Translate): string {
+  switch (code) {
+    case 'locked':
+      return t('note.locked', { fee: detail });
+    case 'leftOut':
+      return t('note.leftOut', { count: detail });
+    case 'filtered':
+      return t('note.filtered', { condition: t(`filter.${detail as PostCondition}`) });
+    default:
+      return detail === '' ? t(`note.${code}`) : `${t(`note.${code}`)} (${detail})`;
+  }
+}
+
+/** Names what will not be saved, so that a forgotten setting is noticed. */
+export function selectionText({ contents, filter }: Settings, t: Translate): string {
+  const active = (Object.keys(filter) as (keyof Filter)[]).filter((key) => filter[key].on);
+  const lines: string[] = [];
+  if (active.length > 0) {
+    const names = active.map((key) => t(`filter.${key}`)).join(t('list.joint'));
+    lines.push(t('selection.filter', { names }));
+  }
+  const missing: string[] = [];
+  if (contents.images === 'none') missing.push(t('contents.images'));
+  if (!contents.attachments) missing.push(t('contents.attachments'));
+  if (!contents.cover) missing.push(t('contents.cover'));
+  if (missing.length > 0) {
+    lines.push(t('selection.without', { names: missing.join(t('list.joint')) }));
+  }
+  return lines.join(' ');
 }
 
 export function fileStatus(file: FileView, now: number, t: Translate): string {

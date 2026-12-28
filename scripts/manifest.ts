@@ -40,13 +40,13 @@ export function manifestFor(target: Target, version: string) {
       ...common,
       minimum_chrome_version: MINIMUM.chrome,
       background: { service_worker: 'worker.js' },
-      permissions: ['alarms', 'downloads', 'offscreen'],
+      permissions: ['alarms', 'downloads', 'offscreen', 'storage'],
     };
   }
   return {
     ...common,
     background: { scripts: ['worker.js'] },
-    permissions: ['alarms', 'downloads'],
+    permissions: ['alarms', 'downloads', 'storage'],
     // On Android the extension fetches the files itself.
     host_permissions: ['https://*.fanbox.cc/*', 'https://*.pximg.net/*'],
     browser_specific_settings: {
