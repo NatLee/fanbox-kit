@@ -1,0 +1,27 @@
+{
+  "name": "fanboxkit",
+  "version": "0.1.0",
+  "description": "Browser extension that saves the Pixiv Fanbox posts you have access to.",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "build": "node scripts/build.ts",
+    "package": "node scripts/package.ts"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "typescript": "7.1.2"
+  }
+}
