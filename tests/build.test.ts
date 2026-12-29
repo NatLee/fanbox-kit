@@ -32,6 +32,12 @@ for (const target of TARGETS) {
     }
   });
 
+  test(`${target}: the panel carries its portrait without a network request`, async () => {
+    const page = await readFile(join(folder, target, 'page.js'), 'utf8');
+    const portrait = await readFile(join(import.meta.dirname, '../src/page/ui/illustrator.webp'));
+    assert.ok(page.includes(`data:image/webp;base64,${portrait.toString('base64')}`));
+  });
+
   test(`${target}: every manifest text is translated`, async () => {
     const manifest = await readFile(join(folder, target, 'manifest.json'), 'utf8');
     const keys = [...manifest.matchAll(/__MSG_(\w+)__/g)].map((match) => match[1]!);

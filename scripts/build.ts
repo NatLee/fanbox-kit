@@ -31,7 +31,7 @@ export async function buildTarget(target: Target, outDir: string): Promise<void>
       charset: 'utf8',
       jsx: 'automatic',
       jsxImportSource: 'preact',
-      loader: { '.css': 'text' },
+      loader: { '.css': 'text', '.webp': 'dataurl' },
       define: { BUILD_TARGET: JSON.stringify(target) },
       logLevel: 'warning',
     }),

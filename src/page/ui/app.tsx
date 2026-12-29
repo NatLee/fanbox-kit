@@ -9,9 +9,9 @@ import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../s
 import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
-import { Coast, Tide } from './coast.tsx';
+import { Artist, SpeedLines } from './art.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
-import { Brand, FolderArt, Icon } from './icon.tsx';
+import { Brand, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
 import { Part, Tabs, type Tab } from './tabs.tsx';
@@ -94,7 +94,7 @@ export function App(props: AppProps) {
       aria-label={`${t('panel.open')} – ${label}`}
       onClick={actions.toggle}
     >
-      <Icon name="jobs" size={19} />
+      <Artist />
       <span>{label}</span>
     </button>
   );
@@ -165,7 +165,7 @@ function Drawer(props: AppProps & { progress: string | null }) {
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
           {jobs.length === 0 && overview && (
             <div class="empty">
-              <FolderArt />
+              <Artist />
               <h2>{t('panel.emptyJobs')}</h2>
               <p class="note">{t('panel.noJobs')}</p>
               <button type="button" onClick={() => actions.show('here')}>
@@ -205,7 +205,7 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
     <section class="current">
       {scopes.length === 0 && (
         <div class="empty">
-          <FolderArt />
+          <Artist />
           <p>{t('panel.nothingHere')}</p>
         </div>
       )}
@@ -283,7 +283,7 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
   return (
     <div class="saving-state">
       <div class="quota" role="group" aria-label={label}>
-        <Tide />
+        <SpeedLines />
         <div class="quota-gauge" aria-hidden="true">
           {percent === null ? (
             <Icon name="meter" size={26} />
@@ -391,11 +391,11 @@ function CreatorRow(props: {
   return (
     <li class="batch">
       <div class="batch-banner">
-        <Coast />
         <div>
           <span>{t('creator.batch')}</span>
           <h2>@{scope.creatorId}</h2>
         </div>
+        <Artist />
       </div>
       <form
         onSubmit={(event) => {

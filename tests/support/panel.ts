@@ -21,6 +21,7 @@ async function loadPanel() {
     format: 'esm',
     jsx: 'automatic',
     jsxImportSource: 'preact',
+    loader: { '.webp': 'dataurl' },
     define: { BUILD_TARGET: '"chrome"' },
   });
   const code = Buffer.from(outputFiles[0]!.contents).toString('base64');

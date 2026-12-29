@@ -47,6 +47,8 @@ for (const [theme, selector] of [
     }
     assert.ok(contrast(palette['on-accent']!, palette['accent']!) >= 4.5);
     assert.ok(contrast(palette['on-accent']!, palette['accent-hover']!) >= 4.5);
+    assert.ok(contrast(palette['on-sun']!, palette['sun']!) >= 4.5);
+    assert.ok(contrast(palette['on-sun']!, palette['sun-hover']!) >= 4.5);
     assert.ok(contrast(palette['bar']!, palette['line']!) >= 3);
   });
 
@@ -56,7 +58,7 @@ for (const [theme, selector] of [
       ['accent', 'tint'],
       ['pending', 'pending-bg'],
       ['alert', 'danger-bg'],
-      ['blue', 'blue-bg'],
+      ['active', 'active-bg'],
     ] as const) {
       const ratio = contrast(palette[text]!, palette[background]!);
       assert.ok(ratio >= 4.5, `${text} on ${background}: ${ratio.toFixed(2)}`);

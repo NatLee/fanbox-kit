@@ -57,54 +57,31 @@ export function Icon({ name, size = 18 }: { name: SymbolName; size?: number }) {
   );
 }
 
-/** The same toolbox as the extension icon, drawn at the panel's scale. */
+/** The extension's toolbox with the artist's cat ears and star pin. */
 export function Brand() {
   return (
-    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="#0f766e" />
-      <rect
-        x="12"
-        y="7.5"
-        width="8"
-        height="8"
-        rx="2"
-        stroke="white"
-        stroke-width="2.5"
-        fill="none"
-      />
-      <rect x="6" y="12" width="20" height="14" rx="2.5" fill="white" />
-      <path d="M14.5 14.5h3V19h3L16 24l-4.5-5h3z" fill="#0f766e" />
-    </svg>
-  );
-}
-
-/** A folder of illustrated sheets for creator batches and the empty queue. */
-export function FolderArt() {
-  return (
-    <svg class="folder-art" viewBox="0 0 140 102" width="130" height="95" aria-hidden="true">
-      <g transform="rotate(-8 70 50)">
-        <path fill="#369e91" d="M28 37q0-6 6-6h20l8 8h39q5 0 5 5v39H28z" />
-        <g transform="rotate(15 78 42)">
-          <rect x="50" y="13" width="54" height="62" rx="6" fill="#fffaf2" />
-          <rect x="55" y="18" width="44" height="35" rx="3" fill="#b5e6df" />
-          <circle cx="87" cy="28" r="6" fill="#ffb66f" />
-          <path d="M55 44l15-13 12 12 8-6 9 7v9H55z" fill="#4ea698" />
-        </g>
-        <path d="M34 47h73q5 0 4 6l-6 28q-1 5-6 5H34q-5 0-5-5l-2-28q0-6 7-6" fill="#88d6c6" />
-        <path d="M29 50h76q5 0 4 6l-5 25q-1 5-6 5H35q-5 0-5-5z" fill="#b8eee1" />
-        <path
-          d="M68 58v18m-8-8 8 8 8-8"
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+      <g stroke="#442517" stroke-width="2" stroke-linejoin="round">
+        <path fill="#542b18" d="M3 18 4 4q0-2 2-1l10 8h4l10-8q2-1 2 1l1 14z" />
+        <path stroke="none" fill="#ff821b" d="M6 7l6 5H6zm24 0-6 5h6z" />
+        <rect
+          x="13"
+          y="6"
+          width="10"
+          height="11"
+          rx="3"
           fill="none"
-          stroke="#126459"
-          stroke-width="4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          stroke="var(--ink)"
+          stroke-width="2.5"
+        />
+        <rect x="2" y="11" width="32" height="22" rx="6" fill="#ffbc2b" />
+        <path d="M16 15h4v7h4l-6 7-6-7h4z" stroke="none" fill="#442517" />
+        <path
+          d="m30 6 1.4 4.5L36 12l-4.6 1.5L30 18l-1.5-4.5L24 12l4.5-1.5z"
+          stroke-width="1.2"
+          fill="#ffdc5c"
         />
       </g>
-      <path
-        fill="#ffc779"
-        d="M27 12l2 7 7 2-7 2-2 7-2-7-7-2 7-2z M117 64l1.7 5.3L124 71l-5.3 1.7L117 78l-1.7-5.3L110 71l5.3-1.7z"
-      />
     </svg>
   );
 }

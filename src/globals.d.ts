@@ -6,3 +6,9 @@ declare module '*.css' {
   const text: string;
   export default text;
 }
+
+/** WebP artwork is bundled as a data URL. */
+declare module '*.webp' {
+  const url: string;
+  export default url;
+}
