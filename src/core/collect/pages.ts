@@ -21,6 +21,11 @@ export function pageSize(request: string): number {
   return Number(PAGE_SIZE.exec(request)?.[2] ?? 0);
 }
 
+/** A pinned post may predate the last page, regardless of the page cursor. */
+export function includesPinned(request: string): boolean {
+  return /[?&]withPinned=(?:true|1)(&|$)/.test(request);
+}
+
 /**
  * Chooses which pages of a creator to ask for. Pages that lie completely
  * outside the publication dates are left out, the others are joined into few
@@ -33,8 +38,7 @@ export function planPages(requests: string[], published: Published): PageStep[] 
     const request = requests[index]!;
     // A pinned post can be much older than the other posts on the first page.
     // Keep this page separate because pinned posts may also affect its length.
-    const pinned = /[?&]withPinned=(?:true|1)(&|$)/.test(request);
-    if (pinned && (newest === null || newest >= start)) return { request, size: 0 };
+    if (includesPinned(request) && (newest === null || newest >= start)) return { request, size: 0 };
     // Pages run from new to old, and each address names its newest post.
     const nextNewest = times[index + 1] ?? -Infinity;
     if (newest !== null && (newest < start || nextNewest >= end)) return null;

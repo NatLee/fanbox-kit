@@ -37,15 +37,15 @@ const SHORTEST_NAP_MS = 250;
  */
 export async function callApi(
   line: Line,
-  jobId: number,
+  jobId: number | null,
   request: string,
-  restart?: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<ApiResult> {
   const { runner } = line;
   let detail = '';
   for (;;) {
     // Allow an issued permit to finish, but never ask for another on a stale step.
-    if (restart?.aborted) return { kind: 'ended' };
+    if (signal?.aborted) return { kind: 'ended' };
     const permit = await line.askWorker('permit.request', { jobId, runner, request });
     switch (permit.kind) {
       case 'ended':

@@ -9,8 +9,10 @@ import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../s
 import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
+import type { FirstPost } from '../first-post.ts';
 import { Artist, SpeedLines } from './art.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
+import { FirstPostDate } from './first-post-date.tsx';
 import { Brand, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
@@ -36,6 +38,7 @@ export interface OpenQuestion {
 export interface Actions {
   toggle(): void;
   show(tab: Tab): void;
+  firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
   save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
@@ -454,6 +457,12 @@ function CreatorRow(props: {
             </div>
           </div>
           <PublicationDates key={reset} value={published} onChange={choose} t={t} />
+          <FirstPostDate
+            creatorId={scope.creatorId}
+            lookup={actions.firstPost}
+            t={t}
+            useDate={(from) => choose({ from, until: published.until })}
+          />
           <p class="note">{t('range.help')}</p>
           <div class="content-options">
             <Toggle

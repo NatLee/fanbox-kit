@@ -89,15 +89,20 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     'importSettings',
     'resetSettings',
   ] as const;
-  const actions = {
-    ...Object.fromEntries(names.map((name) => [name, note(name)])),
+  const recorded = Object.fromEntries(names.map((name) => [name, note(name)])) as Record<
+    (typeof names)[number],
+    ReturnType<typeof note>
+  >;
+  const actions: Actions = {
+    ...recorded,
     toggle() {
       calls.push('toggle');
       update({ open: !props.open });
     },
     show: (tab) => update({ tab }),
+    firstPost: async () => ({ kind: 'empty' }),
     changeSettings: (settings) => update({ settings }),
-  } as Actions;
+  };
 
   const props: AppProps = {
     place: { kind: 'post', creatorId: 'miravale', postId: '501' },

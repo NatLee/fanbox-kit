@@ -87,22 +87,27 @@ export function nextStep(
   });
 }
 
+/** A first-post lookup takes one turn at a time without creating a job. */
+const LOOKUP = 'first-post';
+
 export function requestForJob(
-  jobId: number,
+  jobId: number | null,
   runnerId: string,
   request: string,
 ): Promise<PermitAnswer | { kind: 'ended' }> {
   return transact(['jobs', 'meta'], 'readwrite', async (tables) => {
-    const job = await tables.get('jobs', jobId);
-    if (!job || !isRunning(job, runnerId)) return { kind: 'ended' };
-    await showLife(tables, job);
-
     const now = surroundings.now();
-    if (!goesFirst(job, await tables.all('jobs'), now)) {
-      return { kind: 'wait', until: now + YIELD_MS };
+    if (jobId !== null) {
+      const job = await tables.get('jobs', jobId);
+      if (!job || !isRunning(job, runnerId)) return { kind: 'ended' };
+      await showLife(tables, job);
+      if (!goesFirst(job, await tables.all('jobs'), now)) {
+        return { kind: 'wait', until: now + YIELD_MS };
+      }
     }
     const before = await tables.single<PermitState>(PERMIT, FRESH_PERMIT);
-    const key = requestPrefix(jobId) + request;
+    if (jobId === null && before.cooling && before.nextAt > now) return { kind: 'ended' };
+    const key = jobId === null ? LOOKUP : requestPrefix(jobId) + request;
     const { state, answer } = requestPermit(before, key, surroundings.token(), now);
     await tables.setSingle(PERMIT, state);
     return answer;
@@ -124,8 +129,10 @@ export function settleRequest(
       surroundings.random(),
       intervalMs,
     );
-    await tables.setSingle(PERMIT, state);
-    return verdict;
+    // A failed lookup returns to the user. The global cooldown stays in effect.
+    const lookup = before.holder?.ticket === ticket && before.holder.request === LOOKUP;
+    await tables.setSingle(PERMIT, lookup ? forgetRequests(state, LOOKUP) : state);
+    return lookup && verdict === 'retry' ? 'giveUp' : verdict;
   });
 }
 

@@ -357,6 +357,29 @@ test('the language changes at once', () => {
   assert.ok(!text().includes('Account protection'));
 });
 
+test('first post lookup only fills the local start day when explicitly applied', async () => {
+  const { button, props, field, text, calls, visible } = openPanel({});
+  props.actions.firstPost = async (id) => {
+    assert.equal(id, 'miravale');
+    return { kind: 'found', postId: '101', publishedAt: new Date(2019, 5, 2, 0, 15).getTime() };
+  };
+  field(en('range.until')).enter('2024-01-01');
+  await redrawn();
+  button(en('first.lookup')).fire('click');
+  await redrawn();
+  assert.match(text(), /First post · 2019-06-02/);
+  const [form] = visible((node) => node.localName === 'form');
+  assert.ok(form);
+  assert.ok(form.textContent.includes('2024-01-01'));
+  assert.ok(!form.all((node) => node.get('type') === 'submit')[0]!.textContent.includes('2019'));
+  button(en('first.apply')).fire('click');
+  await redrawn();
+  const submit = form.all((node) => node.get('type') === 'submit')[0]!;
+  assert.match(submit.textContent, /2019-06-02.*2024-01-01/);
+  assert.deepEqual(calls, []);
+  assert.equal(props.settings?.filter.published.from, '');
+});
+
 test('a post can start its own creator batch with dates for this job alone', async () => {
   const { props, visible, field, button, update } = openPanel({});
   const targets: JobTarget[] = [];

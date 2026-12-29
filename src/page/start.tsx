@@ -24,6 +24,7 @@ import { loadSettings, storeSettings, watchSettings } from '../shared/settings-s
 import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
 import { collectJob } from './collect.ts';
+import { findFirstPost } from './first-post.ts';
 import { collectHistory, importHistory, offerFile } from './history-file.ts';
 import { App, type Actions, type OpenQuestion } from './ui/app.tsx';
 import { createIsland } from './ui/island.ts';
@@ -225,6 +226,7 @@ export function startPage(): void {
       );
     },
     show: goTo,
+    firstPost: (creatorId, signal) => findFirstPost(line, creatorId, signal),
     save(target) {
       if (target.scope.kind === 'following') {
         // This can mean thousands of requests.

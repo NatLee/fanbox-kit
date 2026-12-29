@@ -374,6 +374,10 @@ button.icon-button {
 .presets button:hover:enabled { border-color: var(--edge); }
 .presets [aria-pressed='true'] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-raised); }
 .creator > .note { margin-top: -3px; font-size: var(--caption); }
+.first-post { margin-top: -3px; }
+.first-post button, .first-post a { color: var(--accent); }
+.first-post a { display: inline-flex; align-items: center; gap: 5px; font-size: var(--small); }
+.first-post .note { flex: 1 1 130px; font-size: var(--caption); }
 .content-options { display: grid; gap: 8px; border-top: 1px solid var(--line); padding: 10px 0 4px; }
 .content-options .toggle { font-weight: 650; }
 .content-list { gap: 5px 12px; }

@@ -92,6 +92,8 @@ Start with a creator who has few posts. "Every creator you follow" can take thou
 3. To save everything you can access in that period, select **Include all content for this job**. This ignores other filters and includes original images, attachments, covers, text, links and comments. Reading comments takes extra time. Leave it off to use your saved content preferences and other filters.
 4. Check the dates on the **Save posts** button before pressing it. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.
 
+Choose **Find first post** to check the earliest post Fanbox currently lists, including restricted posts with a visible date. This reads the page index, the last page and any page with pinned posts. It downloads no files. Click the date to open the post or choose **Use as start date** to keep the current end date and fill in the start. **All dates** works without a lookup.
+
 The panel starts with any dates enabled in Settings. Changes here leave your settings intact and stay with this job if you resume it. Download history, daily limits and request intervals still apply.
 
 ## File name templates

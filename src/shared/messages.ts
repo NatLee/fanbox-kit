@@ -35,7 +35,8 @@ export interface Contract {
     'job.retry': { ask: { jobId: number }; answer: null };
     'job.dismiss': { ask: { jobId: number }; answer: null };
     'permit.request': {
-      ask: { jobId: number; runner: string; request: string };
+      /** Null for a one-off first-post lookup, which has no download job. */
+      ask: { jobId: number | null; runner: string; request: string };
       answer: PermitAnswer | { kind: 'ended' };
     };
     'permit.settle': { ask: { ticket: string; outcome: ApiOutcome }; answer: Verdict };

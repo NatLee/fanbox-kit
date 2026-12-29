@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import type { Scope } from '../../src/core/route/place.ts';
 import { readApiStatus, type Line, type RawAnswer } from '../../src/page/api-client.ts';
 import { collectJob } from '../../src/page/collect.ts';
+import { findFirstPost } from '../../src/page/first-post.ts';
 import type { JobView } from '../../src/shared/jobs.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { noHtml, postAnswer } from '../support/fanbox.ts';
@@ -68,6 +69,104 @@ async function runAll<T>(work: Promise<T>[]): Promise<T[]> {
 async function newest(): Promise<JobView> {
   return (await askWorker('jobs.view', null)).jobs[0]!;
 }
+
+test('first post lookup compares the original tail and pinned page without a download job', async () => {
+  const logged: Log = [];
+  const line = openTab(logged, () => good);
+  const calls: string[] = [];
+  const send = line.send;
+  const pages = Array.from(
+    { length: 35 },
+    (_, i) => `https://api.fanbox.cc/post.listCreator?creatorId=mira&page=${i + 1}&limit=10`,
+  );
+  pages[0] += '&withPinned=true';
+  const pinned = [
+    { id: '88', publishedDatetime: '2026-04-22T11:00:00+09:00' },
+    { id: '1', publishedDatetime: '2018-12-01T00:15:00+09:00', isPinned: true },
+  ];
+  const tail = [
+    { id: '5', publishedDatetime: '2020-06-02T08:00:00Z' },
+    { id: '2', publishedDatetime: '2019-01-01T00:00:00Z', isRestricted: true },
+  ];
+  line.send = async (request, ticket) => {
+    calls.push(request);
+    const response = await send(request, ticket);
+    const body = request.startsWith('post.paginateCreator')
+      ? { pageUrls: pages }
+      : { posts: request.includes('withPinned') ? pinned : tail };
+    return { ...response, json: { body } };
+  };
+  const [oldest] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+  assert.deepEqual(oldest, {
+    kind: 'found',
+    postId: '1',
+    publishedAt: Date.parse('2018-12-01T00:15:00+09:00'),
+  });
+  assert.deepEqual(calls, [
+    'post.paginateCreator?creatorId=mira',
+    pages[34]!.slice('https://api.fanbox.cc/'.length),
+    pages[0]!.slice('https://api.fanbox.cc/'.length),
+  ]);
+  assert.equal((await askWorker('jobs.view', null)).jobs.length, 0);
+  for (let i = 1; i < logged.length; i++) {
+    assert.ok(logged[i]!.start - logged[i - 1]!.end >= 3_000);
+  }
+});
+
+test('one pinned page is read once and its earliest actual date wins', async () => {
+  const log: Log = [];
+  const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira&withPinned=true';
+  const posts = [
+    { id: '38', publishedDatetime: '2026-01-01T01:00:00Z', isPinned: true },
+    { id: '15', publishedDatetime: '2023-01-02T01:00:00Z', isRestricted: true },
+    { id: '42', publishedDatetime: '2025-02-01T01:00:00Z' },
+  ];
+  const line = openTab(log, (n) => ({
+    ...good,
+    json: { body: n === 1 ? { pageUrls: [page] } : { posts } },
+  }));
+  const [oldest] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+  assert.deepEqual(oldest, {
+    kind: 'found',
+    postId: '15',
+    publishedAt: Date.parse(posts[1]!.publishedDatetime),
+  });
+  assert.equal(log.length, 2);
+});
+
+test('cancelling an in-flight date lookup prevents the next page request', async () => {
+  const log: Log = [];
+  const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira';
+  const line = openTab(log, () => ({ ...good, json: { body: { pageUrls: [page] } } }));
+  const controller = new AbortController();
+  const lookup = findFirstPost(line, 'mira', controller.signal);
+  await world.runUntil(() => log.length === 1);
+  controller.abort();
+  await runAll([lookup]);
+  assert.equal(log.length, 1);
+  assert.equal((await askWorker('jobs.view', null)).jobs.length, 0);
+});
+
+test('date lookup does not guess on bad data, download anything or bypass a cooldown', async () => {
+  const log: Log = [];
+  const signal = new AbortController().signal;
+  const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira';
+  const empty = openTab(log, () => ({ ...good, json: { body: { pageUrls: [] } } }));
+  assert.deepEqual(await runAll([findFirstPost(empty, 'mira', signal)]), [{ kind: 'empty' }]);
+  const broken = openTab(log, (n) => ({
+    ...good,
+    json: { body: n === 1 ? { pageUrls: [page] } : { posts: [{ id: '1' }] } },
+  }));
+  assert.deepEqual(await runAll([findFirstPost(broken, 'mira', signal)]), [{ kind: 'unavailable' }]);
+  const failed = openTab(log, () => bad);
+  assert.deepEqual(await runAll([findFirstPost(failed, 'mira', signal)]), [{ kind: 'unavailable' }]);
+  const count = log.length;
+  assert.deepEqual(await findFirstPost(empty, 'mira', signal), { kind: 'unavailable' });
+  assert.equal(log.length, count);
+  const normal = openTab(log, () => good);
+  await runAll([save(normal, post('501'))]);
+  assert.ok(log.at(-1)!.start - log.at(-2)!.end >= 5 * MINUTE);
+});
 
 test('requests keep the interval the user chose, but never less than the floor', async () => {
   for (const [apiSeconds, least] of [
