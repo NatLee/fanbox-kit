@@ -135,6 +135,11 @@ export async function forgetAttempts(tables: Tables, jobId: number): Promise<voi
   await tables.setSingle(PERMIT, forgetRequests(permit, requestPrefix(jobId)));
 }
 
+/** An in-flight request can finish during a manual pause, until a failure takes priority. */
+function acceptsResult(job: Job): boolean {
+  return job.collect === 'collecting' || (job.collect === 'paused' && job.pause?.code === 'user');
+}
+
 /**
  * Stores what the page found out about one step, together with the steps that
  * follow from it. Once nothing is left, `begin` decides whether saving starts.
@@ -150,10 +155,7 @@ export function deliver(
 ): Promise<boolean> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
-    // A request already in flight may finish while manual pause blocks the next one.
-    if (!job || job.runner?.id !== runnerId) return false;
-    const paused = job.pause?.code === 'user';
-    if (job.collect !== 'collecting' && !paused) return false;
+    if (!job || job.runner?.id !== runnerId || !acceptsResult(job)) return false;
     let queued = false;
     job.seenAt = surroundings.now();
 
@@ -165,7 +167,8 @@ export function deliver(
       (await tables.countOfJob('steps', jobId)) +
       (await tables.countFinds(jobId, 'open')) +
       (await tables.countFinds(jobId, 'comments'));
-    if (open === 0 && (job.collect === 'collecting' || job.pause?.code === 'user')) {
+    if (open === 0 && acceptsResult(job)) {
+      const paused = job.collect === 'paused';
       job.collect = 'collected';
       job.pause = null;
       await forgetAttempts(tables, jobId);
@@ -203,7 +206,10 @@ async function settlePost(
     const { creatorId, title } = find;
     const subject = single ? null : { creatorId, postId, title };
     await tables.addNote({ jobId: job.id, code, detail, subject });
-    if (single) job.collect = 'failed';
+    if (single) {
+      job.collect = 'failed';
+      job.pause = null;
+    }
   } else if (found.kind === 'post') {
     const { post } = found;
     job.strikes = 0;

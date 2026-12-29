@@ -79,6 +79,16 @@ test('what the user stops is no news to them', async () => {
   assert.deepEqual(await takeNotices(), []);
 });
 
+test('a single post that fails during a manual pause still needs attention', async () => {
+  const { jobId, deliver } = await openPost(askWorker);
+  await askWorker('job.pauseReading', { jobId });
+  await deliver({ kind: 'problem', code: 'login', detail: '' });
+  const [job] = (await askWorker('jobs.view', null)).jobs;
+  assert.equal(job?.collect, 'failed');
+  assert.equal(job.pause, null);
+  assert.deepEqual(await takeNotices(), [{ kind: 'attention' }]);
+});
+
 test('tells about a post that cannot be read, and about the daily limit', async () => {
   const { deliver } = await openPost(askWorker);
   await deliver({ kind: 'problem', code: 'login', detail: '' });
