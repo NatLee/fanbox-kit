@@ -81,7 +81,15 @@ Keep a Fanbox tab open while posts are being read. Downloads go on without it.
 | `Alt+Shift+K` | Open or close the panel |
 | `Alt+Shift+S` | Save the current post |
 
-You can change both in the browser's shortcut settings. Clicking the extension's icon opens the panel, too.
+You can change both in the browser's shortcut settings. Click the **FanboxKit toolbar icon** on any site to open the settings tab. Changes save automatically in this browser and sync to the settings in the Fanbox panel. Use the button at the bottom right on Fanbox to start downloads or view jobs.
+
+### Original images, ZIP files and other attachments
+
+In **What to save**, choose an image size and enable **Attachments**. Full-size images and attachments are on by default. Attachments include ZIP, PSD, PDF, audio, video and images uploaded as files. You can save a list of external links. The extension does not download files from those sites.
+
+Choose images, videos, audio, archives, design files and other formats under **Filters → File type**. If filtering is on, make sure **Archives** is selected and check any attachment name conditions.
+
+**Downloads → Pack files into ZIP archives** controls whether to bundle your selections. You can download the creator’s ZIP files with this option off. With it on, each original ZIP stays intact inside the new archive. Files over the size limit are saved separately.
 
 Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
 

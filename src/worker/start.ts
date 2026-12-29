@@ -43,7 +43,9 @@ export function startWorker(
       abilities: readAbilities,
       onNews,
     }),
-    fromFanboxPage,
+    (sender) =>
+      fromFanboxPage(sender) ||
+      (fromOwnPage(sender) && sender.url === ext.runtime.getURL('options.html')),
   );
   const rules = async () => savingRules(await loadSettings());
   const dispatch = dispatchDuties(
@@ -73,7 +75,7 @@ export function startWorker(
     if (command === SAVE_POST && tab) void tellPage(tab, 'post.save');
   });
   watchNotifications();
-  ext.action.onClicked.addListener((tab) => void tellPage(tab, 'panel.toggle'));
+  ext.action.onClicked.addListener(() => void ext.runtime.openOptionsPage());
 
   async function prepare(): Promise<Equipment> {
     const platform = await currentPlatform();

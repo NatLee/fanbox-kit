@@ -4,18 +4,18 @@ import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
-import { extensionAlive } from '../../shared/browser.ts';
 import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../shared/jobs.ts';
-import { describeError, type Abilities } from '../../shared/messages.ts';
-import { ask } from '../../shared/post-office.ts';
+import type { Abilities } from '../../shared/messages.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
 import type { FirstPost } from '../first-post.ts';
+import type { SettingsActions } from '../settings-editor.ts';
 import { Artist, SpeedLines } from './art.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
 import { FirstPostDate } from './first-post-date.tsx';
 import { Brand, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
+import { StatusSection } from './status-section.tsx';
 import { Part, Tabs, type Tab } from './tabs.tsx';
 import {
   byteText,
@@ -35,7 +35,7 @@ export interface OpenQuestion {
   target: JobTarget;
 }
 
-export interface Actions {
+export interface Actions extends SettingsActions {
   toggle(): void;
   show(tab: Tab): void;
   firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
@@ -54,13 +54,6 @@ export interface Actions {
   continueSaving(): void;
   /** Null: all files of the job that were skipped. */
   saveAgain(jobId: number, taskId: number | null): void;
-  exportHistory(): void;
-  importHistory(file: File): void;
-  clearHistory(): void;
-  changeSettings(settings: Settings): void;
-  exportSettings(): void;
-  importSettings(file: File): void;
-  resetSettings(): void;
 }
 
 export interface AppProps {
@@ -508,43 +501,6 @@ function StartQuestion(props: { question: OpenQuestion; t: Translate; actions: A
       </button>
     </Question>
   );
-}
-
-function StatusSection({ t }: { t: Translate }) {
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState('');
-
-  const check = async () => {
-    setBusy(true);
-    setResult(t('status.checking'));
-    setResult(await checkStatus(t));
-    setBusy(false);
-  };
-
-  return (
-    <section class="status">
-      <h2>
-        <Icon name="pulse" />
-        {t('status.title')}
-      </h2>
-      <button type="button" disabled={busy} onClick={() => void check()}>
-        {t('status.check')}
-      </button>
-      <p class="note" role="status">
-        {result}
-      </p>
-    </section>
-  );
-}
-
-async function checkStatus(t: Translate): Promise<string> {
-  if (!extensionAlive()) return t('status.stale');
-  try {
-    const { version, platform, workshopReady } = await ask('worker', 'status.check', null);
-    return workshopReady ? t('status.good', { version, platform }) : t('status.workshopBad');
-  } catch (error) {
-    return t('status.failed', { reason: describeError(error) });
-  }
 }
 
 const contentIcons = {

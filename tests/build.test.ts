@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { buildTarget } from '../scripts/build.ts';
 import { manifestFor, TARGETS } from '../scripts/manifest.ts';
 
@@ -23,6 +24,7 @@ for (const target of TARGETS) {
     for (const file of [
       ...named,
       'workshop.html',
+      'options.js',
       'theme.css',
       'workshop.js',
       'LICENSE',
@@ -30,6 +32,35 @@ for (const target of TARGETS) {
     ]) {
       assert.ok((await stat(join(folder, target, file))).size > 0, file);
     }
+  });
+
+  test(`${target}: the toolbar opens the standalone settings tab`, async () => {
+    const manifest = manifestFor(target, '1.0.0');
+    assert.deepEqual(manifest.options_ui, { page: 'options.html', open_in_tab: true });
+    assert.ok(!('default_popup' in manifest.action));
+    const html = await readFile(join(folder, target, manifest.options_ui.page), 'utf8');
+    assert.match(html, /<script src="options\.js" defer>/);
+    const worker = await readFile(join(folder, target, 'worker.js'), 'utf8');
+    const event = { addListener() {} };
+    let opened = 0;
+    const clicks: (() => void)[] = [];
+    const api = {
+      runtime: {
+        onMessage: event,
+        onStartup: event,
+        onInstalled: event,
+        async openOptionsPage() {
+          opened++;
+        },
+      },
+      alarms: { onAlarm: event },
+      action: { onClicked: { addListener: (fn: () => void) => clicks.push(fn) } },
+    };
+    runInNewContext(worker, { [target === 'chrome' ? 'chrome' : 'browser']: api, TextEncoder, URL });
+    assert.equal(opened, 0);
+    assert.equal(clicks.length, 1);
+    clicks[0]!();
+    assert.equal(opened, 1);
   });
 
   test(`${target}: the panel carries its portrait without a network request`, async () => {

@@ -14,7 +14,8 @@ export function manifestFor(target: Target, version: string) {
     version,
     default_locale: 'en',
     icons: Object.fromEntries(ICON_SIZES.map((size) => [size, `icons/${size}.png`])),
-    action: { default_title: '__MSG_extensionName__' },
+    action: { default_title: '__MSG_openSettings__' },
+    options_ui: { page: 'options.html', open_in_tab: true },
     content_scripts: [
       {
         matches: ['https://*.fanbox.cc/*'],

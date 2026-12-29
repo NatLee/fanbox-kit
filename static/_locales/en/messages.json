@@ -1,5 +1,6 @@
 {
   "extensionName": { "message": "FanboxKit" },
+  "openSettings": { "message": "Open FanboxKit settings" },
   "extensionSummary": {
     "message": "Saves the Pixiv Fanbox posts you have access to. Unofficial, and collects no data."
   },

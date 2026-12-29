@@ -23,7 +23,7 @@ export async function buildTarget(target: Target, outDir: string): Promise<void>
   await Promise.all([
     bundle({
       absWorkingDir: PROJECT,
-      entryPoints: ['page', 'worker', 'workshop'].map((name) => `src/entry/${name}.ts`),
+      entryPoints: ['page', 'worker', 'workshop', 'options'].map((name) => `src/entry/${name}.ts`),
       outdir: outDir,
       bundle: true,
       format: 'iife',

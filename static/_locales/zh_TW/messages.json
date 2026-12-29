@@ -1,5 +1,6 @@
 {
   "extensionName": { "message": "FanboxKit" },
+  "openSettings": { "message": "開啟 FanboxKit 設定" },
   "extensionSummary": {
     "message": "儲存你在 Pixiv Fanbox 上有權限看到的投稿。非官方工具，不收集任何資料。"
   },

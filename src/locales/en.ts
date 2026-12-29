@@ -98,6 +98,8 @@ export const en = {
   'list.joint': ', ',
 
   'settings.title': 'Settings',
+  'settings.loading': 'Loading settings…',
+  'settings.autoSave': 'Changes save automatically in this browser',
   'settings.workflow': 'Saving and downloads',
   'settings.preferences': 'Preferences and data',
   'settings.active': '{count} active',
@@ -109,7 +111,8 @@ export const en = {
   'settings.protection': 'Account protection',
   'settings.loosened': 'less than recommended',
   'settings.appearance': 'Appearance',
-  'settings.data': 'Your data',  'settings.autoStart': 'Start saving as soon as a post was read',
+  'settings.data': 'Your data',
+  'settings.autoStart': 'Start saving as soon as a post was read',
   'settings.nextJob': 'Changes apply from the next post you save.',
 
   'contents.images': 'Images',
@@ -117,6 +120,10 @@ export const en = {
   'contents.images.reduced': 'Smaller version',
   'contents.images.none': 'Do not save',
   'contents.attachments': 'Attachments',
+  'contents.attachmentsHint':
+    'Includes ZIP, PSD, PDF, audio and video files uploaded by the creator. You can download their ZIP files even when “Pack files into ZIP archives” is off.',
+  'filter.noArchives': 'The file type filter excludes the creator’s ZIP files and other archives.',
+  'filter.noImages': 'The file type filter excludes images and image attachments. Covers have their own setting.',
   'contents.cover': 'Cover image',
   'contents.body': 'Text of the post',
   'contents.links': 'List of links in the post',
@@ -124,7 +131,7 @@ export const en = {
   'contents.commentsHint':
     'Comments need at least one more request per post, so reading takes about twice as long.',
   'contents.textFormat': 'Format of text and comments',
-  'contents.textFormat.html': 'Web page (HTML), with images in place',
+  'contents.textFormat.html': 'HTML with inline images',
   'contents.textFormat.text': 'Plain text',
 
   'output.body': 'Text',
@@ -281,12 +288,12 @@ export const en = {
   'filter.title': 'Post title',
   'filter.attachmentName': 'Attachment name',
 
-  'fileType.image': 'Images',
-  'fileType.video': 'Videos',
-  'fileType.audio': 'Audio',
-  'fileType.archive': 'Archives',
-  'fileType.design': 'Design files',
-  'fileType.other': 'Everything else',
+  'fileType.image': 'Images (JPG, PNG, WebP, …)',
+  'fileType.video': 'Videos (MP4, MOV, …)',
+  'fileType.audio': 'Audio (MP3, WAV, FLAC, …)',
+  'fileType.archive': 'Archives (ZIP, 7z, RAR, …)',
+  'fileType.design': 'Design files (PSD, CLIP, …)',
+  'fileType.other': 'Other files (PDF, TXT, …)',
 
   'fee.free': 'Free posts',
   'fee.paid': 'Paid posts',

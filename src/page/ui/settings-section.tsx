@@ -1,4 +1,4 @@
-import type { Ref } from 'preact';
+import { Fragment, type ComponentChildren, type Ref } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
 import { DEFAULT_NAMING } from '../../core/naming/default-path.ts';
@@ -8,14 +8,14 @@ import type { Translate } from '../../locales/index.ts';
 import type { Overview } from '../../shared/jobs.ts';
 import type { Abilities } from '../../shared/messages.ts';
 import { isLoosened, layoutFor, usesZip, type Settings } from '../../shared/settings.ts';
-import type { Actions } from './app.tsx';
+import type { SettingsActions } from '../settings-editor.ts';
 import { Choice, Condition, LinesField, PublicationDates, TextField, Toggle } from './fields.tsx';
 import { AppearanceFields, DataFields, Shortcuts } from './general-settings.tsx';
-import { Icon } from './icon.tsx';
+import { Icon, type SymbolName } from './icon.tsx';
 import { previewNames, previewSample } from './preview.ts';
 import { ProtectionFields, SavingFields } from './saving-settings.tsx';
 import { TemplateField } from './template-field.tsx';
-import { selectedParts } from './wording.ts';
+import { fileTypeNotice, selectedParts } from './wording.ts';
 
 /** What every group of settings gets. */
 export interface GroupProps {
@@ -29,106 +29,112 @@ export interface GroupProps {
   round: number;
   /** What the last export, import or reset led to. */
   results: { settings: string; history: string };
-  actions: Actions;
+  actions: SettingsActions;
   t: Translate;
   onChange: (settings: Settings) => void;
 }
 
-export function SettingsSection(props: GroupProps & { savingRef: Ref<HTMLDetailsElement> }) {
+interface Section {
+  icon: SymbolName;
+  label: string;
+  summary?: string;
+  warning?: boolean;
+  fields: ComponentChildren;
+}
+
+/** The panel and the full settings tab expose the same groups and controls. */
+export function settingsGroups(props: GroupProps) {
   const { settings, overview, abilities, t, onChange } = props;
   const { filter, contents, appearance, saving } = settings;
   const enabled = Object.values(filter).filter((rule) => rule.on).length;
+  const loose = isLoosened(settings);
+  const workflow: Section[] = [
+    {
+      icon: 'creator',
+      label: t('settings.contents'),
+      summary: t('settings.active', { count: String(selectedParts(contents).length) }),
+      fields: <ContentsFields {...props} />,
+    },
+    { icon: 'naming', label: t('settings.naming'), fields: <NamingFields {...props} /> },
+    {
+      icon: 'filter',
+      label: t('settings.filter'),
+      summary: t('settings.active', { count: String(enabled) }),
+      fields: (
+        <FilterFields
+          filter={filter}
+          t={t}
+          onChange={(filter) => onChange({ ...settings, filter })}
+        />
+      ),
+    },
+    {
+      icon: 'jobs',
+      label: t('settings.saving'),
+      summary: t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual'),
+      fields: <SavingFields {...props} />,
+    },
+    {
+      icon: 'shield',
+      label: t('settings.protection'),
+      warning: loose,
+      summary: loose
+        ? t('settings.loosened')
+        : t('settings.daily', { limit: String(saving.dailyLimit.gibibytes) }),
+      fields: <ProtectionFields {...props} />,
+    },
+  ];
+  const preferences: Section[] = [
+    {
+      icon: 'theme',
+      label: t('settings.appearance'),
+      summary: t(`theme.${appearance.theme}`),
+      fields: <AppearanceFields {...props} />,
+    },
+  ];
+  if (abilities?.shortcuts) {
+    preferences.push({
+      icon: 'keyboard',
+      label: t('shortcuts.title'),
+      fields: <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />,
+    });
+  }
+  preferences.push({ icon: 'history', label: t('settings.data'), fields: <DataFields {...props} /> });
+  return [
+    { label: t('settings.workflow'), sections: workflow },
+    { label: t('settings.preferences'), sections: preferences },
+  ];
+}
+
+export function SettingsSection(props: GroupProps & { savingRef: Ref<HTMLDetailsElement> }) {
   return (
     <section class="settings-list">
-      <h2>{t('settings.workflow')}</h2>
-      <div class="settings-group">
-        <details>
-          <summary>
-            <Icon name="creator" />
-            {t('settings.contents')}
-            <span class="setting-value">
-              {t('settings.active', { count: String(selectedParts(contents).length) })}
-            </span>
-          </summary>
-          <ContentsFields {...props} />
-        </details>
-        <details>
-          <summary>
-            <Icon name="naming" />
-            {t('settings.naming')}
-          </summary>
-          <NamingFields {...props} />
-        </details>
-        <details>
-          <summary>
-            <Icon name="filter" />
-            {t('settings.filter')}
-            <span class="setting-value">{t('settings.active', { count: String(enabled) })}</span>
-          </summary>
-          <FilterFields
-            filter={settings.filter}
-            t={t}
-            onChange={(filter) => onChange({ ...settings, filter })}
-          />
-        </details>
-        <details ref={props.savingRef}>
-          <summary>
-            <Icon name="jobs" />
-            {t('settings.saving')}
-            <span class="setting-value">
-              {t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual')}
-            </span>
-          </summary>
-          <SavingFields {...props} />
-        </details>
-        <details>
-          <summary>
-            <Icon name="shield" />
-            {t('settings.protection')}
-            {isLoosened(settings) ? (
-              <span class="setting-value warning">{t('settings.loosened')}</span>
-            ) : (
-              <span class="setting-value">
-                {t('settings.daily', { limit: String(saving.dailyLimit.gibibytes) })}
-              </span>
-            )}
-          </summary>
-          <ProtectionFields {...props} />
-        </details>
-      </div>
-      <h2>{t('settings.preferences')}</h2>
-      <div class="settings-group">
-        <details>
-          <summary>
-            <Icon name="theme" />
-            {t('settings.appearance')}
-            <span class="setting-value">{t(`theme.${appearance.theme}`)}</span>
-          </summary>
-          <AppearanceFields {...props} />
-        </details>
-        {abilities?.shortcuts && (
-          <details>
-            <summary>
-              <Icon name="keyboard" />
-              {t('shortcuts.title')}
-            </summary>
-            <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />
-          </details>
-        )}
-        <details>
-          <summary>
-            <Icon name="history" />
-            {t('settings.data')}
-          </summary>
-          <DataFields {...props} />
-        </details>
-      </div>
+      {settingsGroups(props).map(({ label, sections }, index) => (
+        <Fragment key={index}>
+          <h2>{label}</h2>
+          <div class="settings-group">
+            {sections.map(({ icon, label, summary, warning, fields }) => (
+              <details key={icon} ref={icon === 'jobs' ? props.savingRef : null}>
+                <summary>
+                  <Icon name={icon} />
+                  {label}
+                  {summary && (
+                    <span class={warning ? 'setting-value warning' : 'setting-value'}>{summary}</span>
+                  )}
+                </summary>
+                {fields}
+              </details>
+            ))}
+          </div>
+        </Fragment>
+      ))}
     </section>
   );
 }
 
 function ContentsFields({ settings, t, onChange }: GroupProps) {
   const { contents } = settings;
+  const notice = fileTypeNotice(settings, t);
   const change = (part: Partial<Settings['contents']>) =>
     onChange({ ...settings, contents: { ...contents, ...part } });
   return (
@@ -146,6 +152,8 @@ function ContentsFields({ settings, t, onChange }: GroupProps) {
         checked={contents.attachments}
         onChange={(attachments) => change({ attachments })}
       />
+      <p class="note attachment-help">{t('contents.attachmentsHint')}</p>
+      {notice && <p class="warning" role="status">{notice}</p>}
       <Toggle
         label={t('contents.cover')}
         checked={contents.cover}

@@ -231,6 +231,16 @@ test('active settings that hold files back are named', () => {
   assert.match(noteText({ code: 'filtered', detail: 'title', subject: null }, t), /“Post title”/);
 });
 
+test('the download summary flags file filters that override image and attachment switches', () => {
+  const { filter } = DEFAULT_SETTINGS;
+  const summary = selectionText({
+    ...DEFAULT_SETTINGS,
+    filter: { ...filter, fileType: { on: true, allowed: ['other'] } },
+  }, t);
+  assert.ok(summary.includes(t('filter.noArchives')));
+  assert.ok(summary.includes(t('filter.noImages')));
+});
+
 test('reasons are spelled out', () => {
   assert.match(noteText({ code: 'locked', detail: '500', subject: null }, t), /500 JPY/);
   assert.match(noteText({ code: 'gaveUp', detail: 'HTTP 429', subject: null }, t), /429\)$/);

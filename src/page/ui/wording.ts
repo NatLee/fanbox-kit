@@ -170,6 +170,21 @@ export function selectedParts(contents: Settings['contents'], all = false) {
   );
 }
 
+/** A content switch can be on while the file type filter still excludes those files. */
+export function fileTypeNotice(
+  { contents, filter }: Pick<Settings, 'contents' | 'filter'>,
+  t: Translate,
+): string {
+  const { on, allowed } = filter.fileType;
+  if (!on) return '';
+  const lines: string[] = [];
+  if (contents.attachments && !allowed.includes('archive')) lines.push(t('filter.noArchives'));
+  if ((contents.attachments || contents.images !== 'none') && !allowed.includes('image')) {
+    lines.push(t('filter.noImages'));
+  }
+  return lines.join(' ');
+}
+
 /** Names what will not be saved, so that a forgotten setting is noticed. */
 export function selectionText({ contents, filter }: Settings, t: Translate): string {
   const active = (Object.keys(filter) as (keyof Filter)[]).filter((key) => filter[key].on);
@@ -182,6 +197,8 @@ export function selectionText({ contents, filter }: Settings, t: Translate): str
       .join(t('list.joint'));
     lines.push(t('selection.filter', { names }));
   }
+  const notice = fileTypeNotice({ contents, filter }, t);
+  if (notice) lines.push(notice);
   const missing: string[] = [];
   if (contents.images === 'none') missing.push(t('contents.images'));
   if (!contents.attachments) missing.push(t('contents.attachments'));
