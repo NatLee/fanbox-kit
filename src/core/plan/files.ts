@@ -1,5 +1,5 @@
 import { fingerprint } from '../document/fingerprint.ts';
-import { bodyAsHtml, commentsAsHtml, mediaPlayerFor } from '../document/html.ts';
+import { bodyAsHtml, commentsAsHtml, mediaPlayerFor, type ReadingOrder } from '../document/html.ts';
 import { collectLinks } from '../document/links.ts';
 import { bodyAsText, commentsAsText, linksAsText, type SavedPaths } from '../document/plain.ts';
 import type { Words } from '../document/words.ts';
@@ -136,6 +136,11 @@ export function planFiles(
   files = chooseFiles(post, options).files,
   omitted?: ReadonlySet<string>,
 ): PlannedFile[] {
+  return prepareFiles(post, options, taken, files).write(omitted);
+}
+
+/** Reserve paths first so a page may link to a later post after duplicate names are resolved. */
+export function prepareFiles(post: Post, options: PlanOptions, taken: Set<string>, files: Chosen[]) {
   const { naming, layout, words, grabbedAt, contents } = options;
   const facts = {
     creator: post.creator,
@@ -152,22 +157,27 @@ export function planFiles(
     return { file, path: unique, renamed: unique !== path };
   });
 
-  // Texts point to the other files, so they are written once all have a name.
-  const saved: SavedPaths = new Map();
-  for (const { file, path } of named) {
-    if (file.asset && !omitted?.has(file.assetKey)) saved.set(assetReference(file.asset), path);
-  }
-  return named.map(({ file, path, renamed }) => ({
-    assetKey: file.assetKey,
-    postId: post.id,
-    kind: file.kind,
-    // The browser reports addresses in this form, and we look them up by it.
-    urls: file.urls.map((url) => new URL(url).href),
-    size: file.size,
-    path,
-    renamed,
-    text: file.text && writeText(file.text, post, saved, path, words, contents.textFormat),
-  }));
+  const body = named.find(({ file }) => file.text === 'body' && file.extension === 'html');
+  return {
+    body,
+    write(omitted?: ReadonlySet<string>, order?: ReadingOrder): PlannedFile[] {
+      const saved: SavedPaths = new Map();
+      for (const { file, path } of named) {
+        if (file.asset && !omitted?.has(file.assetKey)) saved.set(assetReference(file.asset), path);
+      }
+      return named.map(({ file, path, renamed }) => ({
+        assetKey: file.assetKey,
+        postId: post.id,
+        kind: file.kind,
+        // The browser reports addresses in this form, and we look them up by it.
+        urls: file.urls.map((url) => new URL(url).href),
+        size: file.size,
+        path,
+        renamed,
+        text: file.text && writeText(file.text, post, saved, path, words, contents.textFormat, order),
+      }));
+    },
+  };
 }
 
 function writeText(
@@ -177,6 +187,7 @@ function writeText(
   path: string[],
   words: Words,
   format: Contents['textFormat'],
+  order?: ReadingOrder,
 ): TextContent {
   if (part === 'links') return { type: 'text/plain', content: linksAsText(post) };
   if (format === 'text') {
@@ -185,7 +196,7 @@ function writeText(
     return { type: 'text/plain', content };
   }
   const content =
-    part === 'body' ? bodyAsHtml(post, saved, path, words) : commentsAsHtml(post, words);
+    part === 'body' ? bodyAsHtml(post, saved, path, words, order) : commentsAsHtml(post, words);
   return { type: 'text/html', content };
 }
 

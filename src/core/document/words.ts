@@ -12,6 +12,15 @@ export interface Words {
   originalPost: string;
   deletedUser: string;
 
+  contents: string;
+  previous: string;
+  next: string;
+  closeContents: string;
+  online: string;
+  playback: string;
+  externalPlayer: string;
+  missingFiles: string;
+
   /** Names of archives with posts of many creators. */
   supporting: string;
   following: string;

@@ -1,8 +1,10 @@
 import { isWebLink } from '../fanbox/addresses.ts';
+import { fileTypeOf } from '../select/file-type.ts';
 import { nestComments, type CommentNode } from '../fanbox/comments.ts';
 import { assetReference, findAsset, type Block, type Post, type Run } from '../fanbox/post.ts';
 import { splitAddresses } from './links.ts';
 import { assetLabel, authorText, postAddress, timeText, type SavedPaths } from './plain.ts';
+import { PAGE_STYLE, READER_STYLE } from './style.ts';
 import type { Words } from './words.ts';
 
 /**
@@ -12,21 +14,18 @@ import type { Words } from './words.ts';
  */
 const POLICY =
   "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; " +
-  "base-uri 'none'; media-src file:";
+  "base-uri 'none'; default-src 'none'; style-src 'unsafe-inline'; img-src file:; media-src file:";
 
-const STYLE = `
-:root { color-scheme: light dark; }
-body { max-width: 46em; margin: 2em auto; padding: 0 1em; font: 1rem/1.7 system-ui, sans-serif; }
-body, a { overflow-wrap: anywhere; }
-img { max-width: 100%; height: auto; }
-audio, video { display: block; width: 100%; margin-top: 0.75em; }
-video { max-height: 80vh; }
-header { border-bottom: 1px solid #8886; }
-p { min-height: 1.7em; margin: 0; }
-ul { padding-left: 1.5em; list-style: none; }
-li { margin: 1em 0; }
-small { opacity: 0.75; }
-`;
+export interface Chapter {
+  post: Post;
+  path: string[];
+}
+
+/** Only HTML bodies actually included in this batch, in collection order. */
+export interface ReadingOrder {
+  chapters: readonly Chapter[];
+  index: number;
+}
 
 /** Only common browser formats get a player. The file link remains available for other codecs. */
 export function mediaPlayerFor(extension: string): 'audio' | 'video' | null {
@@ -41,9 +40,10 @@ export function bodyAsHtml(
   saved: SavedPaths,
   path: string[],
   words: Words,
+  order?: ReadingOrder,
 ): string {
   const blocks = post.blocks.map((block) => blockHtml(block, post, saved, path, words));
-  return page(post, words, blocks.join('\n'));
+  return page(post, words, blocks.join('\n'), order, saved.size > 0);
 }
 
 export function commentsAsHtml(post: Post, words: Words): string {
@@ -58,26 +58,65 @@ export function commentsAsHtml(post: Post, words: Words): string {
   return page(post, words, list(nestComments(post.comments)));
 }
 
-function page(post: Post, words: Words, content: string): string {
+/** The first chapter holds the only copy of the contents, even for very large jobs. */
+function navigation({ chapters, index }: ReadingOrder, words: Words) {
+  const here = chapters[index]!.path;
+  const address = (chapter: Chapter) => escape(relativeAddress(here, chapter.path));
+  const previous = chapters[index - 1];
+  const next = chapters[index + 1];
+  const back = previous
+    ? `<a href="${address(previous)}" rel="prev">← ${escape(words.previous)}</a>`
+    : '<span></span>';
+  const ahead = next
+    ? `<a href="${address(next)}" rel="next">${escape(words.next)} →</a>`
+    : '<span></span>';
+  const list = index === 0 ? '#contents' : `${address(chapters[0]!)}#contents`;
+  const label = escape(words.contents);
+  const count = `${index + 1} / ${chapters.length}`;
+  const bar = `<nav>${back}<a href="${list}">${label} · ${count}</a>${ahead}</nav>`;
+  if (index !== 0) return { bar, contents: '' };
+
+  const entries = chapters.map((chapter, at) => {
+    const { title, id, creator, publishedAt } = chapter.post;
+    const href = at === 0 ? '#read' : address(chapter);
+    const facts = escape(`${creator.name}  ${timeText(publishedAt)}`.trimEnd());
+    return `<li><a href="${href}">${escape(title.trim() || id)}<small>${facts}</small></a></li>`;
+  });
+  const contents = `<section id="contents">
+<a href="#read">${escape(words.closeContents)} ↑</a>
+<h2>${label}</h2>
+<ol>${entries.join('\n')}</ol>
+</section>`;
+  return { bar, contents };
+}
+
+function page(post: Post, words: Words, content: string, order?: ReadingOrder, hasFiles = false): string {
   const title = escape(post.title);
   const facts = escape(`${post.creator.name}  ${timeText(post.publishedAt)}`.trimEnd());
+  const { bar, contents } = order ? navigation(order, words) : { bar: '', contents: '' };
+  const hint = order || hasFiles ? `<p><small>${escape(words.missingFiles)}</small></p>` : '';
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${escape(POLICY)}">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<style>${STYLE}</style>
+<style>${PAGE_STYLE}${order ? READER_STYLE : ''}</style>
 </head>
 <body>
-<header>
+${bar}${contents}
+<header${order ? ' id="read"' : ''}>
 <h1>${title}</h1>
 <p>${facts} · ${linkHtml(postAddress(post), escape(words.originalPost))}</p>
+<p><small>${escape(words.online)}</small></p>
 </header>
 <main>
 ${content}
 </main>
+${bar}
+${hint}
 </body>
 </html>
 `;
@@ -116,7 +155,11 @@ function blockHtml(
       const player = tag
         ? `<${tag} controls preload="none" src="${address}" aria-label="${label}"></${tag}>`
         : '';
-      return `<p>${player}<a href="${address}">${label}</a></p>`;
+      const type = fileTypeOf(asset.extension);
+      const hint = type === 'audio' || type === 'video'
+        ? ` <small>${escape(tag ? words.playback : words.externalPlayer)}</small>`
+        : '';
+      return `<p>${player}<a href="${address}">${label}</a>${hint}</p>`;
     }
   }
 }

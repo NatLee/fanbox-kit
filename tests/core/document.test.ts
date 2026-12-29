@@ -152,6 +152,8 @@ test('only supported local media formats get a player', () => {
       const paths = new Map([['file:f', [`Clip.${ext}`]]]);
       const html = bodyAsHtml(media, paths, ['Text.html'], words);
       assert.equal(/<(audio|video) /.exec(html)?.[1] ?? '', tag, ext);
+      assert.equal(html.includes(words.playback), tag !== '', ext);
+      assert.equal(html.includes(words.externalPlayer), ['mkv', 'wma'].includes(ext), ext);
       assert.ok(html.includes(`<a href="./Clip.${ext}">Clip.${ext}</a>`), ext);
     }
   }
@@ -192,6 +194,35 @@ test('finds the way between saved files', () => {
   for (const [from, to, way] of cases) {
     assert.equal(relativeAddress(from.split('/'), to.split('/')), way);
   }
+});
+
+test('the table of contents escapes other posts and only uses local links', () => {
+  const zh = outputWords(translator('zh-TW'));
+  const chapters = [
+    { post: article, path: page },
+    { post: post({ title: '"><script>Bad</script> & 海' }), path: ['音', "a'b#1.html"] },
+    { post: post({ title: 'End' }), path: ['End.html'] },
+  ];
+  const html = (index: number) => {
+    const chapter = chapters[index]!;
+    return bodyAsHtml(chapter.post, saved, chapter.path, zh, { chapters, index });
+  };
+  const first = html(0);
+  assert.match(first, /目錄 · 1 \/ 3/);
+  assert.match(first, /&quot;&gt;&lt;script&gt;Bad&lt;\/script&gt; &amp; 海/);
+  assert.ok(first.includes('href="./../../%E9%9F%B3/a&#39;b%231.html" rel="next"'));
+  assert.match(first, /標有 ↗ 的連結需連網/);
+  assert.match(first, /找不到檔案/);
+  assert.match(first, /default-src &#39;none&#39;/);
+  assert.match(first, /img-src file:;/);
+  assert.doesNotMatch(first, /<script|<iframe| src="https?:/);
+  const middle = html(1);
+  assert.ok(middle.includes('href="./../Mira/Harbour/004%20Text.html#contents"'));
+  assert.ok(middle.includes('href="./../Mira/Harbour/004%20Text.html" rel="prev">← 上一篇'));
+  assert.ok(middle.includes('href="./../End.html" rel="next">下一篇 →'));
+  assert.doesNotMatch(middle, /<section|<script/);
+  assert.doesNotMatch(html(2), /rel="next"|<section/);
+  assert.doesNotMatch(bodyAsHtml(article, saved, page, zh), /<nav>|<section/);
 });
 
 const HOSTILE = [

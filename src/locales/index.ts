@@ -24,6 +24,14 @@ export function pickLanguage(
 export function outputWords(t: Translate) {
   return {
     body: t('output.body'),
+    contents: t('output.contents'),
+    previous: t('output.previous'),
+    next: t('output.next'),
+    closeContents: t('output.closeContents'),
+    online: t('output.online'),
+    playback: t('output.playback'),
+    externalPlayer: t('output.externalPlayer'),
+    missingFiles: t('output.missingFiles'),
     links: t('output.links'),
     comments: t('output.comments'),
     image: t('output.image'),
