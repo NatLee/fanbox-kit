@@ -54,6 +54,8 @@ export interface JobView {
   queued: boolean;
   /** Posts read so far and found so far, and lists that are still open. */
   progress: { read: number; found: number; lists: number };
+  /** The first few posts a batch still has to read, including unfinished comments. */
+  pendingPosts: { postId: string; creatorId: string; title: string; comments: boolean }[];
   /** The first notes only; `noteCount` counts all of them. */
   notes: Note[];
   noteCount: number;

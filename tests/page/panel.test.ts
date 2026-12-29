@@ -32,6 +32,7 @@ function busyJob(change: Partial<JobView> = {}): JobView {
     pause: { code: 'login', detail: '' },
     queued: false,
     progress: { read: 4, found: 9, lists: 1 },
+    pendingPosts: [],
     notes: codes.map((code) => ({
       code,
       detail: '',
@@ -168,6 +169,88 @@ test('Escape closes the panel, but not while composing text', () => {
   assert.deepEqual(calls, ['toggle']);
   const [capsule] = root.all((node) => node.localName === 'button');
   assert.match(capsule!.get('aria-label')!, /Save this post/);
+});
+
+test('the queue does not flash an empty state while the first job opens', () => {
+  const { button, visible } = openPanel({ open: false, starting: true });
+  button(en('queue.starting')).fire('click');
+  const [part] = visible((node) => node.get('role') === 'tabpanel');
+  assert.equal(part!.get('id'), 'part-jobs');
+  assert.ok(part!.textContent.includes(en('queue.starting')));
+  assert.ok(!part!.textContent.includes(en('panel.emptyJobs')));
+});
+
+test('a progress capsule always opens the queue, including before any files exist', () => {
+  const reading = busyJob({
+    collect: 'collecting',
+    pause: null,
+    progress: { read: 0, found: 0, lists: 3 },
+    ready: 0,
+    counts: NO_COUNTS,
+    files: [],
+    notes: [],
+    noteCount: 0,
+    filteredOut: 0,
+    leftOut: 0,
+  });
+  const waiting = { ...reading, id: 2, queued: true };
+  for (const tab of ['here', 'settings'] as const) {
+    const overview = makeOverview({ jobs: [waiting, reading] });
+    const { button, visible, props, text, calls } = openPanel({ open: false, overview, tab });
+    assert.equal(visible((node) => node.localName === 'img').length, 0);
+    button('Lists to check · 3').fire('click');
+    assert.equal(props.tab, 'jobs');
+    assert.equal(props.open, true);
+    assert.match(text(), /Queued jobs · 1/);
+    const cards = visible((node) => node.localName === 'article');
+    assert.deepEqual(cards.map((node) => node.get('data-phase')), ['reading', 'queued']);
+    assert.match(cards[0]!.textContent, /Lists remaining · 3/);
+    assert.match(cards[0]!.textContent, /Found 0 · Pending 0/);
+    assert.doesNotMatch(cards[1]!.textContent, /Lists remaining/);
+    button(en('job.stopReading')).fire('click');
+    assert.deepEqual(calls, ['toggle', 'stopReading']);
+  }
+});
+
+test('pending posts appear before listing ends, then identify the current step', () => {
+  const post = { creatorId: 'miravale', title: 'Afternoon', postId: '501', comments: false };
+  const job = busyJob({
+    collect: 'collecting',
+    pause: null,
+    progress: { read: 4, found: 90, lists: 2 },
+    pendingPosts: [post, { ...post, title: '', postId: '502' }],
+    counts: NO_COUNTS,
+    files: [],
+  });
+  const { props, button, visible, update } = openPanel({ overview: makeOverview({ jobs: [job] }) });
+  button('Finding posts · 90 found').fire('click');
+  assert.equal(props.tab, 'jobs');
+  const queue = () => visible((node) => node.get('class') === 'post-queue')[0]!;
+  assert.match(queue().textContent, /Found 90 · Pending 86/);
+  const links = queue().all((node) => node.localName === 'a');
+  assert.equal(links[0]?.get('href'), 'https://www.fanbox.cc/@miravale/posts/501');
+  assert.equal(links[1]?.textContent, '502');
+  assert.equal(queue().textContent.match(/Pending/g)?.length, 3);
+  job.progress.lists = 0;
+  job.pendingPosts[0]!.comments = true;
+  update({ overview: makeOverview({ jobs: [job] }) });
+  assert.match(queue().textContent, /Reading comments/);
+  update({ overview: makeOverview({ jobs: [job], apiPausedUntil: Date.now() + 60_000 }) });
+  assert.doesNotMatch(queue().textContent, /Reading comments/);
+  assert.equal(visible((node) => node.localName === 'progress').length, 0);
+});
+
+test('only the creator banner uses the portrait, and the idle button still opens the page', () => {
+  const { visible, props, update } = openPanel({ open: false });
+  const pictures = () => visible((node) => node.localName === 'img').length;
+  assert.equal(pictures(), 0);
+  visible((node) => node.localName === 'button')[0]!.fire('click');
+  assert.equal(props.tab, 'here');
+  assert.equal(pictures(), 1);
+  update({ tab: 'jobs' });
+  assert.equal(pictures(), 0);
+  update({ tab: 'here', place: { kind: 'elsewhere' } });
+  assert.equal(pictures(), 0);
 });
 
 test('less protection than recommended shows its risk next to the field', async () => {

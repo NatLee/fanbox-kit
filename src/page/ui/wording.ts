@@ -53,9 +53,14 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
     current.collect === 'collecting' ? overview.apiPausedUntil : overview.downloadsPausedUntil;
   if (pausedUntil !== null) return t('summary.paused', { time: clock(pausedUntil - now) });
   if (current.collect === 'collecting') {
-    const { read, found } = current.progress;
+    const { read, found, lists } = current.progress;
     if (current.scope.kind === 'post') return t('summary.collecting');
-    if (current.progress.lists > 0 || found === 0) return t('job.listing');
+    if (lists > 0) {
+      return found > 0
+        ? t('summary.found', { count: String(found) })
+        : t('summary.listing', { count: String(lists) });
+    }
+    if (!found) return t('job.listing');
     return t('summary.reading', { read: String(read), found: String(found) });
   }
 
@@ -68,13 +73,17 @@ export function readingText(job: JobView, t: Translate): string {
   const { read, found, lists } = job.progress;
   if (job.queued) return t('job.queued');
   if (job.scope.kind === 'post') return t('job.collecting');
-  if (!found) return t('job.listing');
-  const posts = t('job.reading', { read: String(read), found: String(found) });
-  return lists > 0 ? `${posts} ${t('job.openLists', { count: String(lists) })}` : posts;
+  if (lists > 0 || !found) return t('job.listing');
+  return t('job.reading', { read: String(read), found: String(found) });
 }
 
-export function noteSubject({ subject }: Note): { label: string; address: string } {
-  const { creatorId, postId, title } = subject!;
+/** Show the running job first, followed by batches in the order they will run. */
+export function queueOrder(jobs: JobView[]): JobView[] {
+  const rank = (job: JobView) => (job.queued ? 1 : isWorking(job) ? 0 : 2);
+  return jobs.toSorted((a, b) => rank(a) - rank(b) || (a.queued ? a.id - b.id : 0));
+}
+
+export function postLink({ creatorId, postId, title }: NonNullable<Note['subject']>) {
   const creator = `https://www.fanbox.cc/@${encodeURIComponent(creatorId)}`;
   return {
     label: title || postId || creatorId,

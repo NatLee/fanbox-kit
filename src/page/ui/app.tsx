@@ -19,6 +19,7 @@ import {
   byteText,
   placeLabel,
   publicationText,
+  queueOrder,
   scopeLabel,
   selectedParts,
   selectionText,
@@ -80,9 +81,7 @@ export interface AppProps {
 
 export function App(props: AppProps) {
   const { place, open, overview, starting, problem, t, actions } = props;
-  const progress =
-    (starting && !overview?.jobs.length ? t('summary.collecting') : null) ??
-    summarize(overview, Date.now(), t);
+  const progress = starting ? t('queue.starting') : summarize(overview, Date.now(), t);
   if (open) return <Drawer {...props} progress={progress} />;
 
   const label = (problem && t('summary.attention')) || progress || placeLabel(place, t);
@@ -92,9 +91,12 @@ export function App(props: AppProps) {
       class="capsule"
       aria-expanded={false}
       aria-label={`${t('panel.open')} – ${label}`}
-      onClick={actions.toggle}
+      onClick={() => {
+        if (progress) actions.show('jobs');
+        actions.toggle();
+      }}
     >
-      <Artist />
+      <Icon name={progress ? 'queue' : 'jobs'} size={20} />
       <span>{label}</span>
     </button>
   );
@@ -102,7 +104,8 @@ export function App(props: AppProps) {
 
 function Drawer(props: AppProps & { progress: string | null }) {
   const { tab, overview, settings, problem, progress, t, actions } = props;
-  const jobs = overview?.jobs ?? [];
+  const jobs = queueOrder(overview?.jobs ?? []);
+  const queued = jobs.filter((job) => job.queued).length;
   const savingRef = useRef<HTMLDetailsElement>(null);
   const editSaving = () => {
     actions.show('settings');
@@ -133,7 +136,12 @@ function Drawer(props: AppProps & { progress: string | null }) {
         <Brand />
         <div class="brand-name">
           <h1>{t('panel.title')}</h1>
-          {progress && tab !== 'jobs' && <p class="note">{progress}</p>}
+          {progress && tab !== 'jobs' && (
+            <button class="show-progress" type="button" onClick={() => actions.show('jobs')}>
+              {progress}
+              <Icon name="next" size={14} />
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -163,9 +171,21 @@ function Drawer(props: AppProps & { progress: string | null }) {
       <Part tab="jobs" current={tab}>
         <section class="job-list">
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
-          {jobs.length === 0 && overview && (
+          {(jobs.length > 0 || props.starting) && (
+            <div class="between queue-head">
+              <h2>
+                <Icon name="queue" size={17} />
+                {t('queue.title')}
+              </h2>
+              {queued > 0 && <span>{t('queue.waiting', { count: String(queued) })}</span>}
+            </div>
+          )}
+          {props.starting && <p role="status">{t('queue.starting')}</p>}
+          {jobs.length === 0 && overview && !props.starting && (
             <div class="empty">
-              <Artist />
+              <span class="tile">
+                <Icon name="jobs" size={24} />
+              </span>
               <h2>{t('panel.emptyJobs')}</h2>
               <p class="note">{t('panel.noJobs')}</p>
               <button type="button" onClick={() => actions.show('here')}>
@@ -205,7 +225,9 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
     <section class="current">
       {scopes.length === 0 && (
         <div class="empty">
-          <Artist />
+          <span class="tile">
+            <Icon name="here" size={24} />
+          </span>
           <p>{t('panel.nothingHere')}</p>
         </div>
       )}

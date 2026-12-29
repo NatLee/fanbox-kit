@@ -6,8 +6,9 @@ import {
   clock,
   fileStatus,
   jobProgress,
-  noteSubject,
   noteText,
+  postLink,
+  queueOrder,
   readingText,
   selectionText,
   summarize,
@@ -39,6 +40,7 @@ function job(change: Partial<JobView>): JobView {
     pause: null,
     queued: false,
     progress: { read: 1, found: 1, lists: 0 },
+    pendingPosts: [],
     notes: [],
     noteCount: 0,
     filteredOut: 0,
@@ -84,14 +86,17 @@ test('the capsule shows what is going on', () => {
     progress: { read: 4, found: 90, lists: 1 },
   });
   const queued = { ...many, id: 2, queued: true, progress: { read: 0, found: 0, lists: 1 } };
-  assert.equal(summarize(overview([queued, many]), 0, t), 'Finding posts…');
+  assert.equal(summarize(overview([queued, many]), 0, t), 'Finding posts · 90 found');
+  const first = { ...many, progress: { read: 0, found: 0, lists: 3 } };
+  assert.equal(summarize(overview([first]), 0, t), 'Lists to check · 3');
   const listed = { ...many, progress: { ...many.progress, lists: 0 } };
   assert.equal(summarize(overview([queued, listed]), 0, t), 'Reading 4 of 90 posts');
   assert.equal(
     readingText({ ...many, progress: { read: 0, found: 0, lists: 1 } }, t),
     'Finding posts…',
   );
-  assert.equal(readingText(many, t), 'Read 4 of 90 posts. Lists still to read: 1.');
+  assert.equal(readingText(many, t), 'Finding posts…');
+  assert.equal(readingText(listed, t), 'Processed 4 of 90 posts');
   assert.match(readingText(queued, t), /another job/);
   for (const bad of [
     job({ notes: [{ code: 'locked', detail: '500', subject: null }] }),
@@ -103,6 +108,14 @@ test('the capsule shows what is going on', () => {
   }
 });
 
+test('jobs in progress come before queued batches, oldest waiting batch first', () => {
+  const reading = job({ id: 2, collect: 'collecting' });
+  const queued = { ...reading, id: 3, queued: true };
+  const jobs = [{ ...queued, id: 4 }, queued, reading, job({ id: 1 })];
+  assert.deepEqual(queueOrder(jobs).map(({ id }) => id), [2, 3, 4, 1]);
+  assert.deepEqual(jobs.map(({ id }) => id), [4, 3, 2, 1]);
+});
+
 test('files waiting for the user are announced, expected gaps are no alarm', () => {
   assert.equal(summarize(overview([job({ ready: 4 })]), 0, t), '4 files are ready to save');
   assert.equal(summarize(overview([job({ leftOut: 2 })]), 0, t), null);
@@ -110,7 +123,7 @@ test('files waiting for the user are announced, expected gaps are no alarm', () 
   const locked = { code: 'locked', detail: '500', subject } as const;
   const scope = { kind: 'supporting' } as const;
   assert.equal(summarize(overview([job({ scope, notes: [locked] })]), 0, t), null);
-  assert.deepEqual(noteSubject(locked), {
+  assert.deepEqual(postLink(subject), {
     label: 'Hills',
     address: 'https://www.fanbox.cc/@mira/posts/7',
   });

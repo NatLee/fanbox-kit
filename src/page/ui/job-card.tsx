@@ -17,8 +17,8 @@ import {
   clock,
   fileStatus,
   jobProgress,
-  noteSubject,
   noteText,
+  postLink,
   publicationText,
   readingText,
   scopeLabel,
@@ -46,7 +46,8 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
   const { skipped } = job.counts;
   const { phase, total, settled, remaining, percent, failed } = jobProgress(job, overview);
   const { found, lists, read } = job.progress;
-  const showReading = (collecting || waits) && !job.queued;
+  const reading = phase === 'reading';
+  const showQueue = !single && (waits || collecting) && (!job.queued || found > 0);
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
   const unread = job.collect === 'collected' && job.notes.some((note) => note.code === 'gaveUp');
@@ -68,10 +69,15 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         job.progress.found === job.filteredOut &&
         job.noteCount === 0 && <p>{t('creator.noMatches')}</p>}
       {job.queued && <p class="note">{readingText(job, t)}</p>}
-      {showReading && (
+      {(reading || (showQueue && !job.queued)) && (
         <div class="progress-block">
-          <span>{readingText(job, t)}</span>
-          {collecting &&
+          <div class="between">
+            {(reading || (found > 0 && lists === 0)) && <span>{readingText(job, t)}</span>}
+            {!single && lists > 0 && (
+              <span class="list-count">{t('job.openLists', { count: String(lists) })}</span>
+            )}
+          </div>
+          {reading &&
             (single || lists > 0 || found === 0 ? (
               <progress aria-label={t('phase.reading')} />
             ) : (
@@ -79,6 +85,7 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
             ))}
         </div>
       )}
+      {showQueue && <PostQueue job={job} running={reading} t={t} />}
       {total > 0 && (
         <div class="progress-block">
           <div class="between">
@@ -206,6 +213,36 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
   );
 }
 
+/** Posts are known before any file tasks exist. More lists can still arrive. */
+function PostQueue({ job, running, t }: { job: JobView; running: boolean; t: Translate }) {
+  const { found, read, lists } = job.progress;
+  return (
+    <div class="post-queue">
+      <div class="between">
+        <h4>{t('queue.posts')}</h4>
+        <span class="note">
+          {t('queue.counts', { found: String(found), pending: String(found - read) })}
+        </span>
+      </div>
+      {job.pendingPosts.length > 0 && (
+        <ul>
+          {job.pendingPosts.map((post, index) => {
+            const first = running && lists === 0 && index === 0;
+            const step = post.comments ? 'queue.comments' : 'phase.reading';
+            return (
+              <li key={post.postId} class={first ? 'reading' : undefined}>
+                <Icon name={post.comments ? 'comment' : 'post'} size={16} />
+                <SubjectLink subject={post} />
+                <span>{t(first ? step : 'queue.pending')}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** One line for a single post, and one list per reason for many posts. */
 function Notes({ job, t }: { job: JobView; t: Translate }) {
   const general = job.notes.filter((note) => note.subject === null);
@@ -230,7 +267,7 @@ function Notes({ job, t }: { job: JobView; t: Translate }) {
           <ul>
             {notes.map((note, index) => (
               <li key={index}>
-                <NoteLink note={note} />
+                <SubjectLink subject={note.subject!} />
                 {code !== 'locked' && note.detail && <span class="note"> {note.detail}</span>}
               </li>
             ))}
@@ -245,10 +282,10 @@ function Notes({ job, t }: { job: JobView; t: Translate }) {
 }
 
 /** Opens in a new tab, because this one may still be reading. */
-function NoteLink({ note }: { note: Note }) {
-  const { label, address } = noteSubject(note);
+function SubjectLink({ subject }: { subject: NonNullable<Note['subject']> }) {
+  const { label, address } = postLink(subject);
   return (
-    <a href={address} target="_blank" rel="noopener">
+    <a href={address} title={label} target="_blank" rel="noopener">
       {label}
     </a>
   );

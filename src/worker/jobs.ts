@@ -31,6 +31,7 @@ import { surroundings } from './surroundings.ts';
 
 const FILES_SHOWN = 100;
 const NOTES_SHOWN = 200;
+const POSTS_SHOWN = 3;
 
 export interface OpenRequest {
   scope: Scope;
@@ -326,6 +327,21 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
   }
   tasks.sort((a, b) => a.id - b.id);
 
+  const showPosts =
+    job.scope.kind !== 'post' && (job.collect === 'collecting' || job.collect === 'paused');
+  const pendingPosts: JobView['pendingPosts'] = [];
+  let read = job.found;
+  // Match nextStep: finish the current post's comments before starting another post.
+  for (const state of ['comments', 'open'] as const) {
+    const count = await tables.countFinds(job.id, state);
+    read -= count;
+    const room = POSTS_SHOWN - pendingPosts.length;
+    if (!showPosts || count === 0 || room === 0) continue;
+    for (const { postId, creatorId, title } of await tables.findsIn(job.id, state, room)) {
+      pendingPosts.push({ postId, creatorId, title, comments: state === 'comments' });
+    }
+  }
+
   const interrupted = isInterrupted(job, now);
   const notes = await tables.ofJob('notes', job.id, NOTES_SHOWN);
   return {
@@ -336,14 +352,8 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     collect: interrupted ? 'interrupted' : job.collect,
     pause: job.pause,
     queued: job.collect === 'collecting' && !interrupted && !goesFirst(job, all, now),
-    progress: {
-      read:
-        job.found -
-        (await tables.countFinds(job.id, 'open')) -
-        (await tables.countFinds(job.id, 'comments')),
-      found: job.found,
-      lists: await tables.countOfJob('steps', job.id),
-    },
+    progress: { read, found: job.found, lists: await tables.countOfJob('steps', job.id) },
+    pendingPosts,
     notes: notes.map(({ code, detail, subject }) => ({ code, detail, subject })),
     noteCount: await tables.countOfJob('notes', job.id),
     filteredOut: job.filteredOut,

@@ -61,7 +61,7 @@ export function startPage(): void {
   let results = { settings: '', history: '' };
   let problem = '';
   let question: OpenQuestion | null = null;
-  /** Between pressing the button and the first answer of the worker. */
+  /** Keep the queue visible until the first overview after opening a job. */
   let starting = false;
   /** Jobs this page is collecting. */
   const collecting = new Set<number>();
@@ -90,8 +90,9 @@ export function startPage(): void {
   /** Shows what the user will want to see next, without taking the focus away. */
   const goTo = (next: Tab) => {
     if (tab === next) return;
-    const focused = island.holdsFocus();
     tab = next;
+    if (!open) return;
+    const focused = island.holdsFocus();
     draw();
     if (focused) island.focusOn(`#tab-${next}`);
   };
@@ -156,18 +157,20 @@ export function startPage(): void {
     jobIds.forEach(collect);
   };
 
-  const openJob = (target: JobTarget, mode: OpenMode) =>
-    act(async () => {
-      if (starting) return;
-      const origin = place;
-      starting = true;
-      question = null;
-      draw();
-      try {
+  const openJob = async (target: JobTarget, mode: OpenMode) => {
+    if (starting) return;
+    const origin = place;
+    starting = true;
+    question = null;
+    draw();
+    try {
+      await act(async () => {
         const answer = await askWorker('job.open', { ...target, mode, runner });
-        starting = false;
         if (answer.kind === 'unfinished') {
-          if (open && place === origin) question = { kind: 'unfinished', target };
+          if (open && place === origin) {
+            question = { kind: 'unfinished', target };
+            goTo('here');
+          }
           return;
         }
         if (answer.kind === 'invalidDates') {
@@ -181,10 +184,12 @@ export function startPage(): void {
           collect(answer.jobId);
         } else problem = t('job.alreadyRunning');
         goTo('jobs');
-      } finally {
-        starting = false;
-      }
-    });
+      });
+    } finally {
+      starting = false;
+      draw();
+    }
+  };
 
   const replaceSettings = (next: Settings) => {
     round++;

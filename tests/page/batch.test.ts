@@ -194,6 +194,39 @@ test('all supported creators', async () => {
   assert.deepEqual(sorted(site.readPosts()), [...ids(100, 12), ...ids(900, 9)]);
 });
 
+test('the next three posts appear during listing and advance after comments', async () => {
+  site.fill('mira', 7, 100);
+  site.mostPerList = 6;
+  site.posts[6]!.restricted = true;
+  site.posts[5]!.title = 'Draft';
+  site.comments = { 104: 2 };
+  useFilter({ title: { on: true, include: [], exclude: ['draft'] } });
+  stored.settings.contents = { ...FILES_ONLY.contents, comments: true };
+  await openPage().open({ kind: 'supporting' });
+
+  await world.runUntil(() => site.requests('post.listSupporting').length === 2);
+  const [listing] = await jobs();
+  assert.deepEqual(listing?.progress, { read: 2, found: 6, lists: 1 });
+  assert.deepEqual(listing.pendingPosts, [
+    { postId: '104', creatorId: 'mira', title: 'mira 4', comments: false },
+    { postId: '103', creatorId: 'mira', title: 'mira 3', comments: false },
+    { postId: '102', creatorId: 'mira', title: 'mira 2', comments: false },
+  ]);
+
+  await world.runUntil(() => site.requests('post.getComments').length === 1);
+  const [commenting] = await jobs();
+  assert.deepEqual(commenting?.pendingPosts, [
+    { ...listing.pendingPosts[0], comments: true },
+    ...listing.pendingPosts.slice(1),
+  ]);
+  await world.runUntil(() => site.requests('post.info').length === 2);
+  const [reading] = await jobs();
+  assert.deepEqual(reading?.pendingPosts.map((post) => post.postId), ['103', '102', '101']);
+  const [done] = await until(isOver);
+  assert.deepEqual(done?.pendingPosts, []);
+  assert.deepEqual(site.readPosts(), [104, 103, 102, 101, 100]);
+});
+
 test('all followed creators, even if one is gone or has no posts', async () => {
   site.fill('mira', 12, 100);
   site.fill('noor', 3, 900);
@@ -488,6 +521,7 @@ test('several tabs share one request at a time, and jobs take turns', async () =
   // A single post does not have to wait for the long job.
   const before = site.log.length;
   await openPage(3).open({ kind: 'post', creatorId: 'noor', postId: '900' });
+  assert.deepEqual((await jobs())[0]?.pendingPosts, []);
   await world.pass(12_000);
   const soon = site.log.slice(before, before + 2).map(({ request }) => request);
   assert.ok(soon.includes('post.info?postId=900'), soon.join());
@@ -515,6 +549,7 @@ test('stop reading keeps what was collected', async () => {
   assert.equal(job?.collect, 'stopped');
   assert.ok(job.ready > 0);
   assert.equal(job.progress.read, job.progress.found);
+  assert.deepEqual(job.pendingPosts, []);
   await askWorker('job.start', { jobId: job.id });
   const [started] = await jobs();
   assert.equal(started?.counts.waiting, job.ready);
