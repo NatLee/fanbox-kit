@@ -10,6 +10,7 @@
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
 - 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
+- 可先掃描創作者的投稿，查看檔案類型、數量和已知大小，再決定是否下載。
 - 在 HTML 正文播放已下載的影音。可將已開啟的贊助會員卡逐張預覽、遮名並儲存成 PNG。
 - 繁體中文與英文介面，亮色與暗色主題。
 
@@ -34,6 +35,7 @@
 - Choose between images, attachments, cover, text, links and comments.
 - Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
 - Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
+- Scan a creator’s posts to review file types, counts and known sizes before downloading.
 - Play saved media in the HTML. Preview an open Fan Card, cover your name and save it as a PNG.
 - English and Traditional Chinese, light and dark.
 

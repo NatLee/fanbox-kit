@@ -67,7 +67,9 @@ Then load `dist/chrome` or `dist/firefox` as described above.
 3. Follow the progress under **Jobs**. You can pause, continue and stop there, and see which files failed and why.
 4. Change names, filters, limits and appearance under **Settings**.
 
-Select the saving method at the bottom of **This page** to switch between individual files and ZIP archives or change whether to skip previously saved files. Your dates stay selected when you return.
+Under **Default format** at the top of **This page**, choose individual files, one ZIP or separate ZIPs by size. This shared preference is remembered. Open **Downloads** to change whether to skip previously saved files. Your dates stay selected when you return. Files already queued for download keep their original format.
+
+To review a creator’s files first, choose **Scan only**. It reads posts and waits for your confirmation before downloading attachments, leaving your usual automatic saving preference unchanged. **Jobs** shows file types, counts, known bytes and how many sizes are unknown. Counts precede the history check. Known size includes only sizes reported by Fanbox. After scanning, choose a format on the same page and click **Start saving**. Saving early may put later files in another archive.
 
 When the bottom-right button shows progress, click it to open **Jobs** directly. You can also click the progress under the panel title. During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It previews up to three upcoming posts before any files are ready. More lists can appear as the search progresses.
 
@@ -107,7 +109,7 @@ Select **Attachments** and the post text in HTML format. Turn off **Skip files t
 
 Open your [Fan Card](https://fanbox.pixiv.help/hc/en-us/articles/360011708673-What-is-a-Fan-Card) under Supported creators. Use **This page → Save a Fan Card** to select a readable canvas at its original resolution. On desktop you can also right-click the card, choose **Save a visible Fan Card as PNG…** and click or drag around the full card. Drag on the preview to cover private details and choose **Save PNG**.
 
-The right-click selection captures the visible tab locally and crops it before preview. The selection uses the displayed resolution. Save one card at a time.
+Make the entire card visible first. The panel only exports a foreground canvas you click directly. If the name or other text is a separate layer, use the right-click menu to include it. This mode captures the visible tab locally at display resolution and crops it before preview. You can select again if needed. Save one card at a time.
 
 ### Save a creator’s posts by publication date
 
@@ -116,7 +118,7 @@ Start with a creator who has few posts. "Every creator you follow" can take thou
 1. Open **This page** on a creator page, post list, individual post or tag page. Find **Creator batch** and the creator’s name. On a tag page this includes posts with other tags too.
 2. Pick **All dates**, **Last 30 days** (including today), or enter dates. Both dates count in your device’s time zone. Enter just the start to save posts from that day onward, or just the end to save posts through that day.
 3. To save everything you can access in that period, select **Include all content for this job**. This ignores other filters and includes original images, attachments, covers, text, links and comments. Reading comments takes extra time. Leave it off to use your saved content preferences and other filters.
-4. Check the dates on the **Save posts** button before pressing it. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.
+4. Check the dates before choosing **Save posts** or **Scan only**. With automatic saving off, the main button reads **Scan posts**. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.
 
 Choose **Find first post** to check the earliest post Fanbox currently lists, including restricted posts with a visible date. This reads the page index, the last page and any page with pinned posts. It downloads no files. Click the date to open the post or choose **Use as start date** to keep the current end date and fill in the start. **All dates** works without a lookup.
 
