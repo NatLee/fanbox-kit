@@ -6,6 +6,7 @@
 }
 .post-selection strong { color: var(--accent); }
 .post-selection .note { font-size: var(--caption); }
+.choice-loading { min-height: calc(215px + min(360px, 40dvh, var(--rows) * 56px)); }
 .post-selection ul {
   max-height: min(360px, 40dvh);
   overflow-y: auto;

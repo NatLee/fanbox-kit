@@ -66,6 +66,32 @@ test('pending pages count from the next post, switching to all restores discover
     ['1 Sketch 0 Skipped', '2 Sketch 1 Processed', '3 Sketch 2 Reading']);
 });
 
+test('finishing a scan preserves the queue toggle, chosen page and storage controls', async () => {
+  const { update, button, queue, rows, job, visible } = openQueue();
+  const format = () => visible((node) => node.get('class') === 'compact-method')[0];
+  update({ tab: 'jobs' });
+  await redrawn();
+  const originalFormat = format();
+  const originalToggle = button(t('queue.posts'));
+  assert.ok(originalFormat);
+  button(t('queue.all', { count: String(total) })).fire('click');
+  await redrawn();
+  queue().all((node) => node.get('aria-label') === t('page.last'))[0]!.fire('click');
+  await redrawn();
+  const lastPage = rows().map((row) => row.all((node) => node.localName === 'a')[0]!.get('href'));
+  assert.equal(lastPage.length, 3);
+  job.collect = 'collected';
+  job.ready = 10;
+  job.progress.read = total;
+  job.pendingPosts = [];
+  update({ overview: makeOverview({ jobs: [job] }) });
+  await redrawn();
+  assert.equal(format(), originalFormat);
+  assert.equal(button(t('queue.posts')), originalToggle);
+  assert.equal(originalToggle.get('aria-expanded'), 'true');
+  assert.deepEqual(rows().map((row) => row.all((node) => node.localName === 'a')[0]!.get('href')), lastPage);
+});
+
 test('a collapsed queue does not poll, and a short pending list needs only the preview', async () => {
   const { update, button, requests, rows, job } = openQueue();
   update({ tab: 'jobs' });

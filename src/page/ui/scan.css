@@ -78,7 +78,7 @@
 @container (max-width: 335px) {
   .presets { grid-template-columns: repeat(3, 1fr); }
 }
-@container (max-width: 300px) {
+@container (max-width: 285px) {
   .date-lookup.small { font-size: 0; gap: 0; min-width: 36px; }
   .date-lookup svg { width: 17px; height: 17px; }
 }
@@ -93,18 +93,25 @@
 .queue-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
 .queue-bar .note, .queue-discovery { color: var(--ink-soft); font-size: var(--caption); }
 .queue-discovery { padding: 2px 6px; }
+.queue-body { display: grid; grid-template-rows: 1fr; }
+.queue-body[aria-hidden='true'] { grid-template-rows: 0fr; }
+.queue-window { overflow: hidden; min-height: 0; }
+.queue-page {
+  height: min(calc(var(--rows) * var(--row-height)), 208px, 30dvh);
+  margin-block: 4px;
+}
+.post-queue { --row-height: 26px; }
 .post-queue ul {
-  max-height: min(208px, 30dvh);
+  height: 100%;
   overflow-y: auto;
   scrollbar-width: thin;
-  margin-block: 4px;
 }
 .post-queue li {
   display: grid;
   grid-template-columns: minmax(3ch, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: 7px;
-  min-height: 26px;
+  min-height: var(--row-height);
   padding: 0 6px;
   border-radius: 5px;
 }
@@ -113,8 +120,9 @@
 .queue-number { text-align: end; }
 .job .post-queue li a {
   display: flex;
+  align-items: center;
   gap: 5px;
-  padding: 3px 0;
+  padding: 2px 0;
   font-size: var(--small);
   color: var(--ink);
   text-decoration: none;
@@ -139,7 +147,15 @@
   .queue-bar button:hover, .date-lookup.small:hover, .date-anchor button:hover { background: var(--tint); }
 }
 @media (any-pointer: coarse) {
+  .post-queue { --row-height: 44px; }
   .creator-dates button, .creator-dates .date-bounds a, .post-queue button,
   .post-queue .file-pager button, .post-queue .file-pager input[type='number'],
   .job .post-queue li a { min-height: 44px; align-items: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .queue-body { transition: grid-template-rows .16s ease-out; }
+  .queue-page { transition: height .16s ease-out; }
+  .queue-toggle svg { transition: transform .16s ease-out; }
+  .drawer { animation: reveal-panel .12s ease-out; }
+  @keyframes reveal-panel { from { opacity: 0; } to { opacity: 1; } }
 }

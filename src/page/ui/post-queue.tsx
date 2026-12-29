@@ -30,6 +30,7 @@ export function PostQueue({ job, running, visible, query, t }: Props) {
   const count = pendingOnly ? pending : total;
   const pages = Math.ceil(count / POST_QUEUE_SIZE);
   const current = Math.max(0, Math.min(page, pages - 1));
+  const pageSize = Math.min(POST_QUEUE_SIZE, count - current * POST_QUEUE_SIZE);
   const key = `${job.id}/${pendingOnly}/${current}`;
   const first = job.pendingPosts[0];
   const preview = pendingOnly && current === 0;
@@ -55,6 +56,11 @@ export function PostQueue({ job, running, visible, query, t }: Props) {
 
   const counts = t('queue.counts', { found: String(total), pending: String(pending) });
   const multi = !('creatorId' in job.scope);
+  // Preserve deliberate navigation when the same job changes from scanning to review.
+  const browse = (next: number) => {
+    setOpen(true);
+    setPage(next);
+  };
   return (
     <div class="post-queue">
       <div class="queue-bar">
@@ -64,10 +70,10 @@ export function PostQueue({ job, running, visible, query, t }: Props) {
         </button>
         {expanded && active && pending > 0 ? (
           <div class="queue-filters" role="group" aria-label={counts}>
-            <button type="button" aria-pressed={pendingOnly} onClick={() => { setPage(0); setAll(false); }}>
+            <button type="button" aria-pressed={pendingOnly} onClick={() => { browse(0); setAll(false); }}>
               {t('queue.waitList', { count: String(pending) })}
             </button>
-            <button type="button" aria-pressed={!pendingOnly} onClick={() => { setPage(0); setAll(true); }}>
+            <button type="button" aria-pressed={!pendingOnly} onClick={() => { browse(0); setAll(true); }}>
               {t('queue.all', { count: String(total) })}
             </button>
           </div>
@@ -75,41 +81,45 @@ export function PostQueue({ job, running, visible, query, t }: Props) {
           <span class="note">{active ? counts : t('queue.total', { count: String(total) })}</span>
         )}
       </div>
-      {expanded && (
-        <>
-          {lists > 0 && active && <p class="queue-discovery">{t('queue.discovering')}</p>}
+      <div class="queue-body" aria-hidden={!expanded}>
+        <div class="queue-window">
+          {lists > 0 && active && !count && <p class="queue-discovery">{t('queue.discovering')}</p>}
           {data === null && (
             <div class="between">
               <p class="warning" role="alert">{t('queue.refresh')}</p>
               <button type="button" class="small" onClick={() => retry(attempt + 1)}>{t('files.try')}</button>
             </div>
           )}
-          {!rows.length && remote && data === undefined && <p class="note" role="status">{t('queue.loading')}</p>}
-          {!!rows.length && (
-            <ul key={key}>
-              {rows.map((post, index) => {
-                const reading = running && !job.pickFirst && lists === 0 && first?.postId === post.postId;
-                const state = post.skipped ? 'queue.omitted' : post.state === 'read' ? 'queue.processed'
-                  : reading ? post.state === 'comments' ? 'queue.comments' : 'phase.reading' : 'queue.pending';
-                const { address, label } = postLink(post);
-                const number = pendingOnly ? current * POST_QUEUE_SIZE + index + 1 : post.order + 1;
-                return (
-                  <li key={post.postId} data-state={reading ? 'reading' : post.skipped ? 'skipped' : post.state}>
-                    <span class="queue-number">{number}</span>
-                    <a href={address} title={`@${post.creatorId} · ${label} · #${post.postId}`}
-                      target="_blank" rel="noopener">
-                      {multi && <bdi>@{post.creatorId}</bdi>}
-                      <span>{label}</span>
-                    </a>
-                    <span class="queue-status">{t(state)}</span>
-                  </li>
-                );
-              })}
-            </ul>
+          {pageSize > 0 && data !== null && (
+            <div class="queue-page" style={`--rows: ${pageSize}`} aria-busy={remote && data === undefined}>
+              {!rows.length && remote && data === undefined && <p class="note" role="status">{t('queue.loading')}</p>}
+              {expanded && !!rows.length && <ul key={key}>
+                {rows.map((post, index) => {
+                  const reading = running && !job.pickFirst && lists === 0 && first?.postId === post.postId;
+                  const state = post.skipped ? 'queue.omitted' : post.state === 'read' ? 'queue.processed'
+                    : reading ? post.state === 'comments' ? 'queue.comments' : 'phase.reading' : 'queue.pending';
+                  const { address, label } = postLink(post);
+                  const number = pendingOnly ? current * POST_QUEUE_SIZE + index + 1 : post.order + 1;
+                  return (
+                    <li key={post.postId} data-state={reading ? 'reading' : post.skipped ? 'skipped' : post.state}>
+                      <span class="queue-number">{number}</span>
+                      <a href={address} title={`@${post.creatorId} · ${label} · #${post.postId}`}
+                        target="_blank" rel="noopener">
+                        {multi && <bdi>@{post.creatorId}</bdi>}
+                        <span>{label}</span>
+                      </a>
+                      <span class="queue-status">{t(state)}</span>
+                    </li>
+                  );
+                })}
+              </ul>}
+            </div>
           )}
-          {pages > 1 && <PagePicker {...{ current, pages, setPage, t }} label={t('queue.page')} />}
-        </>
-      )}
+          {expanded && pages > 1 && (
+            <PagePicker {...{ current, pages, t }} setPage={browse} label={t('queue.page')} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

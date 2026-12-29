@@ -80,7 +80,6 @@ export function JobCard(props: JobCardProps) {
   const showQueue = !single && !job.choosing &&
     (waits || collecting) && (!job.queued || found > 0);
   const showHistory = !single && !collecting && !waits && (job.queueTotal ?? 0) > 0;
-  const queue = <PostQueue job={job} running={reading} visible={props.showOptions} query={actions.postQueue} t={t} />;
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
   const creatorId = 'creatorId' in job.scope ? job.scope.creatorId : '';
@@ -117,6 +116,9 @@ export function JobCard(props: JobCardProps) {
         total === 0 && job.ready === 0 && job.progress.found === job.filteredOut &&
         job.noteCount === 0 && <p>{t('creator.noMatches')}</p>}
       {job.queued && <p class="note">{readingText(job, t)}</p>}
+      {(showQueue || showHistory) && (
+        <PostQueue job={job} running={reading} visible={props.showOptions} query={actions.postQueue} t={t} />
+      )}
       {job.choosing && props.showOptions && <BeforeScan {...props} />}
       {(reading || (showQueue && !job.queued)) && (
         <div class="progress-block">
@@ -140,7 +142,6 @@ export function JobCard(props: JobCardProps) {
           {t(reading ? 'time.reading' : 'time.left', { time: duration(eta, t) })}
         </div>
       )}
-      {showQueue && queue}
       {total > 0 && (
         <div class="progress-block">
           <div class="between">
@@ -270,7 +271,6 @@ export function JobCard(props: JobCardProps) {
         <DownloadFiles job={job} total={total} now={now} t={t} actions={actions}
           artwork={props.artwork} visible={props.showOptions} />
       )}
-      {showHistory && queue}
       <Notes job={job} t={t} />
       {(skipped > 0 || canDismiss) && (
         <div class="job-footer">
@@ -325,7 +325,11 @@ function BeforeScan({ job, actions, t, picks, autoStart, protection }: JobCardPr
     () => (rows ?? []).filter((row) => !excluded.has(row.postId)).map((row) => row.postId),
     [rows, excluded],
   );
-  if (!rows) return <p role="status">{t('pick.loading')}</p>;
+  if (!rows) return (
+    <p class="note choice-loading" role="status" style={`--rows: ${job.progress.found - job.progress.read}`}>
+      {t('pick.loading')}
+    </p>
+  );
   if (!rows.length) return (
     <div class="buttons">
       <p role="alert">{t('before.failed')}</p>

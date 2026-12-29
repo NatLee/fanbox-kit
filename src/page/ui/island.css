@@ -155,6 +155,7 @@ button.icon-button {
 }
 
 .brand-name { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.brand-name h1 { flex: none; white-space: nowrap; }
 .drawer header .icon-button { border-radius: 50%; }
 .drawer header .icon-button:hover:enabled { background: var(--line); }
 .brand-name .show-progress {
@@ -218,6 +219,7 @@ button.icon-button {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .part section { padding: 14px var(--pad) var(--pad); }
@@ -421,10 +423,17 @@ button.icon-button {
 .before-actions .buttons button { padding-inline: 10px; }
 .before-scan .note { line-height: 1.45; }
 .before-scan li { scroll-margin-bottom: 92px; }
-.compact-quota { margin-bottom: -8px; }
-.compact-method summary { min-height: 38px; }
-.compact-method summary strong { color: var(--accent); }
+.compact-method { margin: -7px 2px; }
+.compact-method summary { min-height: 38px; font-size: var(--small); gap: 7px; }
+.compact-method summary h2 { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; }
+.compact-method summary svg, .compact-method summary strong { color: var(--accent); }
+.compact-method summary span { color: var(--ink-soft); font-size: var(--caption); }
+.compact-method summary::after { margin-left: 3px; }
 .compact-method[open] summary { margin-bottom: 8px; }
+.compact-method[open] { margin-bottom: 0; }
+@media (max-width: 400px) {
+  .compact-method summary span { display: none; }
+}
 @media (max-height: 525px) { .before-actions { position: static; } }
 
 .save-method { margin: -4px 0 14px; }
@@ -482,11 +491,7 @@ button.icon-button {
 .empty button { margin-top: 7px; color: var(--accent); }
 
 /* Queue, jobs, and per-file detail. */
-.queue-head { margin: 3px 2px -4px; }
-.queue-head h2 { display: inline-flex; align-items: center; gap: 7px; font-size: var(--heading); }
-.queue-head svg, .list-count { color: var(--accent); }
-.queue-head > span, .list-count { font-size: var(--caption); font-weight: 600; }
-.queue-head > span { color: var(--ink-soft); }
+.list-count { color: var(--accent); font-size: var(--caption); font-weight: 600; }
 
 .saving-state { display: grid; gap: 10px; min-width: 0; }
 .quota {
@@ -494,23 +499,24 @@ button.icon-button {
   isolation: isolate;
   overflow: hidden;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--gap);
-  padding: 16px var(--pad) 29px;
+  gap: 10px;
+  padding: 9px 13px 14px;
+  min-height: 68px;
   border-radius: var(--radius-card);
   color: #ffffff;
   background: linear-gradient(115deg, #392216, #602d10 69%, #733608 69%);
 }
 .quota::before { opacity: .12; mask-image: linear-gradient(125deg, transparent 51%, black); }
-.speed-lines { position: absolute; inset: auto 0 -1px; width: 100%; height: 27px; z-index: -1; }
-.quota-text { flex: 1 1 auto; min-width: 0; }
-.quota-text strong { font-size: 21px; line-height: 1.4; letter-spacing: -.4px; }
+.speed-lines { position: absolute; inset: auto 0 -1px; width: 100%; height: 12px; z-index: -1; }
+.quota-text { display: flex; flex: 1; min-width: 0; gap: 0 10px; flex-wrap: wrap; align-items: center; }
+.quota-text strong { font-size: 17px; line-height: 1.4; letter-spacing: -.4px; }
 .quota-text span { color: #ffe1ae; font-size: var(--small); }
 .quota-gauge { display: grid; place-items: center; color: #ffcd3e; }
 .quota-gauge > * { grid-area: 1 / 1; }
-.quota-gauge b { font-size: var(--small); color: white; }
-.quota button { background: var(--sun); border-color: transparent; color: var(--on-sun); }
+.quota-gauge svg { width: 38px; height: 38px; }
+.quota-gauge b { font-size: 10px; color: white; }
+.quota button { flex: none; max-width: 44%; background: var(--sun); border-color: transparent; color: var(--on-sun); }
 .quota button:hover:enabled { background: var(--sun-hover); border-color: white; }
 .quota button:focus-visible { outline-color: white; }
 
@@ -884,20 +890,8 @@ dd { font-weight: 600; }
   .part section { padding-top: var(--gap); }
   .batch-banner { min-height: clamp(103px, 34vw, 162px); padding: 12px 0 12px 15px; }
   .batch-banner h2 { font-size: 20px; }
-  .quota { gap: 10px; }
-  .quota:not(:has(button)) { padding: 9px 12px 14px; }
-  .quota:not(:has(button)) .quota-gauge svg { width: 38px; height: 38px; }
-  .quota:not(:has(button)) .quota-gauge b { font-size: 10px; }
-  .quota:not(:has(button)) .quota-text {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 6px;
-  }
-  .quota:not(:has(button)) .speed-lines { height: 12px; }
-  .quota-text strong { font-size: 17px; }
-  .quota button { padding-inline: 9px; }
+  .quota-text { justify-content: space-between; }
+  .quota button { padding-inline: 9px; font-size: var(--caption); }
   .scope-row button { max-width: 132px; }
   .settings-group > details > summary { padding: 11px 12px; }
   input:not([type='checkbox']), select, textarea, .template { font-size: 16px; }

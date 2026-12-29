@@ -89,7 +89,12 @@ export function DownloadFiles(props: Props) {
       {detailed && pages > 1 && (
         <PagePicker {...{ current, pages, setPage, t }} label={t('files.page')} />
       )}
-      {remote && pageData === undefined && <p class="note" role="status">{t('files.loading')}</p>}
+      {remote && pageData === undefined && (
+        <p class="note file-loading" role="status"
+          style={`--rows: ${Math.min(available - from, detailed ? FILE_PAGE_SIZE : PREVIEW_COUNT)}`}>
+          {t('files.loading')}
+        </p>
+      )}
       {remote && pageData === null && (
         <div class="between"><p class="warning" role="alert">{t('files.listError')}</p>
           <button type="button" onClick={() => retry(attempt + 1)}>{t('files.try')}</button>

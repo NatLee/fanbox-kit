@@ -138,6 +138,7 @@
 .batch .creator-banner { min-height: 122px; }
 .batch .creator-banner .creator-icon { width: 56px; height: 56px; }
 .job-owner { margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) -2px; }
+.job-owner .creator-banner { min-height: 96px; }
 .job-owner .creator-banner, .batch .creator-banner {
   border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
 }
@@ -176,6 +177,7 @@
   .file-pager .page-edge { display: none; }
 }
 .page-size { color: var(--ink-soft); margin-bottom: 8px; font-size: var(--caption); }
+.file-loading { min-height: calc(26px + min(520px, 48dvh, 50px + var(--rows) * 54px)); }
 .file-groups, .file-author {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -243,14 +245,8 @@
   .creator-tag { max-width: 92px; text-align: center; }
   .file-groups .file-row { column-gap: 5px; }
 }
-.job-list:has(.files) .quota { padding: 9px 13px 14px; gap: 10px; }
-.job-list:has(.files) .quota-gauge svg { width: 38px; height: 38px; }
-.job-list:has(.files) .quota-gauge b { font-size: 10px; }
-.job-list:has(.files) .quota-text strong { font-size: 17px; }
-.job-list:has(.files) .quota-text { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; }
-.job-list:has(.files) .quota .speed-lines { height: 12px; }
 @media (max-width: 600px) {
-  .job:has(.files) { gap: 10px; }
+  .job { gap: 10px; }
   .job:has(.files) .job-controls button { font-size: var(--caption); padding-inline: 7px; }
 }
 @media (any-pointer: coarse) {

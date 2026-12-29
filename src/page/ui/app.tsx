@@ -149,7 +149,6 @@ function Drawer(props: AppProps & {
   const { tab, overview, settings, problem, progress, t, actions } = props;
   const jobs = queueOrder(overview?.jobs ?? []);
   const queued = jobs.filter((job) => job.queued).length;
-  const choosing = jobs.some((job) => job.choosing);
   const savingRef = useRef<HTMLDetailsElement>(null);
   const editSaving = () => {
     actions.show('settings');
@@ -216,19 +215,11 @@ function Drawer(props: AppProps & {
       <Part tab="jobs" current={tab}>
         <section class="job-list">
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
-          {settings && overview && (choosing || jobs.some((job) => job.ready > 0 && job.collect !== 'collecting')) && (
-            <SaveMethod compact={choosing} {...{ settings, overview, actions, editSaving, t }} />
+          {settings && overview && (props.starting || jobs.length > 0) && (
+            <SaveMethod compact {...{ settings, overview, actions, editSaving, t }} />
           )}
-          {(jobs.length > 1 || props.starting || (jobs.length === 1 && !choosing && !jobs[0]?.files.length)) && (
-            <div class="between queue-head">
-              <h2>
-                <Icon name="queue" size={17} />
-                {t('queue.title')}
-              </h2>
-              {queued > 0 && <span>{t('queue.waiting', { count: String(queued) })}</span>}
-            </div>
-          )}
-          {props.starting && <p role="status">{t('queue.starting')}</p>}
+          {queued > 0 && <p class="note">{t('queue.waiting', { count: String(queued) })}</p>}
+          {props.starting && jobs.length === 0 && <p role="status">{t('queue.starting')}</p>}
           {jobs.length === 0 && overview && !props.starting && (
             <div class="empty">
               <span class="tile">
@@ -402,7 +393,11 @@ function SaveMethod({ settings, overview, t, actions, editSaving, compact }: {
   if (!compact) return controls;
   return (
     <details class="compact-method">
-      <summary>{t('method.title')} <strong>{options.find(([id]) => id === current)?.[2]}</strong></summary>
+      <summary>
+        <h2><Icon name="queue" size={17} />{t('queue.title')}</h2>
+        <span>{t('method.title')}</span>
+        <strong>{options.find(([id]) => id === current)?.[2]}</strong>
+      </summary>
       {controls}
     </details>
   );
@@ -439,9 +434,6 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
     dailyLimit === null
       ? t('quota.unlimited', { used })
       : t('quota.used', { used, limit: byteText(dailyLimit) });
-  if (!saving && !hold && overview.jobs.some((job) => job.choosing)) {
-    return <p class="note compact-quota">{label}</p>;
-  }
   return (
     <div class="saving-state">
       <div class="quota" role="group" aria-label={label}>

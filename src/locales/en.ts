@@ -155,7 +155,7 @@ export const en = {
   'scan.cover': 'Covers',
   'scan.text': 'Documents',
   'first.lookup': 'Find post dates',
-  'first.refresh': 'Refresh post dates',
+  'first.refresh': 'Refresh dates',
   'first.last': 'Latest post',
   'first.end': 'Use as end date',
   'first.both': 'Use both dates',

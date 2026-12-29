@@ -59,7 +59,7 @@
 .time-plan .warning { margin-top: 5px; }
 @media (max-width: 600px) {
   .tabs button { flex-direction: column; gap: 2px; font-size: var(--caption); }
-  .tabs .job-count { min-height: 17px; line-height: 15px; }
+  .tabs .job-count { order: -1; min-height: 17px; line-height: 15px; }
   .tabs svg { display: block; }
   .scope-row:has(.quick-post) { grid-template-columns: 1fr 1fr; }
   .scope-row:has(.quick-post) > .tile { display: none; }
