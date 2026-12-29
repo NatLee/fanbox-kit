@@ -27,11 +27,25 @@ export function startWorkshopPage(): void {
   // Nobody sees the offscreen document of Chrome.
   if (BUILD_TARGET === 'chrome') return;
 
-  let t = applyAppearance(DEFAULT_SETTINGS);
-  const useSettings = (settings: Settings) => {
-    t = applyAppearance(settings);
+  const root = document.documentElement;
+  const systemIsDark = matchMedia('(prefers-color-scheme: dark)');
+  let theme: Settings['appearance']['theme'];
+  let t: Translate;
+  const applyTheme = () => {
+    const dark = theme === 'auto' ? systemIsDark.matches : theme === 'dark';
+    root.dataset['theme'] = dark ? 'dark' : 'light';
+  };
+  const useSettings = ({ appearance }: Settings) => {
+    theme = appearance.theme;
+    applyTheme();
+    const language = pickLanguage(navigator.language, appearance.language);
+    t = translator(language);
+    root.lang = language;
+    document.title = t('workshop.title');
     tab?.redraw();
   };
+  useSettings(DEFAULT_SETTINGS);
+  systemIsDark.addEventListener('change', applyTheme);
   watchSettings(useSettings);
   void loadSettings()
     .then(useSettings, () => {})
@@ -43,14 +57,4 @@ export function startWorkshopPage(): void {
         document.body.textContent = t('workshop.unused');
       }
     });
-}
-
-function applyAppearance({ appearance }: Settings): Translate {
-  const language = pickLanguage(navigator.language, appearance.language);
-  const t = translator(language);
-  const root = document.documentElement;
-  root.lang = language;
-  root.style.colorScheme = appearance.theme === 'auto' ? 'light dark' : appearance.theme;
-  document.title = t('workshop.title');
-  return t;
 }

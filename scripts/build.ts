@@ -36,6 +36,7 @@ export async function buildTarget(target: Target, outDir: string): Promise<void>
       logLevel: 'warning',
     }),
     cp(join(PROJECT, 'static'), outDir, { recursive: true }),
+    cp(join(PROJECT, 'src/shared/theme.css'), join(outDir, 'theme.css')),
     cp(join(PROJECT, 'LICENSE'), join(outDir, 'LICENSE')),
     writeManifest(target, outDir),
     writeThirdPartyNotice(outDir),

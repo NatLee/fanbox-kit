@@ -20,7 +20,14 @@ for (const target of TARGETS) {
     const text = await readFile(join(folder, target, 'manifest.json'), 'utf8');
     const named = text.match(/[\w/.-]+\.(?:js|png|html)(?=")/g) ?? [];
     assert.ok(named.length >= 6);
-    for (const file of [...named, 'workshop.html', 'workshop.js', 'LICENSE', 'THIRD-PARTY.txt']) {
+    for (const file of [
+      ...named,
+      'workshop.html',
+      'theme.css',
+      'workshop.js',
+      'LICENSE',
+      'THIRD-PARTY.txt',
+    ]) {
       assert.ok((await stat(join(folder, target, file))).size > 0, file);
     }
   });

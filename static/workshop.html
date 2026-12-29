@@ -1,21 +1,14 @@
 <!doctype html>
-<html>
+<html class="root">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FanboxKit</title>
+    <link rel="stylesheet" href="theme.css" />
     <style>
-      :root {
-        color-scheme: light dark;
-        --card: light-dark(#ffffff, #182830);
-        --line: light-dark(#dde6e9, #30464e);
-        --muted: light-dark(#50646d, #b3c7cd);
-        --accent: light-dark(#0f766e, #64ddc9);
-        --on-accent: light-dark(#ffffff, #092b29);
-        --warning: light-dark(#9a4210, #ffba88);
-        color: light-dark(#172b32, #edf6f8);
-        background: light-dark(#f3f6f8, #101b22);
-        font: 16px/1.5 system-ui, sans-serif;
+      .root {
+        background: var(--surface-sunk);
+        font-size: 100%;
       }
       body {
         max-width: 600px;
@@ -27,10 +20,10 @@
       header,
       li {
         display: grid;
-        gap: 8px;
+        gap: var(--gap);
       }
       main {
-        gap: 16px;
+        gap: var(--pad);
       }
       h1,
       p,
@@ -40,15 +33,17 @@
       h1 {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: var(--gap);
         font-size: 1.25rem;
       }
       header,
       ul {
-        padding: 16px;
+        padding: var(--pad);
         border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--card);
+        border-radius: var(--radius-card);
+      }
+      header {
+        background: var(--tint);
       }
       [role='status'] {
         font-weight: 600;
@@ -67,6 +62,8 @@
       ul {
         padding-block: 0;
         list-style: none;
+        background: var(--surface);
+        box-shadow: var(--shadow-card);
       }
       li {
         min-width: 0;
@@ -78,13 +75,13 @@
       .notice,
       .result,
       .transfer {
-        color: var(--muted);
+        color: var(--ink-soft);
         font-size: 0.875rem;
       }
       .result,
       .transfer {
         display: flex;
-        gap: 8px;
+        gap: var(--gap);
         align-items: center;
         justify-content: space-between;
       }
@@ -96,28 +93,31 @@
         font-variant-numeric: tabular-nums;
       }
       .warning {
-        color: var(--warning);
+        color: var(--alert);
       }
       progress {
         flex: 1;
         min-width: 0;
         height: 10px;
-        accent-color: var(--accent);
+        accent-color: var(--bar);
       }
       button {
-        min-height: 44px;
+        min-height: 48px;
         padding: 8px 14px;
         border: 1px solid var(--accent);
-        border-radius: 10px;
+        border-radius: var(--radius-field);
         color: var(--accent);
-        background: var(--card);
+        background: var(--surface);
         font: inherit;
         font-weight: 600;
       }
-      header button,
-      .result button:active {
+      header button {
         color: var(--on-accent);
         background: var(--accent);
+      }
+      button:active {
+        color: var(--on-accent);
+        background: var(--accent-hover);
       }
       button:focus-visible {
         outline: 3px solid var(--accent);

@@ -1,0 +1,60 @@
+/* Shared by the panel's shadow root and the Android saving page. */
+.root {
+  --surface: #ffffff;
+  --surface-sunk: #f5f5f0;
+  --ink: #142e3c;
+  --ink-soft: #54656b;
+  --line: #dfe4e1;
+  --edge: #7e8c8c;
+  --accent: #006b63;
+  --accent-hover: #005a56;
+  --on-accent: #ffffff;
+  --tint: #def2eb;
+  --alert: #b1372e;
+  --danger-bg: #fff0e9;
+  --pending: #834c11;
+  --pending-bg: #fff1d9;
+  --blue: #275e87;
+  --blue-bg: #e5f2fc;
+  --bar: #078477;
+  --shadow-card: 0 1px 2px #102f3d09, 0 4px 14px #102f3d05;
+  --shadow-raised: 0 1px 2px #102f3d14, 0 3px 7px #102f3d0b;
+  --radius-card: 18px;
+  --radius-field: 11px;
+  --gap: 12px;
+  --pad: 18px;
+  --font-ui: "Segoe UI Variable", system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --caption: 12px;
+  --small: 13px;
+  --body: 14px;
+  --heading: 16px;
+  --display: 23px;
+  color-scheme: light;
+  color: var(--ink);
+  font: var(--body)/1.55 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.root[data-theme='dark'] {
+  --surface: #192d39;
+  --surface-sunk: #0f202b;
+  --ink: #f5f6ef;
+  --ink-soft: #b0c4cb;
+  --line: #324957;
+  --edge: #758d98;
+  --accent: #79e4cc;
+  --accent-hover: #9af0da;
+  --on-accent: #082e30;
+  --tint: #1a4547;
+  --alert: #ffad9b;
+  --danger-bg: #4f2f32;
+  --pending: #ffcf8a;
+  --pending-bg: #453423;
+  --blue: #a3d5ff;
+  --blue-bg: #213f5c;
+  --bar: #6bdbc4;
+  --shadow-card: 0 2px 10px #06151c33;
+  --shadow-raised: 0 2px 6px #06151c55;
+  color-scheme: dark;
+}
