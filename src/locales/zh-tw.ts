@@ -59,6 +59,7 @@ export const zhTw: Catalog = {
   'phase.packing': '打包中',
   'phase.empty': '無檔案',
   'files.title': '檔案明細',
+  'files.post': '投稿 #{id}',
   'files.progress': '檔案處理進度',
   'files.processed': '已處理 {settled} / {total}',
   'files.remaining': '剩餘 {count}',

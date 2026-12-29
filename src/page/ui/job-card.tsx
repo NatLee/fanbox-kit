@@ -387,6 +387,8 @@ interface FileRowProps {
 
 function FileRow({ file, now, t, onAgain }: FileRowProps) {
   const kind = file.kind === 'cover' ? 'image' : file.kind === 'text' ? 'post' : file.kind;
+  const post = file.postId ? t('files.post', { id: file.postId }) : '';
+  const label = post ? `${post} · ${file.name}` : file.name;
   const moving = file.state === 'moving' || file.state === 'starting';
   const { total, received } = file;
   const bounded = moving && total !== null && total > 0;
@@ -396,9 +398,10 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
         <Icon name={kind} size={17} />
       </span>
       <div>
-        <p class="filename" title={file.name}>
-          {file.name}
-        </p>
+        <div class="file-heading">
+          {post && <span>{post}</span>}
+          <p class="filename" title={label}>{file.name}</p>
+        </div>
         <p class={file.state === 'failed' || file.state === 'retrying' ? 'warning' : 'note'}>
           {fileStatus(file, now, t) || t('phase.attention')}
           {bounded && (
@@ -407,9 +410,9 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
         </p>
         {moving &&
           (bounded ? (
-            <progress aria-label={file.name} max={total} value={Math.min(received, total)} />
+            <progress aria-label={label} max={total} value={Math.min(received, total)} />
           ) : (
-            <progress aria-label={file.name} />
+            <progress aria-label={label} />
           ))}
       </div>
       {ENDED.has(file.state) && (
@@ -417,7 +420,7 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
           type="button"
           class="icon-button"
           title={t('file.again')}
-          aria-label={`${t('file.again')}: ${file.name}`}
+          aria-label={`${t('file.again')}: ${label}`}
           onClick={onAgain}
         >
           <Icon name="retry" size={16} />

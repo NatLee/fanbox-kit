@@ -652,6 +652,7 @@ test('saving can begin early, and the rest follows with unique names', async () 
   const [job] = await until(isOver);
   assert.equal(job?.counts.waiting, 20);
   assert.equal(new Set(job.files.map((file) => file.name)).size, 20);
+  assert.equal(new Set(job.files.map((file) => file.postId)).size, 10);
 });
 
 test('a page loaded in the same tab goes on by itself', async () => {

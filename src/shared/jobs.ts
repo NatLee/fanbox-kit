@@ -77,6 +77,8 @@ export interface JobView {
 export interface FileView {
   id: number;
   name: string;
+  /** Identifies the post in a batch even when several files have the same name. */
+  postId: string | null;
   kind: FileKind;
   state: TaskState;
   received: number;

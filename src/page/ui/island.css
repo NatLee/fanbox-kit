@@ -572,7 +572,16 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .file-row .note b { color: var(--accent); }
 .file-row > div:last-child { grid-column: 2 / -1; }
 .file-row .icon-button:focus-visible { outline-offset: -2px; }
-.filename { font-size: var(--small); font-weight: 600; }
+.file-heading { display: flex; align-items: baseline; gap: 3px 7px; flex-wrap: wrap; }
+.file-heading > span {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.filename { min-width: 0; font-size: var(--small); font-weight: 600; }
 .file-row .note, .file-row .warning { font-size: var(--caption); }
 .file-row progress { height: 5px; margin-top: 5px; }
 .file-icon { width: 32px; height: 34px; border-radius: 8px; }

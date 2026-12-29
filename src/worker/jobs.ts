@@ -387,6 +387,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     files: tasks.map((task) => ({
       id: task.id,
       name: task.path.at(-1) ?? '',
+      postId: job.scope.kind === 'post' || !task.postId ? null : task.postId,
       kind: task.kind,
       state: task.state,
       received: task.received,

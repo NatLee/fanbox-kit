@@ -70,7 +70,7 @@ Select the saving method at the bottom of **This page** to switch between indivi
 
 When the bottom-right button shows progress, click it to open **Jobs** directly. You can also click the progress under the panel title. During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It previews up to three upcoming posts before any files are ready. More lists can appear as the search progresses.
 
-Under **Jobs**, **Processed** includes failed, skipped and stopped items. ZIP archives count separately. Check the saved and failed counts for the outcome. Each job previews up to three files, prioritizing active transfers and failures. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
+Under **Jobs**, **Processed** includes failed, skipped and stopped items. ZIP archives count separately. Check the saved and failed counts for the outcome. Each job previews up to three files, prioritizing active transfers and failures. In a batch, the post ID next to each file helps distinguish files with the same name. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
 
 Use **Pause scan** and **Resume scan** on a job to keep your place. A request already sent can finish. If it was the last post, choose **Start saving** to download the files. **Stop scan** discards the remaining scan steps and keeps the posts already read. **Pause downloads** at the top controls file transfers separately.
 

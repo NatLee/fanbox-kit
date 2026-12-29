@@ -15,6 +15,7 @@ function busyJob(change: Partial<JobView> = {}): JobView {
   const files = states.map((state, id): FileView => ({
     id,
     name: `${id}.png`,
+    postId: String(500 + id),
     kind: 'image',
     state,
     received: 5,
@@ -503,6 +504,26 @@ test('a large job uses all counts, pauses globally and retries only its own fail
   update({ overview });
   button(en('job.retry')).fire('click');
   assert.deepEqual(calls, ['pauseSaving', 'continueSaving', 'retry-42']);
+});
+
+test('same-named files have distinct visible posts and retry buttons in a batch', () => {
+  const sample = busyJob().files.find((file) => file.state === 'failed')!;
+  const files = ['501', '502'].map((postId, id) => ({ ...sample, postId, id, name: 'body.html' }));
+  const job = busyJob({ files, counts: { ...NO_COUNTS, failed: 2 } });
+  const { visible, props } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+  const retries: (number | null)[] = [];
+  props.actions.saveAgain = (_, id) => void retries.push(id);
+  const rows = visible((node) => node.localName === 'li' && node.get('data-state') === 'failed');
+  assert.equal(rows.length, 2);
+  rows.forEach((row, i) => {
+    const post = `Post #${501 + i}`;
+    assert.ok(row.textContent.includes(post));
+    const [retry] = row.all((node) => node.localName === 'button');
+    assert.ok(retry);
+    assert.ok(retry.get('aria-label')?.includes(`${post} · body.html`));
+    retry.fire('click');
+  });
+  assert.deepEqual(retries, [0, 1]);
 });
 
 test('individual percentages require a known file size and never exceed 100%', () => {

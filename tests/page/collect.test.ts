@@ -215,6 +215,7 @@ test('names can be changed until saving begins, the filter cannot', async () => 
   const started = await newest();
   assert.equal(started.ready, 0);
   assert.deepEqual(started.files.map((item) => item.name), ['0.jpeg', '1.png', '2.png']);
+  assert.ok(started.files.every((item) => item.postId === null));
 });
 
 test('a post that fails the filter is not saved, and the reason is given', async () => {

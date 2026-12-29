@@ -236,6 +236,7 @@ test('reasons are spelled out', () => {
   assert.match(noteText({ code: 'gaveUp', detail: 'HTTP 429', subject: null }, t), /429\)$/);
   const file: FileView = {
     id: 1,
+    postId: null,
     name: 'a.png',
     kind: 'image',
     state: 'retrying',

@@ -57,6 +57,7 @@ export const en = {
   'phase.packing': 'Preparing ZIP',
   'phase.empty': 'No files',
   'files.title': 'Files',
+  'files.post': 'Post #{id}',
   'files.progress': 'File processing progress',
   'files.processed': 'Processed {settled} of {total}',
   'files.remaining': '{count} left',
