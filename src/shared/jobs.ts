@@ -2,12 +2,20 @@ import type { Answer, Step } from '../core/collect/steps.ts';
 import type { FileKind, TaskState, Trouble } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Filter } from '../core/select/filter.ts';
+import type { FileType } from '../core/select/file-type.ts';
 import type { Platform } from './browser.ts';
 
 /** Choices made for a single creator batch, separate from saved preferences. */
 export interface JobTarget {
   scope: Scope;
-  creator?: { published: Filter['published']; allContents: boolean };
+  creator?: { published: Filter['published']; allContents: boolean; reviewFirst?: boolean };
+}
+
+/** Selected files before checking the download history. */
+export interface ReadyFiles {
+  groups: Partial<Record<FileType | 'cover' | 'text', number>>;
+  known: number;
+  bytes: number;
 }
 
 /** An open step of a job, with the key under which it is stored. */
@@ -56,7 +64,7 @@ export interface JobView {
   progress: { read: number; found: number; lists: number };
   /** The first few posts a batch still has to read, including unfinished comments. */
   pendingPosts: { postId: string; creatorId: string; title: string; comments: boolean }[];
-  /** The first notes only; `noteCount` counts all of them. */
+  /** A limited preview including each kind of problem. `noteCount` counts all notes. */
   notes: Note[];
   noteCount: number;
   /** Posts that do not meet the filter. */
@@ -70,6 +78,8 @@ export interface JobView {
   counts: Record<TaskState, number>;
   /** Files that will be saved once the user starts it. */
   ready: number;
+  readyFiles?: ReadyFiles;
+  reviewFirst?: boolean;
   /** Files of interest first when there are too many to show. */
   files: FileView[];
 }
@@ -137,6 +147,7 @@ export function needsAttention(job: JobView): boolean {
     job.collect === 'interrupted' ||
     (job.collect === 'paused' && job.pause?.code !== 'user') ||
     job.counts.failed > 0 ||
+    (job.counts.packed > 0 && openFiles(job) === 0) ||
     job.notes.some((note) => !isExpected(note, job.scope))
   );
 }

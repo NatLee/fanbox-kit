@@ -6,7 +6,7 @@ import { transact, type Job, type Tables, type Told } from './store/database.ts'
 
 /**
  * finished: nothing is left to do. ready: files wait for the user to start.
- * attention: reading stopped because of a problem. quota: the daily limit.
+ * attention: reading failed or an archive remains unsaved. quota: the daily limit.
  */
 export type Notice =
   | { kind: 'finished'; saved: number; handed: number; failed: number }
@@ -53,6 +53,7 @@ async function stateOf(tables: Tables, job: Job): Promise<Told> {
   for (const state of OPEN_STATES) {
     if ((await tables.countTasks(job.id, state)) > 0) return null;
   }
+  if ((await tables.countTasks(job.id, 'packed')) > 0) return 'attention';
   return job.ready > 0 ? 'ready' : 'finished';
 }
 

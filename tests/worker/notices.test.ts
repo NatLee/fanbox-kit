@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { readPostList } from '../../src/core/collect/lists.ts';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
 import { translator } from '../../src/locales/index.ts';
+import { needsAttention, type Finding } from '../../src/shared/jobs.ts';
 import { savingRules } from '../../src/shared/settings.ts';
 import { noticeText, takeNotices } from '../../src/worker/notices.ts';
 import { claimTask, finishTask } from '../../src/worker/queue.ts';
+import { Tables } from '../../src/worker/store/database.ts';
 import type { SaveOutcome } from '../../src/core/pacing/shipment.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
 import {
@@ -87,6 +90,78 @@ test('a single post that fails during a manual pause still needs attention', asy
   assert.equal(job?.collect, 'failed');
   assert.equal(job.pause, null);
   assert.deepEqual(await takeNotices(), [{ kind: 'attention' }]);
+});
+
+test('a full list of locked posts cannot hide failures or prevent retrying', async (t) => {
+  const runner = 'page';
+  const opened = await askWorker('job.open', { scope: { kind: 'supporting' }, mode: 'ask', runner });
+  assert.equal(opened.kind, 'opened');
+  const request = { runner, jobId: opened.jobId };
+  const deliver = async (found: Finding) => {
+    const next = await askWorker('job.next', request);
+    assert.ok('key' in next);
+    await askWorker('job.deliver', { ...request, key: next.key, found });
+  };
+  const items = Array.from({ length: 202 }, (_, i) => ({
+    id: String(i + 1),
+    creatorId: 'mira',
+    isRestricted: i < 200,
+  }));
+  await deliver({ kind: 'list', ...readPostList({ body: { items } }) });
+  const reads = t.mock.method(Tables.prototype, 'ofJob');
+  const lookups = t.mock.method(Tables.prototype, 'firstNote');
+  const [before] = (await askWorker('jobs.view', null)).jobs;
+  assert.equal(before?.noteCount, 200);
+  assert.equal(lookups.mock.callCount(), 0);
+  await deliver({ kind: 'problem', code: 'gone', detail: 'HTTP 404' });
+  await deliver({ kind: 'problem', code: 'gaveUp', detail: 'HTTP 503' });
+
+  const [job] = (await askWorker('jobs.view', null)).jobs;
+  assert.equal(job?.collect, 'collected');
+  assert.equal(job.noteCount, 202);
+  const limits = reads.mock.calls
+    .filter(({ arguments: [store] }) => store === 'notes')
+    .map(({ arguments: args }) => args[2]);
+  assert.deepEqual(limits, [200, 200]);
+  const codes = lookups.mock.calls.map(({ arguments: args }) => args[1]);
+  assert.ok(codes.includes('gaveUp'));
+  assert.equal(codes.length, new Set(codes).size);
+  assert.equal(job.notes.length, 200);
+  assert.ok(needsAttention(job));
+  assert.deepEqual(job.notes.slice(0, 2).map((note) => note.code), ['gone', 'gaveUp']);
+  assert.deepEqual(
+    job.notes.slice(2).map((note) => note.subject?.postId),
+    items.slice(0, 198).map((item) => item.id),
+  );
+  assert.deepEqual(await askWorker('job.resume', request), { going: true });
+  const next = await askWorker('job.next', request);
+  assert.ok('step' in next);
+  assert.deepEqual(next.step, { kind: 'post', postId: '202' });
+});
+
+test('canceling the ZIP prompts for attention until the archive is saved', async () => {
+  stored.settings = { ...FILES_ONLY, saving: { ...FILES_ONLY.saving, zip: true } };
+  const jobId = await collect(1);
+  const file = await claimTask(savingRules(stored.settings), ['pack']);
+  assert.equal(file.kind, 'start');
+  await finishTask(file.task.id, file.claim, { kind: 'packed', bytes: 10, crc: 0 });
+  const view = async () => (await askWorker('jobs.view', null)).jobs[0]!;
+  assert.equal(needsAttention(await view()), false);
+  assert.deepEqual(await takeNotices(), []);
+
+  await saveAll({ kind: 'canceled' });
+  const job = await view();
+  assert.equal(job.counts.packed, 1);
+  assert.ok(needsAttention(job));
+  assert.deepEqual(await takeNotices(), [{ kind: 'attention' }]);
+  assert.deepEqual(await takeNotices(), []);
+
+  const archive = job.files.find(({ kind }) => kind === 'archive');
+  assert.equal(archive?.state, 'canceled');
+  await askWorker('files.again', { jobId, taskIds: [archive.id] });
+  await saveAll(saved);
+  assert.equal(needsAttention(await view()), false);
+  assert.equal((await takeNotices())[0]?.kind, 'finished');
 });
 
 test('tells about a post that cannot be read, and about the daily limit', async () => {

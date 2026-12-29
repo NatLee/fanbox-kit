@@ -14,8 +14,15 @@ import {
 import type { Scope } from '../core/route/place.ts';
 import { publishedRange } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
-import type { Hold, JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
-import { isExpected } from '../shared/jobs.ts';
+import {
+  isExpected,
+  type Hold,
+  type JobView,
+  type Note,
+  type OpenAnswer,
+  type OpenMode,
+  type Overview,
+} from '../shared/jobs.ts';
 import {
   addStep,
   endCollecting,
@@ -26,7 +33,14 @@ import {
 } from './collecting.ts';
 import { dropPacks, markUntidy, sealIfComplete } from './packs.ts';
 import { HOLD, PACE, QUOTA } from './queue.ts';
-import { ALL_STORES, transact, type Job, type Runner, type Tables } from './store/database.ts';
+import {
+  ALL_STORES,
+  transact,
+  type Job,
+  type Runner,
+  type StoredNote,
+  type Tables,
+} from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
 const FILES_SHOWN = 100;
@@ -39,6 +53,7 @@ export interface OpenRequest {
   runner: Runner;
   privateWindow: boolean;
   selection: Selection;
+  reviewFirst?: boolean;
 }
 
 export function openJob(request: OpenRequest): Promise<OpenAnswer> {
@@ -79,6 +94,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       grabbedAt: now,
       selection,
       ready: 0,
+      reviewFirst: request.reviewFirst === true,
       strikes: 0,
       found: 0,
       filteredOut: 0,
@@ -229,6 +245,7 @@ async function cancelFiles(
 async function dropJob(tables: Tables, job: Job): Promise<void> {
   await endCollecting(tables, job);
   job.ready = 0;
+  delete job.readyFiles;
   job.dropped = true;
   for (const row of await tables.unqueuedPosts(job.id)) {
     await tables.put('posts', { ...row, state: 'queued' });
@@ -374,7 +391,10 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
   }
 
   const interrupted = isInterrupted(job, now);
-  const notes = await tables.ofJob('notes', job.id, NOTES_SHOWN);
+  const first = await tables.ofJob('notes', job.id, NOTES_SHOWN);
+  const noteCount =
+    first.length < NOTES_SHOWN ? first.length : await tables.countOfJob('notes', job.id);
+  const notes = noteCount > NOTES_SHOWN ? await previewNotes(tables, job, first) : first;
   return {
     id: job.id,
     scope: job.scope,
@@ -386,13 +406,15 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     progress: { read, found: job.found, lists: await tables.countOfJob('steps', job.id) },
     pendingPosts,
     notes: notes.map(({ code, detail, subject }) => ({ code, detail, subject })),
-    noteCount: await tables.countOfJob('notes', job.id),
+    noteCount,
     filteredOut: job.filteredOut,
     leftOut: job.leftOut,
     privateWindow: job.privateWindow,
     packing: job.packing !== null,
     counts,
     ready: job.ready,
+    ...(job.readyFiles && { readyFiles: job.readyFiles }),
+    ...(job.reviewFirst && { reviewFirst: true }),
     files: tasks.map((task) => ({
       id: task.id,
       name: task.path.at(-1) ?? '',
@@ -405,6 +427,18 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
       trouble: task.trouble,
     })),
   };
+}
+
+/** Reserve a place for each problem, including the one that enables retrying. */
+async function previewNotes(tables: Tables, job: Job, first: StoredNote[]): Promise<Note[]> {
+  const codes: Note['code'][] = ['gone', 'login', 'unreadable', 'gaveUp', 'filtered', 'noComments'];
+  if (job.scope.kind === 'post') codes.push('locked', 'empty');
+  const samples = await Promise.all(
+    codes.map((code) => first.find((note) => note.code === code) ?? tables.firstNote(job.id, code)),
+  );
+  const problems = samples.filter((note) => note !== undefined).sort((a, b) => a.id - b.id);
+  const shown = new Set(problems.map((note) => note.id));
+  return [...problems, ...first.filter((note) => !shown.has(note.id))].slice(0, NOTES_SHOWN);
 }
 
 /** Different periods for the same creator may be queued separately. */

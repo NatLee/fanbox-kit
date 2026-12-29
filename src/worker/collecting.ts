@@ -23,6 +23,7 @@ import {
 } from '../core/pacing/permit.ts';
 import { chooseFiles, planFiles, type Arrangement } from '../core/plan/files.ts';
 import { newTask } from '../core/plan/task.ts';
+import { fileTypeOf } from '../core/select/file-type.ts';
 import { rejectPost } from '../core/select/filter.ts';
 import type { Finding, Note, NoteCode, OpenStep } from '../shared/jobs.ts';
 import { wasSaved } from './history.ts';
@@ -180,7 +181,7 @@ export function deliver(
       job.pause = null;
       await forgetAttempts(tables, jobId);
       // If this was the last response during a pause, leave the files ready for the user.
-      if (begin && !paused && job.ready > 0) {
+      if (begin && !job.reviewFirst && !paused && job.ready > 0) {
         await queueFiles(tables, job, arrangement);
         queued = true;
       }
@@ -348,6 +349,19 @@ async function keepPost(tables: Tables, job: Job, order: number, post: Post): Pr
   }
   await tables.put('posts', { jobId: job.id, order, post, state: 'ready' });
   const { files, leftOut } = chooseFiles(post, job.selection);
+  // An already running job without counters gets a summary from its next batch.
+  if (job.ready === 0) job.readyFiles = { groups: {}, bytes: 0, known: 0 };
+  const summary = job.readyFiles;
+  if (summary) {
+    for (const file of files) {
+      const type = file.kind === 'file' ? fileTypeOf(file.extension) : file.kind;
+      summary.groups[type] = (summary.groups[type] ?? 0) + 1;
+      if (file.size !== null) {
+        summary.bytes += file.size;
+        summary.known++;
+      }
+    }
+  }
   job.ready += files.length;
   job.leftOut += leftOut;
   const onlyCover = files.every((file) => file.kind === 'cover');
@@ -392,6 +406,7 @@ export function beginSaving(jobId: number, arrangement: QueueOptions): Promise<v
 async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): Promise<void> {
   const rows = await tables.unqueuedPosts(job.id);
   job.ready = 0;
+  delete job.readyFiles;
   if (rows.length === 0) return;
   const earlier = await tables.ofJob('tasks', job.id);
   const taken = takenPaths(earlier.map((task) => task.path));

@@ -42,6 +42,21 @@ const body = {
   },
 };
 
+test('the preview counts the creator archive separately and sums only reported sizes', async () => {
+  await resetWorker(createWorld());
+  stored.settings = { ...FILES_ONLY, autoStart: false };
+  const askWorker = direct(createWorker(idleSaver));
+  const { deliver } = await openPost(askWorker);
+  await deliver(readPost(postAnswer({ type: 'article', coverImageUrl: '', body }), noHtml));
+  const [review] = (await askWorker('jobs.view', null)).jobs;
+  assert.equal(review?.ready, 3);
+  assert.deepEqual(review.readyFiles, {
+    groups: { image: 1, archive: 1, other: 1 },
+    known: 2,
+    bytes: brushes.length + notes.length,
+  });
+});
+
 /** The saving tab can process both direct downloads and archives. */
 async function saveArticle(zip: boolean) {
   const world = createWorld();

@@ -3,7 +3,7 @@ import type { HistoryEntry } from '../../core/history/format.ts';
 import type { Mode, NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { Step } from '../../core/collect/steps.ts';
-import type { CollectState, JobView, Note } from '../../shared/jobs.ts';
+import type { CollectState, JobView, Note, ReadyFiles } from '../../shared/jobs.ts';
 import type { Selection } from '../../core/plan/files.ts';
 
 /** The page that collects a job. */
@@ -32,6 +32,9 @@ export interface Job {
   selection: Selection;
   /** Files of posts that are not queued yet. They get their names then. */
   ready: number;
+  readyFiles?: ReadyFiles;
+  /** An explicit preview must never auto-start, even after a handover. */
+  reviewFirst?: boolean;
   /** Posts in a row for which every attempt failed. */
   strikes: number;
   /** Counts posts in the order in which they were found. */
@@ -110,7 +113,7 @@ interface Rows {
 type StoreName = keyof Rows;
 
 const NAME = 'fanboxkit';
-const VERSION = 6;
+const VERSION = 7;
 
 export const ALL_STORES: StoreName[] = [
   'jobs',
@@ -234,6 +237,10 @@ export class Tables {
     return result(this.#transaction.objectStore(store).index('job').count(jobId));
   }
 
+  firstNote(jobId: number, code: Note['code']): Promise<StoredNote | undefined> {
+    return result(this.#transaction.objectStore('notes').index('jobCode').get([jobId, code]));
+  }
+
   tasksOfJobIn(jobId: number, state: TaskState, limit?: number): Promise<Task[]> {
     const index = this.#transaction.objectStore('tasks').index('jobState');
     return result(index.getAll([jobId, state], limit));
@@ -321,38 +328,11 @@ export async function disconnect(): Promise<void> {
 
 function connect(): Promise<IDBDatabase> {
   const request = indexedDB.open(NAME, VERSION);
-  request.onupgradeneeded = () => {
-    const database = request.result;
-    // Jobs do not outlive a change of the layout. What was saved, and what
-    // protects the account, has to.
-    for (const name of [...database.objectStoreNames]) {
-      if (name !== 'history' && name !== 'meta') database.deleteObjectStore(name);
-    }
-    if (!database.objectStoreNames.contains('history')) {
-      database.createObjectStore('history', { keyPath: 'assetKey' });
-    }
-    if (!database.objectStoreNames.contains('meta')) {
-      database.createObjectStore('meta', { keyPath: 'name' });
-    }
-    database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
-    const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
-    posts.createIndex('post', 'post.id');
-    posts.createIndex('jobState', ['jobId', 'state', 'order']);
-    const texts = database.createObjectStore('texts', { keyPath: 'taskId' });
-    texts.createIndex('job', 'jobId');
-    const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
-    finds.createIndex('jobState', ['jobId', 'state', 'order']);
-    for (const name of ['steps', 'notes', 'tasks', 'packs']) {
-      const store = database.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
-      store.createIndex('job', 'jobId');
-    }
-    const tasks = request.transaction!.objectStore('tasks');
-    tasks.createIndex('state', 'state');
-    tasks.createIndex('jobState', ['jobId', 'state']);
-    tasks.createIndex('modeState', ['mode', 'state']);
-    tasks.createIndex('jobModeState', ['jobId', 'mode', 'state']);
-    // Tasks without a pack have null here, which an index leaves out.
-    tasks.createIndex('pack', 'packId');
+  request.onupgradeneeded = ({ oldVersion }) => {
+    const transaction = request.transaction!;
+    if (oldVersion < 6) createLayout(request.result, transaction);
+    // Version 6 jobs can continue unchanged. IndexedDB indexes existing notes, too.
+    if (oldVersion < 7) transaction.objectStore('notes').createIndex('jobCode', ['jobId', 'code']);
   };
   return result(request).then(
     (database) => {
@@ -372,6 +352,38 @@ function connect(): Promise<IDBDatabase> {
       throw error;
     },
   );
+}
+
+/** New installs and pre-6 databases share a layout, preserving history and account limits. */
+function createLayout(database: IDBDatabase, transaction: IDBTransaction): void {
+  for (const name of [...database.objectStoreNames]) {
+    if (name !== 'history' && name !== 'meta') database.deleteObjectStore(name);
+  }
+  if (!database.objectStoreNames.contains('history')) {
+    database.createObjectStore('history', { keyPath: 'assetKey' });
+  }
+  if (!database.objectStoreNames.contains('meta')) {
+    database.createObjectStore('meta', { keyPath: 'name' });
+  }
+  database.createObjectStore('jobs', { keyPath: 'id', autoIncrement: true });
+  const posts = database.createObjectStore('posts', { keyPath: ['jobId', 'order'] });
+  posts.createIndex('post', 'post.id');
+  posts.createIndex('jobState', ['jobId', 'state', 'order']);
+  const texts = database.createObjectStore('texts', { keyPath: 'taskId' });
+  texts.createIndex('job', 'jobId');
+  const finds = database.createObjectStore('finds', { keyPath: ['jobId', 'postId'] });
+  finds.createIndex('jobState', ['jobId', 'state', 'order']);
+  for (const name of ['steps', 'notes', 'tasks', 'packs']) {
+    const store = database.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
+    store.createIndex('job', 'jobId');
+  }
+  const tasks = transaction.objectStore('tasks');
+  tasks.createIndex('state', 'state');
+  tasks.createIndex('jobState', ['jobId', 'state']);
+  tasks.createIndex('modeState', ['mode', 'state']);
+  tasks.createIndex('jobModeState', ['jobId', 'mode', 'state']);
+  // Tasks without a pack have null here, which an index leaves out.
+  tasks.createIndex('pack', 'packId');
 }
 
 function result<T>(request: IDBRequest<T>): Promise<T> {

@@ -121,6 +121,7 @@ export function workerDuties(
         scope,
         mode,
         runner: await runnerFor(runner, sender),
+        reviewFirst: batch?.reviewFirst === true,
         privateWindow: sender.tab?.incognito ?? false,
         selection: {
           contents: all

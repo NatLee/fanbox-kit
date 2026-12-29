@@ -284,6 +284,34 @@ test('a creator date override survives a handover and keeps the other filters', 
   assertPace();
 });
 
+test('a one-off review waits after handover and only packs when explicitly started', async () => {
+  site.fill('mira', 3, 100);
+  assert.equal(stored.settings.autoStart, true);
+  const first = openPage();
+  const preview = { published: NO_FILTER.published, allContents: false, reviewFirst: true };
+  assert.equal(await first.open(MIRA, 'ask', preview), 'opened');
+  await world.pass(1_000);
+  await first.leave();
+  const [interrupted] = await jobs();
+  assert.equal(interrupted?.collect, 'interrupted');
+  await disconnect();
+  assert.equal(await openPage(2).resume(interrupted.id), true);
+  const [review] = await until(isOver);
+  assert.equal(review?.ready, 6);
+  assert.equal(review.reviewFirst, true);
+  assert.deepEqual(review.readyFiles, { groups: { image: 3, cover: 3 }, known: 0, bytes: 0 });
+  assert.equal(review.files.length, 0);
+  assert.equal(stored.settings.autoStart, true);
+  stored.settings = { ...stored.settings, saving: { ...stored.settings.saving, zip: true, singleZip: true } };
+  await askWorker('job.start', { jobId: review.id });
+  const [queued] = await jobs();
+  assert.equal(queued?.ready, 0);
+  assert.equal(queued.readyFiles, undefined);
+  assert.equal(queued.packing, true);
+  assert.equal(queued.counts.waiting, 6);
+  assertPace();
+});
+
 test('all creator content ignores saved filters but respects access and history', async () => {
   site.fill('mira', 3, 100);
   site.posts[0]!.restricted = true;
