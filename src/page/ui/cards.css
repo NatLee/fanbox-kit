@@ -1,0 +1,27 @@
+.card-dialog.card-progress {
+  position: fixed;
+  inset: auto auto 12px 12px;
+  width: min(400px, 100vw - 24px);
+  box-shadow: var(--shadow-raised);
+}
+.card-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  padding: 12px 16px;
+  border: 2px solid var(--sun);
+  border-radius: var(--radius-card);
+}
+.card-status button { flex: none; }
+.card-review label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.card-review canvas[aria-busy="true"] { opacity: .55; pointer-events: none; }
+@media (max-width: 420px) {
+  .card-review { padding: 12px; gap: 10px; }
+  .card-review .primary { width: 100%; }
+}
