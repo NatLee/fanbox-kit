@@ -3,6 +3,7 @@ import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import { isLocal, sourceOf, type Task, type TextContent } from '../core/plan/task.ts';
 import type { ArchiveEntry } from '../shared/archive.ts';
 import type { Platform } from '../shared/browser.ts';
+import type { FileView } from '../shared/jobs.ts';
 import { describeError } from '../shared/messages.ts';
 import type { SavingRules, Settings } from '../shared/settings.ts';
 import { hasPackWork, readArchive, readKept } from './packs.ts';
@@ -219,6 +220,21 @@ export function createBrowserSaver(
     return items.find((item) => Date.parse(item.startTime) >= task.claimedAt - 1_000);
   };
 
+  const refineFiles = async (files: FileView[]) => {
+    const ids = new Map<number, number>();
+    for (const task of await readActiveTasks()) {
+      if (task.downloadId !== null) ids.set(task.id, task.downloadId);
+    }
+    for (const file of files) {
+      const id = ids.get(file.id);
+      if (id === undefined) continue;
+      const [item] = await downloads.search({ id });
+      if (!item) continue;
+      file.received = item.bytesReceived;
+      if (item.totalBytes > 0) file.total = item.totalBytes;
+    }
+  };
+
   return {
     wake() {
       // One at a time, so that no task is mistaken for lost while it starts.
@@ -226,19 +242,9 @@ export function createBrowserSaver(
       return running;
     },
 
+    refineFiles,
     async refine(overview) {
-      const ids = new Map<number, number>();
-      for (const task of await readActiveTasks()) {
-        if (task.downloadId !== null) ids.set(task.id, task.downloadId);
-      }
-      for (const file of overview.jobs.flatMap((job) => job.files)) {
-        const id = ids.get(file.id);
-        if (id === undefined) continue;
-        const [item] = await downloads.search({ id });
-        if (!item) continue;
-        file.received = item.bytesReceived;
-        if (item.totalBytes > 0) file.total = item.totalBytes;
-      }
+      await refineFiles(overview.jobs.flatMap((job) => job.files));
       return overview;
     },
   };

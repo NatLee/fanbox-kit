@@ -1,4 +1,4 @@
-import type { Overview } from '../shared/jobs.ts';
+import type { FileView, Overview } from '../shared/jobs.ts';
 
 /** How files reach the disk. The queue decides what is saved and when. */
 export interface Saver {
@@ -9,4 +9,6 @@ export interface Saver {
   wake(asked: boolean): Promise<void>;
   /** Adds progress only the browser knows. */
   refine(overview: Overview): Promise<Overview>;
+  /** Desktop browser progress for a single page of the queue. */
+  refineFiles?(files: FileView[]): Promise<void>;
 }

@@ -231,6 +231,10 @@ async function settlePost(
   } else if (found.kind === 'post') {
     const { post } = found;
     job.strikes = 0;
+    if (post.creator.id) find.creatorId = post.creator.id;
+    if (post.creator.name) find.creatorName = post.creator.name;
+    if (post.creator.number) find.creatorNumber = post.creator.number;
+    if (post.title) find.title = post.title;
     if (single) job.title = post.title;
     const request = job.selection.contents.comments ? firstComments(post) : null;
     if (request !== null && !rejectPost(job.selection.filter, post)) {
@@ -332,6 +336,8 @@ async function meetPost(tables: Tables, job: Job, item: ListedPost): Promise<voi
     jobId: job.id,
     postId: item.id,
     creatorId: item.creator.id,
+    creatorName: item.creator.name,
+    creatorNumber: item.creator.number,
     title: item.title,
     order: job.found++,
     request: null,
@@ -493,6 +499,7 @@ async function queueFiles(
     if (body && index >= 0) chapters.push({ post: row.post, path: body.path });
     plans.push({ row, skipped, index, write });
   }
+  const utf8 = new TextEncoder();
   for (const { row, skipped, index, write } of plans) {
     const order = chapters.length > 1 && index >= 0 ? { chapters, index } : undefined;
     // An earlier file may still be in the download folder, but not in a new archive.
@@ -504,6 +511,7 @@ async function queueFiles(
       const task = {
         ...newTask(job.id, file, fits ? 'pack' : 'direct'),
         creatorId: row.post.creator.id,
+        ...(file.text && { total: utf8.encode(file.text.content).byteLength }),
         ...(Number.isFinite(publishedAt) ? { publishedAt } : {}),
       };
       const taskId = await tables.addTask(known ? { ...task, state: 'skipped' } : task);

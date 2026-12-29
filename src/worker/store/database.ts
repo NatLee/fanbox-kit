@@ -84,6 +84,9 @@ export interface Find {
   jobId: number;
   postId: string;
   creatorId: string;
+  /** File lists should never need to load a post body or its comments. */
+  creatorName?: string;
+  creatorNumber?: string;
   title: string;
   /** Available for posts offered before a creator scan. */
   publishedAt?: string;
@@ -259,6 +262,32 @@ export class Tables {
   countTasks(jobId: number, state: TaskState): Promise<number> {
     const index = this.#transaction.objectStore('tasks').index('jobState');
     return result(index.count([jobId, state]));
+  }
+
+  /** Both indexes order equal keys by task ID. Skip earlier pages inside IndexedDB. */
+  taskPage(jobId: number, failedOnly: boolean, offset: number, limit: number): Promise<Task[]> {
+    const store = this.#transaction.objectStore('tasks');
+    const request = failedOnly
+      ? store.index('jobState').openCursor([jobId, 'failed'])
+      : store.index('job').openCursor(jobId);
+    return new Promise((resolve, reject) => {
+      const tasks: Task[] = [];
+      let skip = offset;
+      request.onerror = () => reject(request.error ?? new Error('reading files failed'));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return resolve(tasks);
+        if (skip > 0) {
+          const step = Math.min(skip, 0xffffffff);
+          skip -= step;
+          cursor.advance(step);
+          return;
+        }
+        tasks.push(cursor.value);
+        if (tasks.length === limit) resolve(tasks);
+        else cursor.continue();
+      };
+    });
   }
 
   /** In the order in which they were found. */

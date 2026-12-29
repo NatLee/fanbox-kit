@@ -126,9 +126,24 @@ export interface JobView {
   files: FileView[];
 }
 
+export const FILE_PAGE_SIZE = 10;
+
+export interface FilePage {
+  files: FileView[];
+  /** Zero-based, clamped to the last page available. */
+  page: number;
+  /** Count after applying the failure filter, before paging. */
+  total: number;
+}
+
 export interface FileView {
   id: number;
   name: string;
+  /** A generated archive can contain many creators and has no single source. */
+  creatorId?: string;
+  creatorName?: string;
+  creatorNumber?: string;
+  postTitle?: string;
   /** Identifies the post in a batch even when several files have the same name. */
   postId: string | null;
   kind: FileKind;

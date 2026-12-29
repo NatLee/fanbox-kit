@@ -30,6 +30,7 @@ import {
   openJob,
   pauseCollecting,
   postOptions,
+  readFilePage,
   readOverview,
   recallPost,
   resumeJob,
@@ -111,6 +112,14 @@ export function workerDuties(
       const { platform, saver } = await equipment();
       const { dailyLimit } = savingRules(await settings());
       return saver.refine(await readOverview(platform, dailyLimit));
+    },
+    async 'job.files'({ jobId, page, failedOnly }) {
+      const result = await readFilePage(jobId, page, failedOnly);
+      if (result.files.some((file) => file.state === 'moving' || file.state === 'starting')) {
+        const { saver } = await equipment();
+        await saver.refineFiles?.(result.files);
+      }
+      return result;
     },
     async 'abilities.read'() {
       return abilities();

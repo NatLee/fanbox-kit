@@ -15,7 +15,10 @@ import type { Scope } from '../core/route/place.ts';
 import { publishedRange } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
 import {
+  FILE_PAGE_SIZE,
   isExpected,
+  type FilePage,
+  type FileView,
   type Hold,
   type JobView,
   type Note,
@@ -392,6 +395,53 @@ export function readOverview(platform: Platform, dailyLimit: number | null): Pro
   });
 }
 
+/** A stable task order lets the user browse while file states change. */
+export function readFilePage(jobId: number, page: number, failedOnly: boolean): Promise<FilePage> {
+  return transact(['jobs', 'tasks', 'finds'], 'readonly', async (tables) => {
+    const job = Number.isSafeInteger(jobId) && jobId > 0 ? await tables.get('jobs', jobId) : null;
+    if (!job) return { files: [], page: 0, total: 0 };
+    const total = failedOnly
+      ? await tables.countTasks(jobId, 'failed')
+      : await tables.countOfJob('tasks', jobId);
+    if (!total) return { files: [], page: 0, total };
+    const requested = Number.isSafeInteger(page) && page > 0 ? page : 0;
+    const current = Math.min(requested, Math.floor((total - 1) / FILE_PAGE_SIZE));
+    const tasks = await tables.taskPage(jobId, failedOnly, current * FILE_PAGE_SIZE, FILE_PAGE_SIZE);
+    return { files: await describeFiles(tables, job, tasks), page: current, total };
+  });
+}
+
+/** One lightweight lookup per distinct post, even for a long series of images. */
+async function describeFiles(tables: Tables, job: Job, tasks: Task[]): Promise<FileView[]> {
+  const ids = new Set(tasks.map((task) => task.postId).filter(Boolean));
+  const sources = new Map(await Promise.all(
+    [...ids].map(async (id) => [id, await tables.get('finds', [job.id, id])] as const),
+  ));
+  const single = job.scope.kind === 'post';
+  const fallback = 'creatorId' in job.scope ? job.scope.creatorId : '';
+  return tasks.map((task) => {
+    const source = sources.get(task.postId);
+    const creatorId = task.creatorId || source?.creatorId || fallback;
+    const title = source?.title || (single ? job.title : '');
+    const complete = task.state === 'done' || task.state === 'packed' || task.state === 'handed';
+    return {
+      id: task.id,
+      name: task.path.at(-1) ?? '',
+      postId: single || !task.postId ? null : task.postId,
+      ...(task.postId && creatorId && { creatorId }),
+      ...(source?.creatorName && { creatorName: source.creatorName }),
+      ...(source?.creatorNumber && { creatorNumber: source.creatorNumber }),
+      ...(task.postId && title && { postTitle: title }),
+      kind: task.kind,
+      state: task.state,
+      received: task.received,
+      total: complete && task.received > 0 ? task.received : task.total ?? task.size,
+      retryAt: task.retryAt,
+      trouble: task.trouble,
+    };
+  });
+}
+
 /** What needs attention comes first, so that it is shown in any case. */
 const SHOWN_FIRST: TaskState[] = [
   'moving',
@@ -474,17 +524,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     ...(job.notChosen && { notChosen: job.notChosen }),
     ...(job.reviewFirst && { reviewFirst: true }),
     ...(job.incremental && { incremental: true }),
-    files: tasks.map((task) => ({
-      id: task.id,
-      name: task.path.at(-1) ?? '',
-      postId: job.scope.kind === 'post' || !task.postId ? null : task.postId,
-      kind: task.kind,
-      state: task.state,
-      received: task.received,
-      total: task.total,
-      retryAt: task.retryAt,
-      trouble: task.trouble,
-    })),
+    files: await describeFiles(tables, job, tasks),
   };
 }
 
