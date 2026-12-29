@@ -368,16 +368,7 @@ button.icon-button {
 }
 
 .date-head h3 svg { color: var(--accent); }
-.presets { display: flex; gap: 2px; background: var(--surface-sunk); padding: 3px; border-radius: var(--radius-field); }
 .presets button, .small { padding: 4px 9px; font-size: var(--caption); min-height: 30px; border-radius: 8px; }
-.presets button { background: transparent; color: var(--ink-soft); border-color: transparent; }
-.presets button:hover:enabled { border-color: var(--edge); }
-.presets [aria-pressed='true'] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-raised); }
-.creator > .note { margin-top: -3px; font-size: var(--caption); }
-.first-post { margin-top: -3px; }
-.first-post button, .first-post a { color: var(--accent); }
-.first-post a { display: inline-flex; align-items: center; gap: 5px; font-size: var(--small); }
-.first-post .note { flex: 1 1 130px; font-size: var(--caption); }
 .content-options { display: grid; gap: 8px; border-top: 1px solid var(--line); padding: 10px 0 4px; }
 .content-options .toggle { font-weight: 650; }
 .content-list { gap: 5px 12px; }
@@ -493,32 +484,6 @@ button.icon-button {
 .queue-head svg, .list-count { color: var(--accent); }
 .queue-head > span, .list-count { font-size: var(--caption); font-weight: 600; }
 .queue-head > span { color: var(--ink-soft); }
-.post-queue {
-  padding: 11px 13px;
-  border-radius: var(--radius-field);
-  background: var(--surface-sunk);
-}
-.post-queue ul { margin-top: 7px; }
-.post-queue li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  color: var(--ink-soft);
-  font-size: var(--caption);
-}
-.post-queue li + li { border-top: 1px solid var(--line); }
-.post-queue li.reading { color: var(--accent); font-weight: 700; }
-.post-queue a {
-  color: var(--ink);
-  font-size: var(--small);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.post-queue a:hover { text-decoration: underline; }
 
 .saving-state { display: grid; gap: 10px; min-width: 0; }
 .quota {

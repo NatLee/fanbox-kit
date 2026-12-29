@@ -12,7 +12,7 @@ import { cardPicker } from './card.tsx';
 import { collectJob } from './collect.ts';
 import { readCreatorArt, type CreatorArt } from './creator-art.ts';
 import { failureFile } from './failure-file.ts';
-import { findFirstPost } from './first-post.ts';
+import { findFirstPost, type FirstPost } from './first-post.ts';
 import { offerFile } from './history-file.ts';
 import { editSettings } from './settings-editor.ts';
 import { App, type Actions, type OpenQuestion } from './ui/app.tsx';
@@ -44,6 +44,8 @@ export function startPage(): void {
   let known: Post | null = null;
   // Only retain artwork from creator pages in this tab, never in saved jobs.
   const artwork = new Map<string, CreatorArt>();
+  // Reopening a creator panel need not repeat an index and its boundary pages.
+  const dateCache = new Map<string, { at: number; result: FirstPost }>();
   let problem = '';
   let question: OpenQuestion | null = null;
   /** Keep the queue visible until the first overview after opening a job. */
@@ -219,7 +221,15 @@ export function startPage(): void {
     pickCards: () => pickCard('batch'),
     editCreator: (creatorId, operation) =>
       void act(() => askWorker('creators.edit', { creatorId, operation })),
-    firstPost: (creatorId, signal) => findFirstPost(line, creatorId, signal),
+    async firstPost(creatorId, signal, refresh) {
+      const cached = dateCache.get(creatorId);
+      if (!refresh && cached && Date.now() - cached.at < 5 * 60_000) return cached.result;
+      const result = await findFirstPost(line, creatorId, signal);
+      if (!signal.aborted && (result.kind === 'found' || result.kind === 'empty')) {
+        dateCache.set(creatorId, { at: Date.now(), result });
+      }
+      return result;
+    },
     save(target) {
       if (target.scope.kind === 'following') {
         // This can mean thousands of requests.
@@ -243,6 +253,7 @@ export function startPage(): void {
     pauseReading: (jobId) => void act(() => askWorker('job.pauseReading', { jobId })),
     stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
     readyPosts: (jobId) => askWorker('job.posts', { jobId }),
+    postQueue: (jobId, page, pendingOnly) => askWorker('job.queue', { jobId, page, pendingOnly }),
     filePage: (jobId, page, failedOnly) => askWorker('job.files', { jobId, page, failedOnly }),
     postOptions: (jobId) => askWorker('job.options', { jobId }),
     choosePosts: (jobId, postIds, reviewFirst) =>

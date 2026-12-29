@@ -368,11 +368,12 @@ test('pending posts appear before listing ends, then identify the current step',
   button('Finding posts · 90 found').fire('click');
   assert.equal(props.tab, 'jobs');
   const queue = () => visible((node) => node.get('class') === 'post-queue')[0]!;
-  assert.match(queue().textContent, /Found 90 · Pending 86/);
+  assert.equal(queue().all((node) => node.get('class') === 'queue-filters')[0]?.get('aria-label'),
+    'Found 90 · Pending 86');
   const links = queue().all((node) => node.localName === 'a');
   assert.equal(links[0]?.get('href'), 'https://www.fanbox.cc/@miravale/posts/501');
-  assert.equal(links[1]?.textContent, '502');
-  assert.equal(queue().textContent.match(/Pending/g)?.length, 3);
+  assert.match(links[1]?.textContent ?? '', /miravale.*502/);
+  assert.equal(queue().textContent.match(/Pending/g)?.length, 2);
   job.progress.lists = 0;
   job.pendingPosts[0]!.comments = true;
   update({ overview: makeOverview({ jobs: [job] }) });
@@ -483,13 +484,16 @@ test('first post lookup only fills the local start day when explicitly applied',
   const { button, props, field, text, calls, visible } = openPanel({});
   props.actions.firstPost = async (id) => {
     assert.equal(id, 'miravale');
-    return { kind: 'found', postId: '101', publishedAt: new Date(2019, 5, 2, 0, 15).getTime() };
+    return {
+      kind: 'found', postId: '101', publishedAt: new Date(2019, 5, 2, 0, 15).getTime(),
+      latest: { postId: '205', publishedAt: new Date(2025, 8, 10, 22).getTime() },
+    };
   };
   field(en('range.until')).enter('2024-01-01');
   await redrawn();
   button(en('first.lookup')).fire('click');
   await redrawn();
-  assert.match(text(), /First post · 2019-06-02/);
+  assert.match(text(), /First post\s+·\s+2019-06-02/);
   const [form] = visible((node) => node.localName === 'form');
   assert.ok(form);
   assert.ok(form.textContent.includes('2024-01-01'));

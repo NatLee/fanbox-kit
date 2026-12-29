@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
-import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
-import { openFiles, type FilePage, type JobTarget, type OpenMode, type Overview, type PostOption } from '../../shared/jobs.ts';
+import {
+  isWorking, openFiles, type FilePage, type JobTarget, type OpenMode, type Overview, type PostOption,
+  type PostQueuePage,
+} from '../../shared/jobs.ts';
 import type { Abilities, ReadyPost } from '../../shared/messages.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
 import type { FirstPost } from '../first-post.ts';
@@ -12,8 +14,8 @@ import type { SettingsActions } from '../settings-editor.ts';
 import { Artist, SpeedLines } from './art.tsx';
 import { CreatorBanner, type Artwork } from './creator-banner.tsx';
 import { CreatorLibrary } from './creators.tsx';
-import { PublicationDates, Question, Toggle } from './fields.tsx';
-import { FirstPostDate } from './first-post-date.tsx';
+import { Question, Toggle } from './fields.tsx';
+import { CreatorDates } from './creator-dates.tsx';
 import { Brand, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
 import type { SelectionDrafts } from './post-selection.tsx';
@@ -44,13 +46,14 @@ export interface Actions extends SettingsActions {
   pickCard(): void;
   pickCards(): void;
   editCreator(creatorId: string, operation: 'pin' | 'unpin' | 'remove'): void;
-  firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
+  firstPost(creatorId: string, signal: AbortSignal, refresh?: boolean): Promise<FirstPost>;
   save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
   resume(jobId: number): void;
   pauseReading(jobId: number): void;
   stopReading(jobId: number): void;
+  postQueue(jobId: number, page: number, pendingOnly: boolean): Promise<PostQueuePage>;
   filePage(jobId: number, page: number, failedOnly: boolean): Promise<FilePage>;
   readyPosts(jobId: number): Promise<ReadyPost[]>;
   postOptions(jobId: number): Promise<PostOption[]>;
@@ -305,6 +308,9 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
               <CreatorRow
                 key={`${scope.creatorId}/${props.round}/${props.creatorRun}`}
                 artwork={props.artwork}
+                active={props.tab === 'here' && !busy}
+                autoLookup={!!overview && !overview.hold && !overview.apiPausedUntil &&
+                  !overview.jobs.some((job) => isWorking(job) || job.collect === 'paused' || job.queued)}
                 {...{ scope, settings, busy, t, actions }}
               />
             )
@@ -532,6 +538,8 @@ function ScopeRow(props: {
 
 /** The saved dates are only a starting point. Edits belong to this creator job. */
 function CreatorRow(props: {
+  active: boolean;
+  autoLookup: boolean;
   artwork: Artwork | undefined;
   scope: Extract<Scope, { kind: 'creator' }>;
   settings: Settings;
@@ -541,7 +549,6 @@ function CreatorRow(props: {
 }) {
   const { scope, settings, busy, t, actions } = props;
   const [draft, setDraft] = useState<Filter['published'] | null>(null);
-  const [reset, setReset] = useState(0);
   const [allContents, setAllContents] = useState(false);
   const { filter } = settings;
   const published = draft ?? (filter.published.on ? filter.published : NO_FILTER.published);
@@ -549,13 +556,6 @@ function CreatorRow(props: {
     { ...settings, filter: { ...filter, published: NO_FILTER.published } },
     t,
   );
-  const choose = ({ from, until }: Pick<Filter['published'], 'from' | 'until'>) =>
-    setDraft({ on: Boolean(from || until), from, until });
-  const day = new Date();
-  const until = formatDate(day, 'YYYY-MM-DD');
-  day.setDate(day.getDate() - 29);
-  const from = formatDate(day, 'YYYY-MM-DD');
-  const anyDate = !published.from && !published.until;
   const valid = validPublishedRange(published);
   return (
     <li class="batch">
@@ -587,40 +587,15 @@ function CreatorRow(props: {
         }}
       >
         <fieldset class="creator" disabled={busy} aria-label={scopeLabel(scope, t)}>
-          <div class="date-head">
-            <h3>
-              <Icon name="calendar" size={17} />
-              {t('filter.published')}
-            </h3>
-            <div class="presets">
-              <button
-                type="button"
-                aria-pressed={anyDate}
-                onClick={() => {
-                  // Discard any half-entered native date that has no value yet.
-                  setReset(reset + 1);
-                  setDraft(NO_FILTER.published);
-                }}
-              >
-                {t('range.all')}
-              </button>
-              <button
-                type="button"
-                onClick={() => choose({ from, until })}
-                aria-pressed={published.from === from && published.until === until}
-              >
-                {t('range.recent')}
-              </button>
-            </div>
-          </div>
-          <PublicationDates key={reset} value={published} onChange={choose} t={t} />
-          <FirstPostDate
+          <CreatorDates
             creatorId={scope.creatorId}
+            active={props.active}
+            autoLookup={props.autoLookup}
             lookup={actions.firstPost}
             t={t}
-            useDate={(from) => choose({ from, until: published.until })}
+            value={published}
+            onChange={setDraft}
           />
-          <p class="note">{t('range.help')}</p>
           <div class="content-options">
             <Toggle
               label={t('creator.allContents')}

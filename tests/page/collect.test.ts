@@ -70,7 +70,7 @@ async function newest(): Promise<JobView> {
   return (await askWorker('jobs.view', null)).jobs[0]!;
 }
 
-test('first post lookup compares the original tail and pinned page without a download job', async () => {
+test('both dates share the original tail and pinned first page without a download job', async () => {
   const logged: Log = [];
   const line = openTab(logged, () => good);
   const calls: string[] = [];
@@ -101,6 +101,7 @@ test('first post lookup compares the original tail and pinned page without a dow
     kind: 'found',
     postId: '1',
     publishedAt: Date.parse('2018-12-01T00:15:00+09:00'),
+    latest: { postId: '88', publishedAt: Date.parse(pinned[0]!.publishedDatetime) },
   });
   assert.deepEqual(calls, [
     'post.paginateCreator?creatorId=mira',
@@ -113,7 +114,7 @@ test('first post lookup compares the original tail and pinned page without a dow
   }
 });
 
-test('one pinned page is read once and its earliest actual date wins', async () => {
+test('one pinned page is read once even when the most recent post is pinned', async () => {
   const log: Log = [];
   const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira&withPinned=true';
   const posts = [
@@ -130,8 +131,88 @@ test('one pinned page is read once and its earliest actual date wins', async () 
     kind: 'found',
     postId: '15',
     publishedAt: Date.parse(posts[1]!.publishedDatetime),
+    latest: { postId: '38', publishedAt: Date.parse(posts[0]!.publishedDatetime) },
   });
   assert.equal(log.length, 2);
+});
+
+test('an unpinned first page supplies the latest actual date and the middle pages are skipped', async () => {
+  const calls: string[] = [];
+  const pages = Array.from({ length: 1000 }, (_, i) =>
+    `https://api.fanbox.cc/post.listCreator?creatorId=mira&page=${i + 1}`);
+  const line = openTab([], () => good);
+  const send = line.send;
+  line.send = async (request, ticket) => {
+    calls.push(request);
+    const response = await send(request, ticket);
+    const body = calls.length === 1 ? { pageUrls: pages } : {
+      posts: request.endsWith('page=1') ? [
+        { id: '501', publishedDatetime: '2026-04-01T00:00:00+09:00' },
+        { id: '520', publishedDatetime: '2026-03-31T22:30:00Z' },
+      ] : [{ id: '101', publishedDatetime: '2018-01-01T10:30:00Z' }],
+    };
+    return { ...response, json: { body } };
+  };
+  const [range] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+  assert.deepEqual(range, {
+    kind: 'found', postId: '101', publishedAt: Date.parse('2018-01-01T10:30:00Z'),
+    latest: { postId: '520', publishedAt: Date.parse('2026-03-31T22:30:00Z') },
+  });
+  assert.deepEqual(calls, [
+    'post.paginateCreator?creatorId=mira',
+    'post.listCreator?creatorId=mira&page=1000',
+    'post.listCreator?creatorId=mira&page=1',
+  ]);
+});
+
+test('a distinct pinned page can extend either end of the range and is never requested twice', async () => {
+  const log: Log = [];
+  const base = 'https://api.fanbox.cc/post.listCreator?creatorId=mira';
+  const pinned = base + '&page=2&withPinned=1';
+  const pageUrls = [base + '&page=1', pinned, pinned, base + '&page=3'];
+  const oldest = { id: '51', publishedDatetime: '2019-01-01T00:00:00Z', isPinned: true };
+  const latest = { id: '52', publishedDatetime: '2026-01-01T00:00:00Z', isPinned: true };
+  const line = openTab(log, (n) => {
+    const posts = n === 4 ? [latest, oldest] : [{ id: String(n), publishedDatetime: '2025-01-01T00:00:00Z' }];
+    return { ...good, json: { body: n === 1 ? { pageUrls } : { posts } } };
+  });
+  const [range] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+  assert.deepEqual(range, {
+    kind: 'found', postId: oldest.id, publishedAt: Date.parse(oldest.publishedDatetime),
+    latest: { postId: latest.id, publishedAt: Date.parse(latest.publishedDatetime) },
+  });
+  assert.equal(log.length, 4);
+});
+
+test('a single post on repeated pages supplies both ends with just one list request', async () => {
+  const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira&withPinned=1';
+  const log: Log = [];
+  const post = { id: '101', publishedDatetime: '2025-02-28T12:34:56Z' };
+  const line = openTab(log, (n) => ({
+    ...good, json: { body: n === 1 ? { pageUrls: [page, page] } : { posts: [post] } },
+  }));
+  const [range] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+  const edge = { postId: post.id, publishedAt: Date.parse(post.publishedDatetime) };
+  assert.deepEqual(range, { kind: 'found', ...edge, latest: edge });
+  assert.equal(log.length, 2);
+});
+
+test('a missing or mismatched first page never presents the tail as the latest post', async () => {
+  const head = 'https://api.fanbox.cc/post.listCreator?creatorId=mira&page=1';
+  const pageUrls = [head, head.replace('page=1', 'page=2')];
+  const tail = { id: '1', publishedDatetime: '2025-02-28T12:34:56Z' };
+  const badPages = [
+    [],
+    [{ ...tail, creatorId: 'tea' }],
+    [{ ...tail, publishedDatetime: '2025-02-30T12:34:56Z' }],
+  ];
+  for (const posts of badPages) {
+    const line = openTab([], (n) => ({
+      ...good, json: { body: n === 1 ? { pageUrls } : { posts: n === 2 ? [tail] : posts } },
+    }));
+    const [outcome] = await runAll([findFirstPost(line, 'mira', new AbortController().signal)]);
+    assert.deepEqual(outcome, { kind: 'unavailable' });
+  }
 });
 
 test('cancelling an in-flight date lookup prevents the next page request', async () => {
@@ -142,9 +223,24 @@ test('cancelling an in-flight date lookup prevents the next page request', async
   const lookup = findFirstPost(line, 'mira', controller.signal);
   await world.runUntil(() => log.length === 1);
   controller.abort();
-  await runAll([lookup]);
+  assert.deepEqual(await runAll([lookup]), [{ kind: 'unavailable' }]);
   assert.equal(log.length, 1);
   assert.equal((await askWorker('jobs.view', null)).jobs.length, 0);
+});
+
+test('cancelling during the final request cannot return a stale date range', async () => {
+  const log: Log = [];
+  const page = 'https://api.fanbox.cc/post.listCreator?creatorId=mira';
+  const posts = [{ id: '500', publishedDatetime: '2026-01-01T10:00:00Z' }];
+  const line = openTab(log, (n) => ({
+    ...good, json: { body: n === 1 ? { pageUrls: [page] } : { posts } },
+  }));
+  const controller = new AbortController();
+  const lookup = findFirstPost(line, 'mira', controller.signal);
+  await world.runUntil(() => log.length === 2);
+  controller.abort();
+  assert.deepEqual(await runAll([lookup]), [{ kind: 'unavailable' }]);
+  assert.equal(log.length, 2);
 });
 
 test('date lookup does not guess on bad data, download anything or bypass a cooldown', async () => {

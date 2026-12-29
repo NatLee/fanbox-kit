@@ -6,6 +6,7 @@ import { FILE_PAGE_SIZE, type FilePage, type FileView, type JobView } from '../.
 import type { Actions } from './app.tsx';
 import { CreatorBanner, type Artwork } from './creator-banner.tsx';
 import { Icon } from './icon.tsx';
+import { PagePicker } from './page-picker.tsx';
 import { byteText, fileStatus, postLink } from './wording.ts';
 
 const PREVIEW_COUNT = 3;
@@ -35,7 +36,6 @@ export function DownloadFiles(props: Props) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [failedOnly, setFailedOnly] = useState(false);
   const [page, setPage] = useState(0);
-  const [draft, setDraft] = useState<string | null>(null);
   const [attempt, retry] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; result: FilePage | null } | null>(null);
   const failures = job.counts.failed;
@@ -75,7 +75,6 @@ export function DownloadFiles(props: Props) {
   const sources = files.filter((file) => file.kind !== 'archive');
   const bytes = sources.reduce((sum, file) => sum + (file.total ?? 0), 0);
   const missing = sources.filter((file) => file.total === null).length;
-  const jump = t('files.jump', { page: String(current + 1), total: String(pages) });
   return (
     <div class="files">
       <div class="between">
@@ -88,24 +87,7 @@ export function DownloadFiles(props: Props) {
         )}
       </div>
       {detailed && pages > 1 && (
-        <div class="file-pager">
-          <button type="button" aria-label={t('pick.previous')} disabled={current === 0}
-            onClick={() => setPage(current - 1)}><Icon name="previous" size={15} /></button>
-          <label title={jump}>
-            <input type="number" min={1} max={pages} value={draft ?? current + 1}
-              aria-label={t('files.page')}
-              onInput={(event) => setDraft(event.currentTarget.value)}
-              onChange={(event) => {
-                const next = event.currentTarget.valueAsNumber;
-                setDraft(null);
-                if (Number.isInteger(next)) setPage(Math.max(0, Math.min(next - 1, pages - 1)));
-                else event.currentTarget.value = String(current + 1);
-              }} />
-            <span> / {pages}</span>
-          </label>
-          <button type="button" aria-label={t('pick.next')} disabled={current + 1 >= pages}
-            onClick={() => setPage(current + 1)}><Icon name="next" size={15} /></button>
-        </div>
+        <PagePicker {...{ current, pages, setPage, t }} label={t('files.page')} />
       )}
       {remote && pageData === undefined && <p class="note" role="status">{t('files.loading')}</p>}
       {remote && pageData === null && (

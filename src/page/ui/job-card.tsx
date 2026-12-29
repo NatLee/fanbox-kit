@@ -3,6 +3,7 @@ import type { Settings } from '../../shared/settings.ts';
 import { estimateLive, estimateReading, estimateScan, estimateTransfer, REFERENCE_RATE, sampleProgress, type Sample } from './timing.ts';
 import { CreatorBanner, type Artwork } from './creator-banner.tsx';
 import { DownloadFiles } from './download-files.tsx';
+import { PostQueue } from './post-queue.tsx';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
@@ -76,8 +77,10 @@ export function JobCard(props: JobCardProps) {
     ) : (
       <p>{t('job.ready', { count: String(count) })}</p>
     );
-  const showQueue = !single && !job.pickFirst && !job.choosing &&
+  const showQueue = !single && !job.choosing &&
     (waits || collecting) && (!job.queued || found > 0);
+  const showHistory = !single && !collecting && !waits && (job.queueTotal ?? 0) > 0;
+  const queue = <PostQueue job={job} running={reading} visible={props.showOptions} query={actions.postQueue} t={t} />;
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
   const creatorId = 'creatorId' in job.scope ? job.scope.creatorId : '';
@@ -137,7 +140,7 @@ export function JobCard(props: JobCardProps) {
           {t(reading ? 'time.reading' : 'time.left', { time: duration(eta, t) })}
         </div>
       )}
-      {showQueue && <PostQueue job={job} running={reading} t={t} />}
+      {showQueue && queue}
       {total > 0 && (
         <div class="progress-block">
           <div class="between">
@@ -267,6 +270,7 @@ export function JobCard(props: JobCardProps) {
         <DownloadFiles job={job} total={total} now={now} t={t} actions={actions}
           artwork={props.artwork} visible={props.showOptions} />
       )}
+      {showHistory && queue}
       <Notes job={job} t={t} />
       {(skipped > 0 || canDismiss) && (
         <div class="job-footer">
@@ -428,39 +432,6 @@ function ScanSummary({ files, total, skipSaved, t, overview, protection }: {
             <p class="warning">{t('time.quota')}</p>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-/** Posts are known before any file tasks exist. More lists can still arrive. */
-function PostQueue({ job, running, t }: { job: JobView; running: boolean; t: Translate }) {
-  const { found, read, lists } = job.progress;
-  return (
-    <div class="post-queue">
-      <div class="between">
-        <h4>{t('queue.posts')}</h4>
-        <span class="note">
-          {t('queue.counts', { found: String(found), pending: String(found - read) })}
-        </span>
-      </div>
-      {job.pendingPosts.length > 0 && (
-        <ul>
-          {job.pendingPosts.map((post, index) => {
-            const first = running && lists === 0 && index === 0;
-            const step = post.comments ? 'queue.comments' : 'phase.reading';
-            return (
-              <li key={post.postId} class={first ? 'reading' : undefined}>
-                <Icon name={post.comments ? 'comment' : 'post'} size={16} />
-                <div>
-                  {!('creatorId' in job.scope) && <small>@{post.creatorId}</small>}
-                  <SubjectLink subject={post} />
-                </div>
-                <span>{t(first ? step : 'queue.pending')}</span>
-              </li>
-            );
-          })}
-        </ul>
       )}
     </div>
   );
