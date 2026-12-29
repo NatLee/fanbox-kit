@@ -222,6 +222,7 @@ async function settlePost(
       return;
     }
     const { creatorId, title } = find;
+    find.skipped = true;
     const subject = single ? null : { creatorId, postId, title };
     await tables.addNote({ jobId: job.id, code, detail, subject });
     if (single) {
@@ -235,6 +236,7 @@ async function settlePost(
     if (post.creator.name) find.creatorName = post.creator.name;
     if (post.creator.number) find.creatorNumber = post.creator.number;
     if (post.title) find.title = post.title;
+    if (post.publishedAt) find.publishedAt = post.publishedAt;
     if (single) job.title = post.title;
     const request = job.selection.contents.comments ? firstComments(post) : null;
     if (request !== null && !rejectPost(job.selection.filter, post)) {
@@ -243,7 +245,7 @@ async function settlePost(
       await tables.put('finds', { ...find, state: 'comments', request });
       return;
     }
-    await keepPost(tables, job, find.order, post);
+    if (!(await keepPost(tables, job, find.order, post))) find.skipped = true;
   } else {
     return;
   }
@@ -339,33 +341,32 @@ async function meetPost(tables: Tables, job: Job, item: ListedPost): Promise<voi
     creatorName: item.creator.name,
     creatorNumber: item.creator.number,
     title: item.title,
+    publishedAt: item.publishedAt,
     order: job.found++,
     request: null,
   };
   if (rejectPost(job.selection.filter, item)) {
     job.filteredOut++;
-    await tables.put('finds', { ...find, state: 'read' });
+    await tables.put('finds', { ...find, state: 'read', skipped: true });
   } else if (item.restricted) {
     const { restricted: _, pinned: __, ...summary } = item;
     const post: Post = { ...summary, accessible: false, blocks: [], assets: [], comments: [] };
     // A list-only scan must not queue a public cover from an unselected post.
     if (job.pickFirst) await addPostNote(tables, job, post, 'locked', String(post.fee));
     else await keepPost(tables, job, find.order, post);
-    await tables.put('finds', { ...find, state: 'read' });
+    await tables.put('finds', { ...find, state: 'read', ...(job.pickFirst && { skipped: true }) });
   } else {
-    await tables.put('finds', {
-      ...find, state: 'open', ...(job.pickFirst && { publishedAt: item.publishedAt }),
-    });
+    await tables.put('finds', { ...find, state: 'open' });
   }
 }
 
 /** Stores a post that is complete, unless the filter rejects it. */
-async function keepPost(tables: Tables, job: Job, order: number, post: Post): Promise<void> {
+async function keepPost(tables: Tables, job: Job, order: number, post: Post): Promise<boolean> {
   const rejected = rejectPost(job.selection.filter, post);
   if (rejected) {
     if (job.scope.kind === 'post') await addPostNote(tables, job, post, 'filtered', rejected);
     else job.filteredOut++;
-    return;
+    return false;
   }
   await tables.put('posts', { jobId: job.id, order, post, state: 'ready' });
   const { files, leftOut } = chooseFiles(post, job.selection);
@@ -374,6 +375,7 @@ async function keepPost(tables: Tables, job: Job, order: number, post: Post): Pr
   const onlyCover = files.every((file) => file.kind === 'cover');
   if (!post.accessible) await addPostNote(tables, job, post, 'locked', String(post.fee));
   else if (onlyCover && leftOut === 0) await addPostNote(tables, job, post, 'empty', '');
+  return true;
 }
 
 function countReady(job: Job, files: Choice['files']): void {
@@ -547,7 +549,7 @@ export async function endCollecting(tables: Tables, job: Job): Promise<void> {
   job.pause = null;
   for (const { id } of await tables.ofJob('steps', job.id)) await tables.delete('steps', id);
   for (const find of await tables.findsIn(job.id, 'open')) {
-    await tables.put('finds', { ...find, state: 'read' });
+    await tables.put('finds', { ...find, state: 'read', skipped: true });
     // It was not read, so it must not count as found either.
     job.found--;
   }

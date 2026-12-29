@@ -7,7 +7,8 @@ import type { ArchiveEntry } from './archive.ts';
 import type { Platform } from './browser.ts';
 import type { Frame } from '../core/card/region.ts';
 import type {
-  FilePage, Finding, Hold, JobFailure, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview, PostOption, ReadyFiles,
+  FilePage, Finding, Hold, JobFailure, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview, PostOption,
+  PostQueuePage, ReadyFiles,
 } from './jobs.ts';
 
 /** Only the information needed to choose between posts, before checking history. */
@@ -46,6 +47,7 @@ export interface Contract {
       answer: { going: boolean };
     };
     'job.posts': { ask: { jobId: number }; answer: ReadyPost[] };
+    'job.queue': { ask: { jobId: number; page: number; pendingOnly: boolean }; answer: PostQueuePage };
     'job.files': { ask: { jobId: number; page: number; failedOnly: boolean }; answer: FilePage };
     /** Omit postIds to queue everything ready. An empty list queues nothing. */
     'job.start': { ask: { jobId: number; postIds?: string[] }; answer: null };

@@ -16,6 +16,7 @@ import { publishedRange } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
 import {
   FILE_PAGE_SIZE,
+  POST_QUEUE_SIZE,
   isExpected,
   type FilePage,
   type FileView,
@@ -26,6 +27,7 @@ import {
   type OpenMode,
   type Overview,
   type PostOption,
+  type PostQueuePage,
 } from '../shared/jobs.ts';
 import {
   addStep,
@@ -189,7 +191,7 @@ export function choosePosts(
     const rows = await tables.findsIn(jobId, 'open');
     const omitted = rows.filter(({ postId }) => !chosen.has(postId));
     if (omitted.length === rows.length) return false;
-    await Promise.all(omitted.map((row) => tables.put('finds', { ...row, state: 'read' })));
+    await Promise.all(omitted.map((row) => tables.put('finds', { ...row, state: 'read', skipped: true })));
     // Start the detail counter at zero, irrespective of filtered or locked rows.
     job.found = rows.length - omitted.length;
     job.notChosen = omitted.length;
@@ -395,6 +397,47 @@ export function readOverview(platform: Platform, dailyLimit: number | null): Pro
   });
 }
 
+function pageFor(requested: number, total: number, size: number): number {
+  if (!Number.isSafeInteger(requested) || requested < 1 || total === 0) return 0;
+  return Math.min(requested, Math.floor((total - 1) / size));
+}
+
+/** Only choosing posts and stopping early can reduce the original discovery count. */
+async function discoveryCount(tables: Tables, job: Job): Promise<number> {
+  if (job.notChosen === undefined && job.collect !== 'stopped') return job.found;
+  return tables.countFinds(job.id);
+}
+
+/** Count and read the same snapshot. The scanner can keep working while the page is displayed. */
+export function readPostQueue(jobId: number, page: number, pendingOnly: boolean): Promise<PostQueuePage> {
+  return transact(['jobs', 'finds'], 'readonly', async (tables) => {
+    const job = Number.isSafeInteger(jobId) && jobId > 0 ? await tables.get('jobs', jobId) : null;
+    if (!job) return { posts: [], page: 0, total: 0 };
+    const comments = pendingOnly ? await tables.countFinds(jobId, 'comments') : 0;
+    const total = pendingOnly
+      ? comments + await tables.countFinds(jobId, 'open')
+      : await discoveryCount(tables, job);
+    const current = pageFor(page, total, POST_QUEUE_SIZE);
+    const offset = current * POST_QUEUE_SIZE;
+    const limit = Math.min(POST_QUEUE_SIZE, total - offset);
+    if (!limit) return { posts: [], page: 0, total: 0 };
+    // nextStep finishes comments first. A page may span the two pending states.
+    const rows = pendingOnly ? [] : await tables.discoveryPage(jobId, offset, limit);
+    if (pendingOnly && offset < comments) {
+      rows.push(...await tables.pendingPage(jobId, 'comments', offset, limit));
+    }
+    if (pendingOnly && rows.length < limit) {
+      rows.push(...await tables.pendingPage(jobId, 'open', Math.max(0, offset - comments), limit - rows.length));
+    }
+    const posts = rows.map(({ postId, creatorId, title, publishedAt, order, state, skipped }) => ({
+      postId, creatorId, title, order, state,
+      ...(publishedAt && { publishedAt }),
+      ...(skipped && { skipped }),
+    }));
+    return { posts, page: current, total };
+  });
+}
+
 /** A stable task order lets the user browse while file states change. */
 export function readFilePage(jobId: number, page: number, failedOnly: boolean): Promise<FilePage> {
   return transact(['jobs', 'tasks', 'finds'], 'readonly', async (tables) => {
@@ -404,8 +447,7 @@ export function readFilePage(jobId: number, page: number, failedOnly: boolean): 
       ? await tables.countTasks(jobId, 'failed')
       : await tables.countOfJob('tasks', jobId);
     if (!total) return { files: [], page: 0, total };
-    const requested = Number.isSafeInteger(page) && page > 0 ? page : 0;
-    const current = Math.min(requested, Math.floor((total - 1) / FILE_PAGE_SIZE));
+    const current = pageFor(page, total, FILE_PAGE_SIZE);
     const tasks = await tables.taskPage(jobId, failedOnly, current * FILE_PAGE_SIZE, FILE_PAGE_SIZE);
     return { files: await describeFiles(tables, job, tasks), page: current, total };
   });
@@ -508,6 +550,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     pause: job.pause,
     queued: job.collect === 'collecting' && !interrupted && !goesFirst(job, all, now),
     progress: { read, found: job.found, lists: await tables.countOfJob('steps', job.id) },
+    queueTotal: await discoveryCount(tables, job),
     pendingPosts,
     notes: notes.map(({ code, detail, subject }) => ({ code, detail, subject })),
     noteCount,

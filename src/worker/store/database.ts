@@ -3,7 +3,7 @@ import type { HistoryEntry } from '../../core/history/format.ts';
 import type { Mode, NewTask, Task, TaskState, TextContent } from '../../core/plan/task.ts';
 import type { Scope } from '../../core/route/place.ts';
 import type { Step } from '../../core/collect/steps.ts';
-import type { CollectState, JobView, Note, ReadyFiles } from '../../shared/jobs.ts';
+import type { CollectState, JobView, Note, QueuePost, ReadyFiles } from '../../shared/jobs.ts';
 import type { Selection } from '../../core/plan/files.ts';
 
 /** The page that collects a job. */
@@ -80,18 +80,11 @@ export interface StoredStep {
 }
 
 /** A post the job came across. Remembering it prevents reading it twice. */
-export interface Find {
+export interface Find extends QueuePost {
   jobId: number;
-  postId: string;
-  creatorId: string;
   /** File lists should never need to load a post body or its comments. */
   creatorName?: string;
   creatorNumber?: string;
-  title: string;
-  /** Available for posts offered before a creator scan. */
-  publishedAt?: string;
-  order: number;
-  state: 'open' | 'comments' | 'read';
   /** The next page of comments, while the state is comments. */
   request: string | null;
 }
@@ -270,24 +263,7 @@ export class Tables {
     const request = failedOnly
       ? store.index('jobState').openCursor([jobId, 'failed'])
       : store.index('job').openCursor(jobId);
-    return new Promise((resolve, reject) => {
-      const tasks: Task[] = [];
-      let skip = offset;
-      request.onerror = () => reject(request.error ?? new Error('reading files failed'));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return resolve(tasks);
-        if (skip > 0) {
-          const step = Math.min(skip, 0xffffffff);
-          skip -= step;
-          cursor.advance(step);
-          return;
-        }
-        tasks.push(cursor.value);
-        if (tasks.length === limit) resolve(tasks);
-        else cursor.continue();
-      };
-    });
+    return cursorPage(request, offset, limit);
   }
 
   /** In the order in which they were found. */
@@ -296,9 +272,26 @@ export class Tables {
     return result(index.getAll(within(jobId, state), limit));
   }
 
-  countFinds(jobId: number, state: Find['state']): Promise<number> {
+  countFinds(jobId: number, state?: Find['state']): Promise<number> {
     const index = this.#transaction.objectStore('finds').index('jobState');
-    return result(index.count(within(jobId, state)));
+    return result(index.count(state ? within(jobId, state) : within(jobId)));
+  }
+
+  /** Discoveries retain their original consecutive order even when they change state. */
+  async discoveryPage(jobId: number, offset: number, limit: number): Promise<Find[]> {
+    const index = this.#transaction.objectStore('finds').index('jobState');
+    const groups = await Promise.all((['open', 'comments', 'read'] as const).map((state) => {
+      const range = IDBKeyRange.bound([jobId, state, offset], [jobId, state, offset + limit], false, true);
+      return result<Find[]>(index.getAll(range, limit));
+    }));
+    return groups.flat().sort((a, b) => a.order - b.order);
+  }
+
+  /** The pending queue has gaps in discovery order. Skip them within the index. */
+  pendingPage(jobId: number, state: 'comments' | 'open', offset: number, limit: number): Promise<Find[]> {
+    if (offset === 0) return this.findsIn(jobId, state, limit);
+    const index = this.#transaction.objectStore('finds').index('jobState');
+    return cursorPage(index.openCursor(within(jobId, state)), offset, limit);
   }
 
   /** In the order in which they were found. */
@@ -447,6 +440,30 @@ function createLayout(database: IDBDatabase, transaction: IDBTransaction): void 
   tasks.createIndex('jobModeState', ['jobId', 'mode', 'state']);
   // Tasks without a pack have null here, which an index leaves out.
   tasks.createIndex('pack', 'packId');
+}
+
+/** Materialize only the requested page, even when the offset is large. */
+function cursorPage<T>(
+  request: IDBRequest<IDBCursorWithValue | null>, offset: number, limit: number,
+): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const rows: T[] = [];
+    let skip = offset;
+    request.onerror = () => reject(request.error ?? new Error('reading page failed'));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return resolve(rows);
+      if (skip > 0) {
+        const step = Math.min(skip, 0xffffffff);
+        skip -= step;
+        cursor.advance(step);
+        return;
+      }
+      rows.push(cursor.value);
+      if (rows.length === limit) resolve(rows);
+      else cursor.continue();
+    };
+  });
 }
 
 function result<T>(request: IDBRequest<T>): Promise<T> {

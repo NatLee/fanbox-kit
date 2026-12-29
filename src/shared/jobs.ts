@@ -27,6 +27,27 @@ export interface PostOption {
   publishedAt: string;
 }
 
+export const POST_QUEUE_SIZE = 20;
+
+/** List metadata only, with the stable zero-based order in which the job found each post. */
+export interface QueuePost {
+  postId: string;
+  creatorId: string;
+  title: string;
+  publishedAt?: string;
+  order: number;
+  state: 'open' | 'comments' | 'read';
+  /** Left out of the scan, including posts the user did not select. */
+  skipped?: boolean;
+}
+
+export interface PostQueuePage {
+  posts: QueuePost[];
+  /** Zero-based, clamped to the last page in the selected view. */
+  page: number;
+  total: number;
+}
+
 export interface CreatorRecord {
   creatorId: string;
   savedAt: number | null;
@@ -97,6 +118,8 @@ export interface JobView {
   queued: boolean;
   /** Posts read so far and found so far, and lists that are still open. */
   progress: { read: number; found: number; lists: number };
+  /** Every discovery, even after choosing or stopping reduces the progress denominator. */
+  queueTotal?: number;
   /** The first few posts a batch still has to read, including unfinished comments. */
   pendingPosts: { postId: string; creatorId: string; title: string; comments: boolean }[];
   /** A limited preview including each kind of problem. `noteCount` counts all notes. */

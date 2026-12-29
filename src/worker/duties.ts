@@ -32,6 +32,7 @@ import {
   postOptions,
   readFilePage,
   readOverview,
+  readPostQueue,
   recallPost,
   resumeJob,
   retryFailed,
@@ -199,6 +200,9 @@ export function workerDuties(
     },
     async 'job.options'({ jobId }) {
       return postOptions(jobId);
+    },
+    async 'job.queue'({ jobId, page, pendingOnly }) {
+      return readPostQueue(jobId, page, pendingOnly);
     },
     async 'job.choose'({ jobId, postIds, runner, reviewFirst }, sender) {
       const going = await choosePosts(jobId, postIds, await runnerFor(runner, sender), reviewFirst);
