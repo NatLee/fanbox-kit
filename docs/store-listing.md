@@ -10,7 +10,7 @@
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
 - 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
-- 可立即下載單篇，或先掃描、查看預估時間再勾選投稿。可匯出工作失敗清單。
+- 可立即下載單篇、依標題或投稿編號搜尋後只掃描所選投稿，或先掃描再依檔案統計挑選。可查看估時及匯出工作失敗清單。
 - 收藏創作者、查看上次下載日期，從最新已存投稿當天開始更新。
 - 在 HTML 正文離線瀏覽目錄、前後篇和本機影音。可預覽會員卡、遮名，儲存單張 PNG 或將可讀取的卡面打包成 ZIP。
 - 繁體中文與英文介面，亮色與暗色主題。
@@ -36,7 +36,7 @@
 - Choose between images, attachments, cover, text, links and comments.
 - Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
 - Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
-- Save a single post immediately or scan first, review time estimates and choose posts. Export a list of failures.
+- Save one post immediately, search by title or post ID and scan just your selection, or scan first to review file counts. See time estimates and export a list of failures.
 - Pin creators, check the last download and get updates starting on the latest saved publication day.
 - Browse saved HTML offline using the contents and previous/next links. Play local media. Preview and mask Fan Cards, then save a PNG or a ZIP of readable cards.
 - English and Traditional Chinese, light and dark.

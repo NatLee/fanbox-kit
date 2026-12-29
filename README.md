@@ -74,7 +74,9 @@ To review a creator’s files first, choose **Scan only**. It reads posts and wa
 
 When the bottom-right button shows progress, click it to open **Jobs** directly. You can also click the progress under the panel title. During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It previews up to three upcoming posts before any files are ready. More lists can appear as the search progresses.
 
-Under **Jobs**, **Processed** includes failed, skipped and stopped items. ZIP archives count separately. Check the saved and failed counts for the outcome. Each job previews up to three files, prioritizing active transfers and failures. In a batch, the post ID next to each file helps distinguish files with the same name. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
+Under **Jobs**, progress includes failed, skipped and stopped items. Saving each ZIP counts as a separate step. The results show files saved and ZIPs created separately. A ZIP uploaded by the creator counts as an attachment. Each job previews up to three files, prioritizing active transfers and failures. In a batch, the post ID next to each file helps distinguish files with the same name. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
+
+With **Skip files that were saved before** enabled, if two jobs save the same individual file, the second waits for the first transfer. It skips the file on success and can take over if the first fails or is canceled. Explicit re-saves and files inside ZIPs are handled separately.
 
 Use **Pause scan** and **Resume scan** on a job to keep your place. A request already sent can finish. If it was the last post, choose **Start saving** to download the files. **Stop scan** discards the remaining scan steps and keeps the posts already read. **Pause downloads** at the top controls file transfers separately.
 
@@ -91,7 +93,13 @@ You can change both in the browser's shortcut settings. Click the **FanboxKit to
 
 With automatic saving off, choose **Download now** on a post or press `Alt+Shift+S` to save just that post. Filters, history and account protections still apply. If the same post has finished scanning with the same choices, the extension reuses that result.
 
-For a creator, choose **Scan only**. Once the scan finishes, or after you stop it to keep the results so far, open **Jobs → Choose posts**. The list shows ten posts at a time. Selecting all, inverting the selection or clearing it affects every page. File totals follow your choices. Closing and reopening the panel on the same page keeps your selection. Reloading the page clears unsubmitted choices. After saving, unchecked posts stay in the job for later.
+For a creator, choose a publication date range or **All dates**.
+
+- Use **Save posts** for the whole batch. Your automatic saving preference applies.
+- For just a few posts, use **Pick posts first**. Once the list is ready, search by title or post ID under **Jobs**. Check the accessible posts you want, then download or scan the selection. Only confirmed posts get detail requests. Unchecked posts are skipped for this job. Attachment types and available sizes appear after scanning. Some sizes may still be unknown.
+- To see file totals first, choose **Scan only**. Once the scan finishes, or after you stop it to keep the results so far, open **Jobs → Choose posts**. File totals follow your choices. Unchecked posts stay in the job for later.
+
+The list shows ten posts at a time. Selecting all, inverting the selection or clearing it affects matches on every page and preserves choices outside the search. Closing and reopening the panel on the same page keeps your selection. Reloading the page clears unsubmitted choices.
 
 For reading or download failures, choose **Export failures** on the job card. The local JSON covers the entire job, including reasons, file names and original post links when available, even beyond the display limit. Check custom file names for personal information before sharing the report.
 
