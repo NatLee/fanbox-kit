@@ -11,11 +11,12 @@ interface TabsProps {
   label: string;
   current: Tab;
   names: Record<Tab, string>;
+  jobCount: number;
   onChoose: (tab: Tab) => void;
 }
 
 /** One stop for the Tab key; the arrow keys move between the tabs. */
-export function Tabs({ label, current, names, onChoose }: TabsProps) {
+export function Tabs({ label, current, names, jobCount, onChoose }: TabsProps) {
   const row = useRef<HTMLDivElement>(null);
   return (
     <div
@@ -44,6 +45,7 @@ export function Tabs({ label, current, names, onChoose }: TabsProps) {
         >
           <Icon name={tab} size={17} />
           {names[tab]}
+          {tab === 'jobs' && jobCount > 0 && <span class="job-count">{jobCount}</span>}
         </button>
       ))}
     </div>

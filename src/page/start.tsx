@@ -199,7 +199,7 @@ export function startPage(): void {
       question = null;
       results = { settings: '', history: '' };
       draw();
-      if (open) island.focusOn('.drawer');
+      if (open) island.focusOn(`#tab-${tab}`);
       else if (focused) island.focusOn('.capsule');
       if (!open) return;
       void look();
@@ -212,10 +212,7 @@ export function startPage(): void {
         () => {},
       );
     },
-    show(next) {
-      tab = next;
-      draw();
-    },
+    show: goTo,
     save(target) {
       if (target.scope.kind === 'following') {
         // This can mean thousands of requests.

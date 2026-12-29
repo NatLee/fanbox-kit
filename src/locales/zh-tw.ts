@@ -81,6 +81,8 @@ export const zhTw: Catalog = {
   'list.joint': '、',
 
   'settings.title': '設定',
+  'settings.workflow': '儲存與下載',
+  'settings.preferences': '偏好與資料管理',
   'settings.active': '啟用 {count} 項',
   'settings.daily': '每日 {limit} GiB',
   'settings.contents': '要儲存的內容',

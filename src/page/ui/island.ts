@@ -1,3 +1,4 @@
+import theme from '../../shared/theme.css';
 import styles from './island.css';
 
 const MARK = 'data-fanboxkit-island';
@@ -21,7 +22,7 @@ export function createIsland(): Island {
 
   const shadow = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
-  style.textContent = styles;
+  style.textContent = theme + styles;
   const root = document.createElement('div');
   root.className = 'root';
   shadow.append(style, root);

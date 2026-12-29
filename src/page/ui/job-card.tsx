@@ -87,12 +87,21 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
           </div>
           <progress aria-label={t('files.progress')} max={total} value={settled} />
           <div class="stats">
-            <span>{t('files.remaining', { count: String(remaining) })}</span>
+            <span>
+              <Icon name="clock" size={14} />
+              {t('files.remaining', { count: String(remaining) })}
+            </span>
             {job.counts.done > 0 && (
-              <span>{t('files.saved', { count: String(job.counts.done) })}</span>
+              <span class="saved">
+                <Icon name="check" size={15} />
+                {t('files.saved', { count: String(job.counts.done) })}
+              </span>
             )}
             {failed > 0 && (
-              <span class="warning">{t('files.failed', { count: String(failed) })}</span>
+              <span class="warning">
+                <Icon name="error" size={14} />
+                {t('files.failed', { count: String(failed) })}
+              </span>
             )}
             {job.counts.canceled > 0 && (
               <span>{t('files.stopped', { count: String(job.counts.canceled) })}</span>
@@ -334,6 +343,8 @@ interface FileRowProps {
 function FileRow({ file, now, t, onAgain }: FileRowProps) {
   const kind = file.kind === 'cover' ? 'image' : file.kind === 'text' ? 'post' : file.kind;
   const moving = file.state === 'moving' || file.state === 'starting';
+  const { total, received } = file;
+  const bounded = moving && total !== null && total > 0;
   return (
     <li class="file-row" data-state={file.state}>
       <span class="file-icon" data-kind={kind}>
@@ -345,14 +356,13 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
         </p>
         <p class={file.state === 'failed' || file.state === 'retrying' ? 'warning' : 'note'}>
           {fileStatus(file, now, t) || t('phase.attention')}
+          {bounded && (
+            <b aria-hidden="true">{Math.min(100, Math.floor((100 * received) / total))}%</b>
+          )}
         </p>
         {moving &&
-          (file.total && file.total > 0 ? (
-            <progress
-              aria-label={file.name}
-              max={file.total}
-              value={Math.min(file.received, file.total)}
-            />
+          (bounded ? (
+            <progress aria-label={file.name} max={total} value={Math.min(received, total)} />
           ) : (
             <progress aria-label={file.name} />
           ))}

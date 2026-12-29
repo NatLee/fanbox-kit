@@ -9,6 +9,7 @@ import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../s
 import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
+import { Coast, Tide } from './coast.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
 import { Brand, FolderArt, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
@@ -114,7 +115,7 @@ function Drawer(props: AppProps & { progress: string | null }) {
   };
   const names = {
     here: t('panel.here'),
-    jobs: jobs.length > 0 ? `${t('panel.jobs')} (${jobs.length})` : t('panel.jobs'),
+    jobs: t('panel.jobs'),
     settings: t('settings.title'),
   };
   return (
@@ -144,7 +145,13 @@ function Drawer(props: AppProps & { progress: string | null }) {
           <Icon name="close" size={21} />
         </button>
       </header>
-      <Tabs label={t('panel.sections')} current={tab} names={names} onChoose={actions.show} />
+      <Tabs
+        label={t('panel.sections')}
+        current={tab}
+        names={names}
+        jobCount={jobs.length}
+        onChoose={actions.show}
+      />
       {problem && (
         <p class="problem" role="alert">
           {problem}
@@ -276,6 +283,7 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
   return (
     <div class="saving-state">
       <div class="quota" role="group" aria-label={label}>
+        <Tide />
         <div class="quota-gauge" aria-hidden="true">
           {percent === null ? (
             <Icon name="meter" size={26} />
@@ -383,11 +391,11 @@ function CreatorRow(props: {
   return (
     <li class="batch">
       <div class="batch-banner">
+        <Coast />
         <div>
           <span>{t('creator.batch')}</span>
           <h2>@{scope.creatorId}</h2>
         </div>
-        <FolderArt />
       </div>
       <form
         onSubmit={(event) => {
@@ -482,8 +490,11 @@ function StatusSection({ t }: { t: Translate }) {
   };
 
   return (
-    <section>
-      <h2>{t('status.title')}</h2>
+    <section class="status">
+      <h2>
+        <Icon name="pulse" />
+        {t('status.title')}
+      </h2>
       <button type="button" disabled={busy} onClick={() => void check()}>
         {t('status.check')}
       </button>
@@ -504,6 +515,15 @@ async function checkStatus(t: Translate): Promise<string> {
   }
 }
 
+const contentIcons = {
+  images: 'image',
+  attachments: 'file',
+  cover: 'cover',
+  body: 'post',
+  links: 'link',
+  comments: 'comment',
+} as const;
+
 function ContentList({ settings, all, t }: { settings: Settings; all: boolean; t: Translate }) {
   const { contents } = settings;
   const parts = selectedParts(contents, all);
@@ -511,7 +531,7 @@ function ContentList({ settings, all, t }: { settings: Settings; all: boolean; t
     <ul class="content-list" aria-label={t('settings.contents')}>
       {parts.map((key) => (
         <li key={key}>
-          <Icon name="check" size={13} />
+          <Icon name={contentIcons[key]} size={14} />
           {key === 'images'
             ? t(all || contents.images === 'original' ? 'creator.original' : 'creator.reduced')
             : key === 'links'

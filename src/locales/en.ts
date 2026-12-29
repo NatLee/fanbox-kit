@@ -80,6 +80,8 @@ export const en = {
   'list.joint': ', ',
 
   'settings.title': 'Settings',
+  'settings.workflow': 'Saving and downloads',
+  'settings.preferences': 'Preferences and data',
   'settings.active': '{count} active',
   'settings.daily': '{limit} GiB per day',
   'settings.contents': 'What to save',

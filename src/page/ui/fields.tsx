@@ -62,9 +62,10 @@ interface TextFieldProps {
   onChange: (value: string) => void;
   type?: 'text' | 'date';
   digitsOnly?: boolean;
+  problemId?: string | undefined;
 }
 
-export function TextField({ label, value, onChange, type, digitsOnly }: TextFieldProps) {
+export function TextField({ label, value, onChange, type, digitsOnly, problemId }: TextFieldProps) {
   const onInput = (event: { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
     // Browsers also report an empty value while a date is only partly entered.
@@ -76,7 +77,13 @@ export function TextField({ label, value, onChange, type, digitsOnly }: TextFiel
     <label class="field">
       <span>{label}</span>
       {type === 'date' ? (
-        <input type="date" value={value} onInput={onInput} />
+        <input
+          type="date"
+          value={value}
+          onInput={onInput}
+          aria-invalid={problemId ? true : undefined}
+          aria-describedby={problemId}
+        />
       ) : (
         <input
           type="text"
@@ -96,24 +103,28 @@ export function PublicationDates(props: {
   onChange: (value: Filter['published']) => void;
 }) {
   const { value, t, onChange } = props;
+  const id = useId();
+  const problemId = validPublishedRange(value) ? undefined : id;
   return (
     <>
       <div class="pair">
         <TextField
           label={t('range.from')}
           type="date"
+          problemId={problemId}
           value={value.from}
           onChange={(from) => onChange({ ...value, from })}
         />
         <TextField
           label={t('range.until')}
           type="date"
+          problemId={problemId}
           value={value.until}
           onChange={(until) => onChange({ ...value, until })}
         />
       </div>
-      {!validPublishedRange(value) && (
-        <p class="warning" role="alert">
+      {problemId && (
+        <p class="warning" id={problemId} role="alert">
           {t('range.invalid')}
         </p>
       )}

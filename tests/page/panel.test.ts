@@ -266,7 +266,14 @@ test('a post can start its own creator batch with dates for this job alone', asy
   await redrawn();
   const [start] = visible((node) => node.get('type') === 'submit');
   assert.ok(start!.get('disabled') !== null);
-  assert.ok(visible((node) => node.get('role') === 'alert').length > 0);
+  const [warning] = visible((node) => node.get('role') === 'alert');
+  assert.equal(warning?.textContent, en('range.invalid'));
+  assert.ok(warning.get('id'));
+  const dates = [field(en('range.from')), field(en('range.until'))];
+  for (const date of dates) {
+    assert.equal(date.get('aria-invalid'), 'true');
+    assert.equal(date.get('aria-describedby'), warning.get('id'));
+  }
   submit();
   assert.deepEqual(targets, [{ scope: props.place }]);
 
@@ -276,6 +283,10 @@ test('a post can start its own creator batch with dates for this job alone', asy
   all.fire('change');
   await redrawn();
   assert.equal(start!.get('disabled'), null);
+  for (const date of dates) {
+    assert.equal(date.get('aria-invalid'), null);
+    assert.equal(date.get('aria-describedby'), null);
+  }
   submit();
   const published = { on: true, from: '2026-01-31', until: '2026-01-31' };
   assert.deepEqual(targets[1], { scope: creator, creator: { published, allContents: true } });
@@ -365,6 +376,24 @@ test('a large job uses all counts, pauses globally and retries only its own fail
   update({ overview });
   button(en('job.retry')).fire('click');
   assert.deepEqual(calls, ['pauseSaving', 'continueSaving', 'retry-42']);
+});
+
+test('individual percentages require a known file size and never exceed 100%', () => {
+  const moving = busyJob().files.find((file) => file.state === 'moving')!;
+  for (const [total, percent] of [
+    [12, '41%'],
+    [3, '100%'],
+    [0, ''],
+    [null, ''],
+  ] as const) {
+    const job = busyJob({ files: [{ ...moving, total }] });
+    const { visible } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+    const row = visible(
+      (node) => node.localName === 'li' && node.get('data-state') === 'moving',
+    )[0]!;
+    assert.equal(row.textContent.match(/\d+\s*%/)?.[0].replace(' ', '') ?? '', percent);
+    assert.doesNotMatch(row.textContent, /Infinity|NaN/);
+  }
 });
 
 test('the file preview prioritizes transfers and failures, filters and expands', async () => {

@@ -40,83 +40,89 @@ export function SettingsSection(props: GroupProps & { savingRef: Ref<HTMLDetails
   const enabled = Object.values(filter).filter((rule) => rule.on).length;
   return (
     <section class="settings-list">
-      <details>
-        <summary>
-          <Icon name="creator" />
-          {t('settings.contents')}
-          <span class="setting-value">
-            {t('settings.active', { count: String(selectedParts(contents).length) })}
-          </span>
-        </summary>
-        <ContentsFields {...props} />
-      </details>
-      <details>
-        <summary>
-          <Icon name="naming" />
-          {t('settings.naming')}
-        </summary>
-        <NamingFields {...props} />
-      </details>
-      <details>
-        <summary>
-          <Icon name="filter" />
-          {t('settings.filter')}
-          <span class="setting-value">{t('settings.active', { count: String(enabled) })}</span>
-        </summary>
-        <FilterFields
-          filter={settings.filter}
-          t={t}
-          onChange={(filter) => onChange({ ...settings, filter })}
-        />
-      </details>
-      <details ref={props.savingRef}>
-        <summary>
-          <Icon name="jobs" />
-          {t('settings.saving')}
-          <span class="setting-value">
-            {t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual')}
-          </span>
-        </summary>
-        <SavingFields {...props} />
-      </details>
-      <details>
-        <summary>
-          <Icon name="shield" />
-          {t('settings.protection')}
-          {isLoosened(settings) ? (
-            <span class="setting-value warning">{t('settings.loosened')}</span>
-          ) : (
-            <span class="setting-value">
-              {t('settings.daily', { limit: String(saving.dailyLimit.gibibytes) })}
-            </span>
-          )}
-        </summary>
-        <ProtectionFields {...props} />
-      </details>
-      <details>
-        <summary>
-          <Icon name="theme" />
-          {t('settings.appearance')}
-          <span class="setting-value">{t(`theme.${appearance.theme}`)}</span>
-        </summary>
-        <AppearanceFields {...props} />
-      </details>
-      {abilities?.shortcuts && (
+      <h2>{t('settings.workflow')}</h2>
+      <div class="settings-group">
         <details>
           <summary>
-            <Icon name="keyboard" />
-            {t('shortcuts.title')}
+            <Icon name="creator" />
+            {t('settings.contents')}
+            <span class="setting-value">
+              {t('settings.active', { count: String(selectedParts(contents).length) })}
+            </span>
           </summary>
-          <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />
+          <ContentsFields {...props} />
         </details>
-      )}
-      <details>
-        <summary>
-          <Icon name="history" />
-          {t('settings.data')}
-        </summary>
-        <DataFields {...props} />
-      </details>
+        <details>
+          <summary>
+            <Icon name="naming" />
+            {t('settings.naming')}
+          </summary>
+          <NamingFields {...props} />
+        </details>
+        <details>
+          <summary>
+            <Icon name="filter" />
+            {t('settings.filter')}
+            <span class="setting-value">{t('settings.active', { count: String(enabled) })}</span>
+          </summary>
+          <FilterFields
+            filter={settings.filter}
+            t={t}
+            onChange={(filter) => onChange({ ...settings, filter })}
+          />
+        </details>
+        <details ref={props.savingRef}>
+          <summary>
+            <Icon name="jobs" />
+            {t('settings.saving')}
+            <span class="setting-value">
+              {t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual')}
+            </span>
+          </summary>
+          <SavingFields {...props} />
+        </details>
+        <details>
+          <summary>
+            <Icon name="shield" />
+            {t('settings.protection')}
+            {isLoosened(settings) ? (
+              <span class="setting-value warning">{t('settings.loosened')}</span>
+            ) : (
+              <span class="setting-value">
+                {t('settings.daily', { limit: String(saving.dailyLimit.gibibytes) })}
+              </span>
+            )}
+          </summary>
+          <ProtectionFields {...props} />
+        </details>
+      </div>
+      <h2>{t('settings.preferences')}</h2>
+      <div class="settings-group">
+        <details>
+          <summary>
+            <Icon name="theme" />
+            {t('settings.appearance')}
+            <span class="setting-value">{t(`theme.${appearance.theme}`)}</span>
+          </summary>
+          <AppearanceFields {...props} />
+        </details>
+        {abilities?.shortcuts && (
+          <details>
+            <summary>
+              <Icon name="keyboard" />
+              {t('shortcuts.title')}
+            </summary>
+            <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />
+          </details>
+        )}
+        <details>
+          <summary>
+            <Icon name="history" />
+            {t('settings.data')}
+          </summary>
+          <DataFields {...props} />
+        </details>
+      </div>
     </section>
   );
 }

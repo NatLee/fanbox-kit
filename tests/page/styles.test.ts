@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const css = readFileSync(join(import.meta.dirname, '../../src/page/ui/island.css'), 'utf8');
+const theme = readFileSync(join(import.meta.dirname, '../../src/shared/theme.css'), 'utf8');
+const panel = readFileSync(join(import.meta.dirname, '../../src/page/ui/island.css'), 'utf8');
+const css = theme + panel;
 
 function colours(selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`);
@@ -44,6 +46,8 @@ for (const [theme, selector] of [
       assert.ok(edge >= 3, `edge on ${surface}: ${edge.toFixed(2)}`);
     }
     assert.ok(contrast(palette['on-accent']!, palette['accent']!) >= 4.5);
+    assert.ok(contrast(palette['on-accent']!, palette['accent-hover']!) >= 4.5);
+    assert.ok(contrast(palette['bar']!, palette['line']!) >= 3);
   });
 
   test(`${theme} transfer status badges have readable text`, () => {
