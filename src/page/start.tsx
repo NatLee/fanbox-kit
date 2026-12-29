@@ -221,9 +221,11 @@ export function startPage(): void {
     pickCards: () => pickCard('batch'),
     editCreator: (creatorId, operation) =>
       void act(() => askWorker('creators.edit', { creatorId, operation })),
-    async firstPost(creatorId, signal, refresh) {
+    cachedDates(creatorId) {
       const cached = dateCache.get(creatorId);
-      if (!refresh && cached && Date.now() - cached.at < 5 * 60_000) return cached.result;
+      return cached && Date.now() - cached.at < 5 * 60_000 ? cached.result : null;
+    },
+    async firstPost(creatorId, signal) {
       const result = await findFirstPost(line, creatorId, signal);
       if (!signal.aborted && (result.kind === 'found' || result.kind === 'empty')) {
         dateCache.set(creatorId, { at: Date.now(), result });

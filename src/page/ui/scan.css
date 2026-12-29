@@ -5,6 +5,12 @@
   container-type: inline-size;
 }
 .creator-dates .note, .date-bounds { font-size: var(--caption); }
+.date-note { display: grid; }
+.date-note p { grid-area: 1 / 1; }
+.date-note p[aria-hidden='true'], .date-bounds a:not([href]) svg { visibility: hidden; }
+.date-bounds a:not([href]) { color: var(--ink-soft); }
+.date-head { flex-wrap: nowrap; }
+.date-head h3 { flex-shrink: 0; }
 .date-lookup.small, .date-anchor button, .queue-bar button {
   border-color: transparent;
   background: transparent;
@@ -58,7 +64,12 @@
   font-variant-numeric: tabular-nums;
 }
 .date-bounds > button { grid-column: 1 / -1; color: var(--accent); }
-.date-bounds time { white-space: nowrap; }
+.date-bounds time { display: inline-block; width: 10ch; white-space: nowrap; }
+.date-bounds a:not([href]) time {
+  color: transparent;
+  background: var(--line);
+  clip-path: inset(22% 0 round 5px);
+}
 .creator-dates .pair {
   grid-template-columns: repeat(auto-fit, minmax(min(139px, 100%), 1fr));
   gap: 7px;
@@ -66,6 +77,10 @@
 .creator-dates input[type='date'] { padding-inline: 6px; }
 @container (max-width: 335px) {
   .presets { grid-template-columns: repeat(3, 1fr); }
+}
+@container (max-width: 300px) {
+  .date-lookup.small { font-size: 0; gap: 0; min-width: 36px; }
+  .date-lookup svg { width: 17px; height: 17px; }
 }
 .post-queue {
   border-block: 1px solid var(--line);
@@ -120,7 +135,7 @@
   border-radius: 8px;
 }
 @media (hover: hover) {
-  .date-bounds a:hover, .job .post-queue li a:hover { text-decoration: underline; }
+  .date-bounds a[href]:hover, .job .post-queue li a:hover { text-decoration: underline; }
   .queue-bar button:hover, .date-lookup.small:hover, .date-anchor button:hover { background: var(--tint); }
 }
 @media (any-pointer: coarse) {

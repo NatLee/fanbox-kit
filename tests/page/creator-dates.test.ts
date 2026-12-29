@@ -133,5 +133,25 @@ test('leaving the creator tab cancels a delayed lookup and discards its late res
   resolve(boundaries);
   update({ tab: 'here' });
   await redrawn();
-  assert.equal(visible((node) => node.get('class') === 'date-bounds').length, 0);
+  const [bounds] = visible((node) => node.get('class') === 'date-bounds');
+  assert.ok(bounds);
+  assert.equal(bounds.all((node) => node.localName === 'a' && !!node.get('href')).length, 0);
+});
+
+test('date lookup updates the existing controls in place, including during a manual refresh', async () => {
+  const { button, click, field, visible } = creatorPanel();
+  const start = field(en('range.from'));
+  const apply = button(en('first.both'));
+  const latest = button(en('range.latest'));
+  const [bounds] = visible((node) => node.get('class') === 'date-bounds');
+  assert.ok(bounds);
+  assert.ok([apply, latest].every((item) => item.get('disabled') !== null));
+  for (const action of ['first.lookup', 'first.refresh'] as const) {
+    await click(en(action));
+    assert.equal(field(en('range.from')), start);
+    assert.equal(button(en('range.latest')), latest);
+    assert.equal(button(en('first.both')), apply);
+    assert.equal(visible((node) => node.get('class') === 'date-bounds')[0], bounds);
+    assert.ok([apply, latest].every((item) => item.get('disabled') === null));
+  }
 });

@@ -13,6 +13,7 @@ interface Props {
   creatorId: string;
   active: boolean;
   autoLookup: boolean;
+  cachedDates: Actions['cachedDates'];
   lookup: Actions['firstPost'];
   t: Translate;
   value: Filter['published'];
@@ -20,14 +21,14 @@ interface Props {
 }
 
 /** Only an explicit action may change the date filter. The lookup just offers boundaries. */
-export function CreatorDates({ creatorId, active, autoLookup, lookup, t, value, onChange }: Props) {
-  const [result, setResult] = useState<FirstPost | null>(null);
+export function CreatorDates({ creatorId, active, autoLookup, cachedDates, lookup, t, value, onChange }: Props) {
+  const [result, setResult] = useState<FirstPost | null>(() => cachedDates(creatorId));
   const [checking, setChecking] = useState(false);
   const [anchor, setAnchor] = useState<'today' | 'latest'>('today');
   const [shortcut, setShortcut] = useState<number | null>(null);
   const [reset, setReset] = useState(0);
   const pending = useRef<AbortController | null>(null);
-  const attempted = useRef(false);
+  const attempted = useRef(result !== null);
   const dates = result?.kind === 'found' ? result : null;
   const now = new Date();
   const end = anchor === 'latest' && dates ? new Date(dates.latest.publishedAt) : now;
@@ -40,13 +41,13 @@ export function CreatorDates({ creatorId, active, autoLookup, lookup, t, value, 
     pending.current = null;
     setChecking(false);
   };
-  const check = async (refresh: boolean) => {
+  const check = async () => {
     if (pending.current) return;
     attempted.current = true;
     const controller = new AbortController();
     pending.current = controller;
     setChecking(true);
-    const answer = await lookup(creatorId, controller.signal, refresh);
+    const answer = await lookup(creatorId, controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
     setChecking(false);
@@ -66,7 +67,7 @@ export function CreatorDates({ creatorId, active, autoLookup, lookup, t, value, 
       clearTimeout(timer);
       if (document.visibilityState === 'visible' && !attempted.current) {
         timer = setTimeout(() => {
-          if (!attempted.current && !document.hidden) void check(false);
+          if (!attempted.current && !document.hidden) void check();
         }, 1200);
       }
     };
@@ -88,12 +89,15 @@ export function CreatorDates({ creatorId, active, autoLookup, lookup, t, value, 
   const oldest = dates ? formatDate(new Date(dates.publishedAt), 'YYYY-MM-DD') : '';
   const newest = dates ? formatDate(new Date(dates.latest.publishedAt), 'YYYY-MM-DD') : '';
   const status = t(checking ? 'question.cancel' : dates ? 'first.refresh' : 'first.lookup');
+  const notice = checking ? t('first.checking') :
+    result && result.kind !== 'found' ? t(`first.${result.kind}`) : '';
 
   return (
     <div class="creator-dates">
       <div class="date-head">
         <h3><Icon name="calendar" size={17} />{t('filter.published')}</h3>
-        <button type="button" class="date-lookup small" onClick={() => checking ? cancel() : void check(true)}>
+        <button type="button" class="date-lookup small" title={status} aria-label={status}
+          onClick={() => checking ? cancel() : void check()}>
           <Icon name={checking ? 'close' : dates ? 'retry' : 'history'} size={14} />{status}
         </button>
       </div>
@@ -109,52 +113,51 @@ export function CreatorDates({ creatorId, active, autoLookup, lookup, t, value, 
           </button>
         ))}
       </div>
-      {dates && (
-        <div class="date-anchor" role="group" aria-label={t('range.anchor')}>
-          {(['today', 'latest'] as const).map((option) => (
-            <button type="button" key={option} aria-pressed={option === anchor} onClick={() => {
+      <div class="date-anchor" role="group" aria-label={t('range.anchor')}>
+        {(['today', 'latest'] as const).map((option) => (
+          <button type="button" key={option} aria-pressed={option === anchor}
+            disabled={option === 'latest' && !dates} onClick={() => {
               setAnchor(option);
-              if (selected) {
+              if (selected && dates) {
                 const period = quickRange(selected.days, option === 'today' ? now : new Date(dates.latest.publishedAt));
                 apply(period.from, period.until, selected.days);
               }
             }}>
-              {option === anchor && <Icon name="check" size={13} />}{t(`range.${option}`)}
-            </button>
-          ))}
-        </div>
-      )}
+            {option === anchor && <Icon name="check" size={13} />}{t(`range.${option}`)}
+          </button>
+        ))}
+      </div>
       <PublicationDates key={reset} value={value} t={t}
         onChange={({ from, until }) => {
           setShortcut(null);
           onChange({ from, until, on: Boolean(from || until) });
         }} />
-      {checking && <p class="note" role="status">{t('first.checking')}</p>}
-      {!checking && result && result.kind !== 'found' && (
-        <p class="note" role="status">{t(`first.${result.kind}`)}</p>
-      )}
-      {dates && (
-        <div class="date-bounds">
-          {([dates, dates.latest] as const).map((post, index) => {
-            const day = index ? newest : oldest;
-            const { address } = postLink({ creatorId, postId: post.postId, title: '' });
-            return (
-              <div key={index}>
-                <a href={address} target="_blank" rel="noopener">
-                  <span>{t(index ? 'first.last' : 'first.found')} · <time dateTime={day}>{day}</time></span>
-                  <Icon name="link" size={13} />
-                </a>
-                <button type="button" class="small" onClick={() =>
-                  index ? apply(value.from, day) : apply(day, value.until)}>
-                  {t(index ? 'first.end' : 'first.apply')}
-                </button>
-              </div>
-            );
-          })}
-          <button type="button" class="small" onClick={() => apply(oldest, newest)}>{t('first.both')}</button>
-        </div>
-      )}
-      <p class="note">{t('range.help')}</p>
+      {/* Keep the same controls in the same places throughout an automatic lookup. */}
+      <div class="date-bounds" aria-busy={checking}>
+        {[dates, dates?.latest].map((post, index) => {
+          const day = index ? newest : oldest;
+          const url = post && postLink({ creatorId, postId: post.postId, title: '' }).address;
+          return (
+            <div key={index}>
+              <a {...(url ? { href: url, target: '_blank', rel: 'noopener' } : {})}>
+                <span>{t(index ? 'first.last' : 'first.found')} · <time dateTime={day || undefined}>{day || '—'}</time></span>
+                <Icon name="link" size={13} />
+              </a>
+              <button type="button" class="small" disabled={!post} onClick={() =>
+                index ? apply(value.from, day) : apply(day, value.until)}>
+                {t(index ? 'first.end' : 'first.apply')}
+              </button>
+            </div>
+          );
+        })}
+        <button type="button" class="small" disabled={!dates} onClick={() => apply(oldest, newest)}>
+          {t('first.both')}
+        </button>
+      </div>
+      <div class="date-note">
+        <p class="note" aria-hidden={!!notice}>{t('range.help')}</p>
+        <p class="note" role="status">{notice}</p>
+      </div>
     </div>
   );
 }

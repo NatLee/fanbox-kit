@@ -104,6 +104,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
       update({ open: !props.open });
     },
     show: (tab) => update({ tab }),
+    cachedDates: () => null,
     firstPost: async () => ({ kind: 'empty' }),
     readyPosts: async () => [],
     postQueue: async () => ({ posts: [], page: 0, total: 0 }),

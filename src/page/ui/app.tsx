@@ -46,7 +46,8 @@ export interface Actions extends SettingsActions {
   pickCard(): void;
   pickCards(): void;
   editCreator(creatorId: string, operation: 'pin' | 'unpin' | 'remove'): void;
-  firstPost(creatorId: string, signal: AbortSignal, refresh?: boolean): Promise<FirstPost>;
+  cachedDates(creatorId: string): FirstPost | null;
+  firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
   save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
@@ -181,8 +182,8 @@ function Drawer(props: AppProps & {
         <div class="brand-name">
           <h1>{t('panel.title')}</h1>
           {progress && tab !== 'jobs' && (
-            <button class="show-progress" type="button" onClick={() => actions.show('jobs')}>
-              {progress}
+            <button class="show-progress" type="button" title={progress} onClick={() => actions.show('jobs')}>
+              <span>{progress}</span>
               <Icon name="next" size={14} />
             </button>
           )}
@@ -591,6 +592,7 @@ function CreatorRow(props: {
             creatorId={scope.creatorId}
             active={props.active}
             autoLookup={props.autoLookup}
+            cachedDates={actions.cachedDates}
             lookup={actions.firstPost}
             t={t}
             value={published}

@@ -154,7 +154,7 @@ button.icon-button {
   padding: 18px 20px 14px;
 }
 
-.brand-name { flex: 1; min-width: 0; }
+.brand-name { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .drawer header .icon-button { border-radius: 50%; }
 .drawer header .icon-button:hover:enabled { background: var(--line); }
 .brand-name .show-progress {
@@ -162,9 +162,12 @@ button.icon-button {
   background: transparent;
   color: var(--accent);
   padding: 2px 0;
-  min-height: 24px;
+  min-height: 32px;
+  min-width: 0;
+  margin-left: auto;
   text-align: left;
 }
+.show-progress span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .show-progress:hover { text-decoration: underline; }
 
 .tabs {
