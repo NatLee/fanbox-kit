@@ -16,6 +16,8 @@ export async function placeInPack(tables: Tables, task: Task): Promise<Task> {
     await markUntidy(tables);
     return { ...task, state: 'canceled' };
   }
+  // A replacement for missing content already belongs to a sealed single ZIP.
+  if (task.packId !== null) return task;
   const bytes = entryBytes(task.path, task.received);
   let pack = await openPack(tables, task.jobId);
   const split = job.packing.limit !== Number.MAX_SAFE_INTEGER;
@@ -31,14 +33,29 @@ export async function placeInPack(tables: Tables, task: Task): Promise<Task> {
   return { ...task, packId: pack.id };
 }
 
-/** Seals the last archive once no more files are on their way to it. */
+/** Seals the last archive and releases any that were waiting for replacements. */
 export async function sealIfComplete(tables: Tables, jobId: number): Promise<void> {
-  const pack = await openPack(tables, jobId);
-  if (!pack) return;
   for (const state of OPEN_STATES) {
     if ((await tables.countOfJobByMode(jobId, 'pack', state)) > 0) return;
   }
-  await seal(tables, pack);
+  const pack = await openPack(tables, jobId);
+  if (pack) await seal(tables, pack);
+  // Only an archive awaiting repairs can be packed in the direct lane.
+  for (const archive of await tables.tasksByMode('direct', 'packed')) {
+    if (archive.jobId !== jobId) continue;
+    let size = 0;
+    for (const file of await tables.filesOfPack(archive.packId!)) {
+      if (file.state === 'packed') size += entryBytes(file.path, file.received);
+      // A failed, canceled or separately downloaded file is no longer a member.
+      else await tables.put('tasks', { ...file, packId: null });
+    }
+    if (size > 0) {
+      await tables.put('tasks', { ...archive, state: 'waiting', size, total: size });
+    } else {
+      await tables.delete('tasks', archive.id);
+      await tables.delete('packs', archive.packId!);
+    }
+  }
 }
 
 /** From now on the archive is a file like any other that has to be saved. */
@@ -93,8 +110,8 @@ export async function completeArchive(
 }
 
 /**
- * Fetches files again whose content has disappeared. Returns whether anything
- * is left for the archive itself.
+ * Fetches files again whose content has disappeared. Returns whether the
+ * archive should retry immediately with what remains.
  */
 export async function refetchMissing(
   tables: Tables,
@@ -102,18 +119,37 @@ export async function refetchMissing(
   missing: number[],
 ): Promise<boolean> {
   const pack = await tables.get('packs', archive.packId!);
+  if (!pack) {
+    // The job was replaced while the workshop was checking its files.
+    await tables.delete('tasks', archive.id);
+    return false;
+  }
+  const job = await tables.get('jobs', archive.jobId);
+  const together = job?.packing?.limit === Number.MAX_SAFE_INTEGER;
+  const lost = new Set(missing);
   let rest = 0;
   for (const file of await tables.filesOfPack(archive.packId!)) {
     if (file.state !== 'packed') continue;
-    if (!missing.includes(file.id)) {
+    if (!lost.has(file.id)) {
       rest++;
       continue;
     }
-    await tables.put('tasks', { ...file, state: 'waiting', packId: null, attempts: 0, retryAt: 0 });
+    const packId = together ? archive.packId : null;
+    await tables.put('tasks', { ...file, state: 'waiting', packId, attempts: 0, retryAt: 0 });
   }
-  if (rest === 0) await tables.delete('packs', archive.packId!);
-  else if (pack) await tables.put('packs', { ...pack, count: rest });
-  return rest > 0;
+  if (together) {
+    // Keep the original task and name out of circulation until its missing
+    // files return. Other batches of this job may have their own open pack.
+    await tables.put('tasks', { ...archive, state: 'packed', claim: null, attempts: 0, retryAt: 0 });
+    return false;
+  }
+  if (rest === 0) {
+    await tables.delete('tasks', archive.id);
+    await tables.delete('packs', archive.packId!);
+    return false;
+  }
+  await tables.put('packs', { ...pack, count: rest });
+  return true;
 }
 
 /** Gives up everything that was packed for a job but not saved. */

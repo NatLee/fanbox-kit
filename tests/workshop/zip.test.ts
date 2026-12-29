@@ -443,6 +443,24 @@ for (const platform of PLATFORMS) {
     assert.equal(requests.length, 7);
   });
 
+  test(`${platform}: missing contents rejoin the same single ZIP before it is saved`, async () => {
+    setUp(platform);
+    useZip({ singleZip: true });
+    await save(6);
+    await world.runUntil(() => storage.files.size === 4);
+    const [lost] = storage.files.keys();
+    storage.files.delete(lost!);
+    const job = await finish();
+    assert.deepEqual(archives().map(({ name }) => name), [
+      'Mira Vale - Harbour sketches 2026-03-04.zip',
+    ]);
+    assertPictures(6);
+    assert.equal(job.counts.packed, 0);
+    assert.equal((await askWorker('jobs.view', null)).historySize, 6);
+    assert.equal(requests.length, 7);
+    assertLimits();
+  });
+
   test(`${platform}: stop still saves what was packed`, async () => {
     setUp(platform);
     useZip();
@@ -517,6 +535,73 @@ test('an archive the user canceled can be saved later without fetching again', a
   await finish();
   assertPictures(5);
   assert.equal(requests.length, 5);
+});
+
+test('a canceled single ZIP is available for retry even when its files fill the panel', async () => {
+  setUp('chrome');
+  useZip({ singleZip: true });
+  refuseArchives = true;
+  const jobId = await save(100);
+  const job = await finish();
+  assert.equal(job.counts.packed, 100);
+  assert.equal((await askWorker('jobs.view', null)).historySize, 0);
+  const archive = job.files.find((file) => file.kind === 'archive');
+  assert.equal(archive?.state, 'canceled');
+
+  refuseArchives = false;
+  await askWorker('files.again', { jobId, taskIds: [archive.id] });
+  await finish();
+  assert.equal(archives().length, 1);
+  assertPictures(100);
+  assert.equal(requests.length, 100);
+  assert.equal((await askWorker('jobs.view', null)).historySize, 100);
+});
+
+test('repairing a canceled single ZIP keeps a separate retry out of it', async () => {
+  setUp('chrome');
+  useZip({ singleZip: true });
+  course = (url) => ({ status: url.includes('p3.') ? 404 : 200 });
+  refuseArchives = true;
+  const jobId = await save(3);
+  const job = await finish();
+  const archive = job.files.find((file) => file.kind === 'archive')!;
+  const failed = job.files.find((file) => file.state === 'failed')!;
+  const [lost] = storage.files.keys();
+  storage.files.delete(lost!);
+
+  refuseArchives = false;
+  course = () => ({});
+  await askWorker('files.again', { jobId, taskIds: [archive.id, failed.id] });
+  await finish();
+  assertPictures(3);
+  const folders = archives().map(({ name, content }) => ({
+    name,
+    files: Object.keys(unzipSync(content)).map((path) => path.split('/').at(-1)),
+  }));
+  assert.deepEqual(folders, [
+    { name: archive.name, files: ['001.png', '002.png'] },
+    { name: 'Mira Vale - Harbour sketches 2026-03-04 (2).zip', files: ['003.png'] },
+  ]);
+  assert.equal(requests.length, 5);
+  assertLimits();
+});
+
+test('a single ZIP with no recoverable files leaves no empty archive or history', async () => {
+  setUp('chrome');
+  useZip({ singleZip: true });
+  refuseArchives = true;
+  const jobId = await save(3);
+  const archive = (await finish()).files.find((file) => file.kind === 'archive')!;
+  storage.files.clear();
+  refuseArchives = false;
+  course = () => ({ status: 404 });
+  await askWorker('files.again', { jobId, taskIds: [archive.id] });
+  const job = await finish();
+  assert.equal(job.counts.failed, 3);
+  assert.equal(job.counts.packed, 0);
+  assert.equal(archives().length, 0);
+  assert.equal((await askWorker('jobs.view', null)).historySize, 0);
+  assertLimits();
 });
 
 test('packing leaves long downloads of the browser alone', async () => {

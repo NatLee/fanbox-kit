@@ -228,11 +228,7 @@ async function settle(
   if (task.kind === 'archive') {
     if (outcome.kind === 'saved') await completeArchive(tables, task, outcome);
     if (outcome.kind === 'incomplete') {
-      const rest = await refetchMissing(tables, task, outcome.missing);
-      if (!rest) {
-        await tables.delete('tasks', task.id);
-        return;
-      }
+      if (!(await refetchMissing(tables, task, outcome.missing))) return;
     }
   } else if (outcome.kind === 'saved') {
     await rememberSaved(tables, task, outcome);

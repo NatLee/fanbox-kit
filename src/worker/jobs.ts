@@ -347,6 +347,15 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
       tasks.push(...(await tables.tasksOfJobIn(job.id, state, room)));
     }
   }
+  // Canceling the browser prompt leaves the contents packed. Keep the ZIP's
+  // retry button reachable even when those files fill the whole list.
+  if (counts.packed && counts.canceled && tasks.length === FILES_SHOWN) {
+    const canceled = await tables.tasksOfJobIn(job.id, 'canceled');
+    const archives = canceled.filter((task) => task.kind === 'archive');
+    const shown = new Set(tasks.map(({ id }) => id));
+    tasks.unshift(...archives.filter(({ id }) => !shown.has(id)).slice(0, FILES_SHOWN));
+    tasks.length = FILES_SHOWN;
+  }
   tasks.sort((a, b) => a.id - b.id);
 
   const showPosts =
