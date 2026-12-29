@@ -14,6 +14,8 @@ import type { GroupProps } from './settings-section.tsx';
 export function SavingFields({ settings, overview, abilities, t, onChange }: GroupProps) {
   const { saving } = settings;
   const { platform } = overview;
+  const zip = usesZip(settings, platform);
+  const fewerPrompts = zip && saving.singleZip && saving.conflict === 'rename';
   const change = (part: Partial<Settings['saving']>) =>
     onChange({ ...settings, saving: { ...saving, ...part } });
 
@@ -31,7 +33,7 @@ export function SavingFields({ settings, overview, abilities, t, onChange }: Gro
       />
       <Condition
         label={t('saving.zip')}
-        checked={usesZip(settings, platform)}
+        checked={zip}
         onChange={(zip) => change({ zip })}
       >
         <Choice
@@ -52,7 +54,7 @@ export function SavingFields({ settings, overview, abilities, t, onChange }: Gro
             onChange={(zipGibibytes) => change({ zipGibibytes })}
           />
         )}
-        <p class="note">{t('saving.zipHelp')}</p>
+        {!saving.singleZip && <p class="note">{t('saving.zipHelp')}</p>}
       </Condition>
       {platform !== 'firefox-android' && (
         <Choice
@@ -69,8 +71,8 @@ export function SavingFields({ settings, overview, abilities, t, onChange }: Gro
       )}
       {platform !== 'firefox-android' && (
         <div class="save-shortcut">
-          <p class="note">{t('saving.fewerPromptsHelp')}</p>
-          {(!usesZip(settings, platform) || !saving.singleZip || saving.conflict !== 'rename') && (
+          <p class="note">{t(fewerPrompts ? 'saving.promptsReady' : 'saving.fewerPromptsHelp')}</p>
+          {!fewerPrompts && (
             <button
               type="button"
               class="action"

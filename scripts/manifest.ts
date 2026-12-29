@@ -36,7 +36,9 @@ export function manifestFor(target: Target, version: string) {
     },
   };
 
-  const permissions = ['alarms', 'downloads', 'notifications', 'storage', 'unlimitedStorage'];
+  const permissions = [
+    'alarms', 'downloads', 'notifications', 'storage', 'unlimitedStorage', 'activeTab', 'contextMenus',
+  ];
   // For files the extension fetches itself: those in archives, and all on Android.
   const host_permissions = ['https://*.fanbox.cc/*', 'https://*.pximg.net/*'];
 

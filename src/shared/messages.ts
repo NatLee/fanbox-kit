@@ -5,6 +5,7 @@ import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task, TextContent } from '../core/plan/task.ts';
 import type { ArchiveEntry } from './archive.ts';
 import type { Platform } from './browser.ts';
+import type { Frame } from '../core/card/region.ts';
 import type { Finding, Hold, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
 
 /**
@@ -82,7 +83,11 @@ export interface Contract {
     /** Tells whoever fetches files that there may be something to do. */
     'bench.wake': { ask: null; answer: null };
   };
+  card: {
+    'card.crop': { ask: Frame; answer: string };
+  };
   page: {
+    'card.pick': { ask: null; answer: null };
     'panel.toggle': { ask: null; answer: null };
     'post.save': { ask: null; answer: null };
   };

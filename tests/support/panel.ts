@@ -69,6 +69,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     panel.draw({ ...props }, root as unknown as HTMLElement);
   };
   const names = [
+    'pickCard',
     'save',
     'answer',
     'resume',

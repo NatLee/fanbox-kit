@@ -123,6 +123,8 @@ test('the one-ZIP shortcut keeps safeguards and closes the split size control', 
     ...before, saving: { ...before.saving, zip: true, singleZip: true, conflict: 'rename' },
   });
   assert.ok(text().includes(en('saving.singleHelp')));
+  assert.ok(text().includes(en('saving.promptsReady')));
+  assert.ok(!text().includes(en('saving.zipHelp')));
   assert.ok(!text().includes(en('saving.zipGibibytes')));
 });
 
@@ -554,6 +556,21 @@ test('individual percentages require a known file size and never exceed 100%', (
     assert.equal(row.textContent.match(/\d+\s*%/)?.[0].replace(' ', '') ?? '', percent);
     assert.doesNotMatch(row.textContent, /Infinity|NaN/);
   }
+});
+
+test('a canceled archive can be saved again without expanding the packed items', () => {
+  const sample = busyJob().files.find((file) => file.state === 'packed')!;
+  const files = Array.from({ length: 10 }, (_, id) => ({ ...sample, id }));
+  files.push({ ...sample, id: 10, name: 'batch.zip', postId: '', kind: 'archive', state: 'canceled' });
+  const job = busyJob({
+    files, collect: 'collected', pause: null, ready: 0,
+    counts: { ...NO_COUNTS, packed: 10, canceled: 1 },
+  });
+  const { props, button } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+  const retries: (number | null)[] = [];
+  props.actions.saveAgain = (_, id) => void retries.push(id);
+  button(en('file.again')).fire('click');
+  assert.deepEqual(retries, [10]);
 });
 
 test('the file preview prioritizes transfers and failures, filters and expands', async () => {

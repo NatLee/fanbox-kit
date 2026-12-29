@@ -301,7 +301,8 @@ function SubjectLink({ subject }: { subject: NonNullable<Note['subject']> }) {
 
 const PREVIEW_COUNT = 3;
 
-function filePriority({ state }: FileView): number {
+function filePriority({ state, kind }: FileView): number {
+  if (kind === 'archive' && state === 'canceled') return -1;
   if (state === 'moving' || state === 'starting') return 0;
   if (state === 'failed') return 1;
   if (state === 'retrying') return 2;
@@ -390,6 +391,7 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
   const post = file.postId ? t('files.post', { id: file.postId }) : '';
   const label = post ? `${post} · ${file.name}` : file.name;
   const moving = file.state === 'moving' || file.state === 'starting';
+  const retryArchive = kind === 'archive' && file.state === 'canceled';
   const { total, received } = file;
   const bounded = moving && total !== null && total > 0;
   return (
@@ -418,12 +420,12 @@ function FileRow({ file, now, t, onAgain }: FileRowProps) {
       {ENDED.has(file.state) && (
         <button
           type="button"
-          class="icon-button"
+          class={retryArchive ? 'small action' : 'icon-button'}
           title={t('file.again')}
           aria-label={`${t('file.again')}: ${label}`}
           onClick={onAgain}
         >
-          <Icon name="retry" size={16} />
+          {retryArchive ? t('file.again') : <Icon name="retry" size={16} />}
         </button>
       )}
     </li>

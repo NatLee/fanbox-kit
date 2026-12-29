@@ -63,6 +63,45 @@ for (const target of TARGETS) {
     assert.equal(opened, 1);
   });
 
+  test(`${target}: the Fan Card menu is scoped to Fanbox and only starts selection`, async () => {
+    const worker = await readFile(join(folder, target, 'worker.js'), 'utf8');
+    const install: (() => void)[] = [];
+    const menus: chrome.contextMenus.CreateProperties[] = [];
+    const clicks: ((event: { menuItemId: string; frameId: number }, tab: { id: number }) => void)[] = [];
+    const sent: { tab: number; topic: string }[] = [];
+    const event = { addListener() {} };
+    const api = {
+      runtime: {
+        onMessage: event, onStartup: event,
+        onInstalled: { addListener: (fn: () => void) => install.push(fn) },
+      },
+      alarms: { onAlarm: event },
+      action: { onClicked: event },
+      i18n: { getMessage: (key: string) => key },
+      contextMenus: {
+        create: (menu: chrome.contextMenus.CreateProperties) => menus.push(menu),
+        onClicked: { addListener: (fn: (typeof clicks)[number]) => clicks.push(fn) },
+      },
+      tabs: {
+        captureVisibleTab: () => assert.fail('no selection yet'),
+        async sendMessage(tab: number, message: { topic: string }) {
+          sent.push({ tab, topic: message.topic });
+          return { ok: true, value: null };
+        },
+      },
+    };
+    runInNewContext(worker, { [target === 'chrome' ? 'chrome' : 'browser']: api, TextEncoder, URL });
+    install.at(-1)!();
+    assert.equal(menus.length, 1);
+    const menu = menus[0]!;
+    assert.deepEqual(Array.from(menu.documentUrlPatterns!), ['https://*.fanbox.cc/*']);
+    assert.equal(menu.title, 'saveCard');
+    clicks[0]!({ menuItemId: menu.id!, frameId: 1 }, { id: 5 });
+    assert.deepEqual(sent, []);
+    clicks[0]!({ menuItemId: menu.id!, frameId: 0 }, { id: 5 });
+    assert.deepEqual(sent, [{ tab: 5, topic: 'card.pick' }]);
+  });
+
   test(`${target}: the panel carries its portrait without a network request`, async () => {
     const page = await readFile(join(folder, target, 'page.js'), 'utf8');
     const portrait = await readFile(join(import.meta.dirname, '../src/page/ui/illustrator.webp'));
@@ -91,7 +130,9 @@ for (const target of TARGETS) {
 test('the manifests declare only what each browser needs', () => {
   const chrome = manifestFor('chrome', '1.2.3');
   const firefox = manifestFor('firefox', '1.2.3');
-  const both = ['alarms', 'downloads', 'notifications', 'storage', 'unlimitedStorage'];
+  const both = [
+    'alarms', 'downloads', 'notifications', 'storage', 'unlimitedStorage', 'activeTab', 'contextMenus',
+  ];
   assert.deepEqual([...chrome.permissions].sort(), [...both, 'offscreen'].sort());
   assert.deepEqual(chrome.host_permissions, ['https://*.fanbox.cc/*', 'https://*.pximg.net/*']);
   assert.deepEqual(firefox.host_permissions, chrome.host_permissions);

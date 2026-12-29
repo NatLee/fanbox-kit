@@ -7,6 +7,7 @@ import { describeError, type Abilities, type AskParty } from '../shared/messages
 import { ask, fromThisExtension, listen } from '../shared/post-office.ts';
 import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
+import { cardPicker } from './card.tsx';
 import { collectJob } from './collect.ts';
 import { findFirstPost } from './first-post.ts';
 import { editSettings } from './settings-editor.ts';
@@ -167,6 +168,7 @@ export function startPage(): void {
   };
 
   const editor = editSettings(island.root, askWorker, draw, act, showError);
+  const pickCard = cardPicker(island.root, () => editor.t);
 
   const actions: Actions = {
     toggle() {
@@ -190,6 +192,7 @@ export function startPage(): void {
       );
     },
     show: goTo,
+    pickCard: () => pickCard(false),
     firstPost: (creatorId, signal) => findFirstPost(line, creatorId, signal),
     save(target) {
       if (target.scope.kind === 'following') {
@@ -246,6 +249,10 @@ export function startPage(): void {
   listen(
     'page',
     {
+      async 'card.pick'() {
+        pickCard(true);
+        return null;
+      },
       async 'panel.toggle'() {
         actions.toggle();
         return null;

@@ -38,6 +38,7 @@ export interface OpenQuestion {
 export interface Actions extends SettingsActions {
   toggle(): void;
   show(tab: Tab): void;
+  pickCard(): void;
   firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
   save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
@@ -243,6 +244,15 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
         )}
       </ul>
       {question && <StartQuestion question={question} t={t} actions={actions} />}
+      {['home', 'supporting', 'creator', 'elsewhere'].includes(place.kind) && (
+        <details class="cards">
+          <summary><Icon name="cover" />{t('card.title')}</summary>
+          <p class="note">
+            {t(overview?.platform === 'firefox-android' ? 'card.mobile' : 'card.hint')}
+          </p>
+          <button type="button" class="action" onClick={actions.pickCard}>{t('card.pick')}</button>
+        </details>
+      )}
       {settings && overview && scopes.length > 0 && (
         <button
           class="save-prefs"

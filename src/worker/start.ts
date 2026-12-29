@@ -5,6 +5,7 @@ import { askPage, fromFanboxPage, fromOwnPage, listen } from '../shared/post-off
 import { savingRules, type Settings } from '../shared/settings.ts';
 import { loadSettings } from '../shared/settings-store.ts';
 import { conflictOptions, createBrowserSaver } from './browser-saver.ts';
+import { registerCardMenu } from './card.ts';
 import { workerDuties, type Equipment } from './duties.ts';
 import { isPrivateJob } from './jobs.ts';
 import { createTabSaver, dispatchDuties } from './tab-saver.ts';
@@ -75,6 +76,7 @@ export function startWorker(
     if (command === SAVE_POST && tab) void tellPage(tab, 'post.save');
   });
   watchNotifications();
+  registerCardMenu();
   ext.action.onClicked.addListener(() => void ext.runtime.openOptionsPage());
 
   async function prepare(): Promise<Equipment> {
