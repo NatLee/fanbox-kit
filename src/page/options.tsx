@@ -9,12 +9,14 @@ import { Brand, Icon, type SymbolName } from './ui/icon.tsx';
 import { settingsGroups, type GroupProps } from './ui/settings-section.tsx';
 import { StatusSection } from './ui/status-section.tsx';
 import controls from './ui/island.css';
+import naming from './ui/naming.css';
+import tree from './ui/name-preview.css';
 import layout from './ui/options.css';
 
 /** A local extension page. It never adopts jobs or makes Fanbox requests. */
 export function startOptions(): void {
   const style = document.createElement('style');
-  style.textContent = controls + layout;
+  style.textContent = controls + layout + naming + tree;
   document.head.append(style);
   const askWorker: AskParty<'worker'> = (topic, data) => ask('worker', topic, data);
   let overview: Overview | null = null;

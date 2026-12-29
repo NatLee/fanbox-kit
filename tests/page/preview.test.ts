@@ -96,6 +96,22 @@ for (const [name, change] of Object.entries(variants)) {
   }
 }
 
+test('card previews distinguish PNG attachments from post images with the same extension', () => {
+  const source = readPost(postAnswer({
+    body: { images: [image('one')], files: [file('f1', 'Scan', 'png')] },
+    coverImageUrl: '',
+  }), noHtml);
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    naming: { images: 'Pictures/Drawing', others: 'Downloads/Attachment' },
+    contents: { ...DEFAULT_SETTINGS.contents, body: false },
+  };
+  const preview = previewNames(source, settings, 'chrome', world.now(), t);
+  assert.deepEqual(preview.examples, { images: 'Drawing.png', others: 'Attachment.png' });
+  const noAttachments = { ...settings, contents: { ...settings.contents, attachments: false } };
+  assert.equal(previewNames(source, noAttachments, 'chrome', world.now(), t).examples.others, undefined);
+});
+
 test('warns when files of one post get the same name', () => {
   const clash = (images: string) =>
     previewNames(

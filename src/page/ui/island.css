@@ -885,8 +885,6 @@ textarea { resize: vertical; }
 .template { font-family: ui-monospace, monospace; font-size: var(--small); overflow-wrap: anywhere; }
 input[type='date']:invalid, .field [aria-invalid='true'] { border-color: var(--alert); }
 input:not([type='checkbox']):focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 1px; }
-.paths { display: grid; gap: 5px; }
-.paths li { padding: 7px 10px; background: var(--surface-sunk); font-size: var(--small); border-radius: 7px; }
 dl { display: grid; gap: 8px; }
 dl div { display: flex; justify-content: space-between; gap: var(--gap); }
 dd { font-weight: 600; }

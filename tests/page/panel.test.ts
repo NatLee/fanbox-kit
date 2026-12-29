@@ -257,6 +257,7 @@ test('the arrow keys move between the parts, which keep what was typed', async (
   const shown = () => visible((node) => node.get('role') === 'tabpanel').map((n) => n.get('id'));
   assert.deepEqual(shown(), ['part-here']);
 
+  root.all((node) => node.get('aria-label') === `${en('naming.images')} · ${en('naming.raw')}`)[0]!.fire('click');
   await redrawn();
   field(en('naming.images')).enter('<unfinished');
   await redrawn();
@@ -457,7 +458,8 @@ test('resetting asks first, and Escape only answers the question', async () => {
 });
 
 test('replaced settings also replace unfinished templates', async () => {
-  const { update, field, text } = openPanel({});
+  const { update, field, text, root } = openPanel({});
+  root.all((node) => node.get('aria-label') === `${en('naming.images')} · ${en('naming.raw')}`)[0]!.fire('click');
   await redrawn();
   field(en('naming.images')).enter('<unfinished');
   await redrawn();

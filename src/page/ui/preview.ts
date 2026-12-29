@@ -8,6 +8,8 @@ import { layoutFor, parseNaming, type Settings } from '../../shared/settings.ts'
 export interface Preview {
   /** Paths as they will appear below the download folder. */
   paths: string[];
+  /** One actual output name from each rule, independent of the filename extension. */
+  examples: Record<keyof Settings['naming'], string | undefined>;
   /** Some files would have had the same name. */
   clash: boolean;
 }
@@ -34,6 +36,10 @@ export function previewNames(
   );
   return {
     paths: files.map((file) => file.path.join('/')),
+    examples: {
+      images: files.find(({ kind }) => kind === 'image' || kind === 'cover')?.path.at(-1),
+      others: files.find(({ kind }) => kind !== 'image' && kind !== 'cover')?.path.at(-1),
+    },
     clash: files.some((file) => file.renamed),
   };
 }

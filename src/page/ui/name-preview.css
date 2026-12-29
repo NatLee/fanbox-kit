@@ -1,0 +1,46 @@
+.name-preview {
+  min-width: 0;
+  max-height: min(45dvh, 380px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface-sunk);
+  font-size: var(--small);
+}
+.name-folder, .name-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 6px;
+  line-height: 20px;
+}
+.name-preview svg { margin-top: 1px; color: var(--accent); }
+.name-preview bdi { overflow-wrap: anywhere; white-space: pre-wrap; }
+.name-folder { font-weight: 650; }
+.name-folder svg { fill: var(--sun); stroke: var(--on-sun); stroke-width: 1.4px; }
+.name-preview ul { padding-inline-start: 21px; }
+.name-preview ul > li { position: relative; }
+.name-preview ul > li::before,
+.name-preview ul > li::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: -12px;
+  opacity: .55;
+}
+.name-preview ul > li::before {
+  top: 0;
+  bottom: 0;
+  border-inline-start: 1px solid var(--edge);
+}
+.name-preview ul > li:last-child::before { height: 16px; }
+.name-preview ul > li::after {
+  top: 16px;
+  width: 10px;
+  border-top: 1px solid var(--edge);
+}
+/* Leave room for the file name even in a narrow drawer with many folders. */
+.name-preview li li li li ul { padding-inline-start: 0; }
+.name-preview li li li li ul > li::before,
+.name-preview li li li li ul > li::after { content: none; }

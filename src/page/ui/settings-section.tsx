@@ -15,6 +15,7 @@ import { Icon, type SymbolName } from './icon.tsx';
 import { previewNames, previewSample } from './preview.ts';
 import { ProtectionFields, SavingFields } from './saving-settings.tsx';
 import { TemplateField } from './template-field.tsx';
+import { NamePreview } from './name-preview.tsx';
 import { fileTypeNotice, selectedParts } from './wording.ts';
 
 /** What every group of settings gets. */
@@ -203,34 +204,39 @@ function NamingFields({ settings, overview, known, round, t, onChange }: GroupPr
   const change = (part: Partial<Settings['naming']>) =>
     onChange({ ...settings, naming: { ...naming, ...part } });
   const now = Date.now();
-  const { paths, clash } = known
+  const { paths, clash, examples } = known
     ? previewNames(known, settings, platform, now, t)
     : previewSample(settings, platform, now, t);
 
   return (
-    <div class="group">
-      <TemplateField
-        key={`images ${drafts}`}
-        label={t('naming.images')}
-        value={naming.images}
-        t={t}
-        onChange={(images) => change({ images })}
-      />
-      <TemplateField
-        key={`others ${drafts}`}
-        label={t('naming.others')}
-        value={naming.others}
-        t={t}
-        onChange={(others) => change({ others })}
-      />
-      <p class="note">{t('naming.help')}</p>
-      <h3>{t(known ? 'naming.previewKnown' : 'naming.previewSample')}</h3>
-      {paths.length === 0 && <p class="note">{t('naming.previewEmpty')}</p>}
-      <ul class="paths">
-        {paths.slice(0, SHOWN_PATHS).map((path) => (
-          <li key={path}>{path}</li>
+    <div class="group naming">
+      <p class="note">{t('naming.guide')}</p>
+      <div class="naming-cards">
+        {(['images', 'others'] as const).map((kind) => (
+          <TemplateField
+            key={`${kind} ${drafts}`}
+            kind={kind}
+            value={naming[kind]}
+            example={examples[kind]}
+            t={t}
+            onChange={(next) => change({ [kind]: next })}
+          />
         ))}
-      </ul>
+      </div>
+      <div class="between naming-preview-title">
+        <h3>{t(known ? 'naming.previewKnown' : 'naming.previewSample')}</h3>
+        <button
+          type="button"
+          onClick={() => {
+            setResets(resets + 1);
+            change(DEFAULT_NAMING);
+          }}
+        >
+          <Icon name="retry" size={14} />{t('naming.reset')}
+        </button>
+      </div>
+      {paths.length === 0 && <p class="note">{t('naming.previewEmpty')}</p>}
+      <NamePreview paths={paths.slice(0, SHOWN_PATHS)} />
       {paths.length > SHOWN_PATHS && (
         <p class="note">{t('naming.more', { count: String(paths.length - SHOWN_PATHS) })}</p>
       )}
@@ -241,17 +247,6 @@ function NamingFields({ settings, overview, known, round, t, onChange }: GroupPr
       )}
       {layoutFor(settings, platform) === 'flat' && <p class="note">{t('naming.flat')}</p>}
       {usesZip(settings, platform) && <p class="note">{t('naming.inZip')}</p>}
-      <div class="buttons">
-        <button
-          type="button"
-          onClick={() => {
-            setResets(resets + 1);
-            change(DEFAULT_NAMING);
-          }}
-        >
-          {t('naming.reset')}
-        </button>
-      </div>
     </div>
   );
 }

@@ -1,5 +1,9 @@
 /** Small line drawings used only inside the panel. */
 const paths = {
+  code: 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',
+  plus: 'M5 12h14M12 5v14',
+  space: 'M4 9v6h16V9',
+  previous: 'M15 5l-7 7 7 7',
   here: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 9h18 M7 6.5h.1 M10 6.5h.1',
   jobs: 'M12 3v12m-5-5 5 5 5-5 M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5',
   queue: 'M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11',
