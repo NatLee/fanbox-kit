@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { tabAfter } from './focus.ts';
+import { Icon } from './icon.tsx';
 
 /** The three parts of the panel. */
 export const TABS = ['here', 'jobs', 'settings'] as const;
@@ -41,6 +42,7 @@ export function Tabs({ label, current, names, onChoose }: TabsProps) {
           tabIndex={tab === current ? 0 : -1}
           onClick={() => onChoose(tab)}
         >
+          <Icon name={tab} size={17} />
           {names[tab]}
         </button>
       ))}

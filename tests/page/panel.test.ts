@@ -3,13 +3,7 @@ import { test } from 'node:test';
 import { translator } from '../../src/locales/index.ts';
 import type { FileView, JobTarget, JobView, NoteCode } from '../../src/shared/jobs.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings.ts';
-import {
-  CONTROLS,
-  makeOverview,
-  NO_COUNTS,
-  openPanel,
-  redrawn,
-} from '../support/panel.ts';
+import { CONTROLS, makeOverview, NO_COUNTS, openPanel, redrawn } from '../support/panel.ts';
 import type { TinyNode } from '../support/tiny-dom.ts';
 
 const en = translator('en');
@@ -18,18 +12,16 @@ const PLATFORMS = ['chrome', 'firefox', 'firefox-android'] as const;
 /** A job in which everything happens at once. */
 function busyJob(change: Partial<JobView> = {}): JobView {
   const states = Object.keys(NO_COUNTS) as (keyof typeof NO_COUNTS)[];
-  const files = states.map(
-    (state, id): FileView => ({
-      id,
-      name: `${id}.png`,
-      kind: 'image',
-      state,
-      received: 5,
-      total: 10,
-      retryAt: Date.now() + 60_000,
-      trouble: state === 'failed' || state === 'retrying' ? { code: 'server', detail: '' } : null,
-    }),
-  );
+  const files = states.map((state, id): FileView => ({
+    id,
+    name: `${id}.png`,
+    kind: 'image',
+    state,
+    received: 5,
+    total: 10,
+    retryAt: Date.now() + 60_000,
+    trouble: state === 'failed' || state === 'retrying' ? { code: 'server', detail: '' } : null,
+  }));
   const codes: NoteCode[] = ['locked', 'empty', 'gaveUp', 'noComments', 'unreadable'];
   return {
     id: 1,
@@ -160,7 +152,10 @@ test('the arrow keys move between the parts, which keep what was typed', async (
   assert.deepEqual(shown(), ['part-here']);
   tabs[0]!.fire('keydown', { key: 'x' });
   assert.equal(props.tab, 'here');
-  assert.deepEqual(tabs.map((tab) => tab.get('tabindex')), ['0', '-1', '-1']);
+  assert.deepEqual(
+    tabs.map((tab) => tab.get('tabindex')),
+    ['0', '-1', '-1'],
+  );
   assert.ok(root.textContent.includes(en('naming.notStored')));
 });
 
@@ -341,4 +336,99 @@ test('creator jobs show the selected dates and explain when no posts matched', (
   const [card] = visible((node) => node.localName === 'article');
   assert.match(card!.textContent, /截至 2025-01-03/);
   assert.match(card!.textContent, /沒有符合日期/);
+});
+
+test('a large job uses all counts, pauses globally and retries only its own failures', () => {
+  const counts = { ...NO_COUNTS, done: 550, failed: 2, waiting: 447, moving: 1 };
+  const job = busyJob({
+    id: 42,
+    collect: 'collected',
+    pause: null,
+    ready: 0,
+    packing: false,
+    counts,
+    files: busyJob().files.filter((file) => counts[file.state] > 0),
+  });
+  const overview = makeOverview({ jobs: [job] });
+  const { visible, props, calls, button, update } = openPanel({ tab: 'jobs', overview });
+  const card = () => visible((node) => node.localName === 'article')[0]!.textContent;
+  assert.ok(card().includes(en('phase.saving')));
+  assert.match(card(), /\b55\s*%/);
+  assert.ok(card().includes(en('files.processed', { settled: '552', total: '1000' })));
+  assert.ok(card().includes(en('files.remaining', { count: '448' })));
+  assert.ok(card().includes(en('files.failed', { count: '2' })));
+  button(en('saving.pause')).fire('click');
+  update({ overview: { ...overview, hold: 'user' } });
+  assert.ok(card().includes(en('phase.paused')));
+  button(en('saving.continue')).fire('click');
+  props.actions.retry = (id) => void calls.push(`retry-${id}`);
+  update({ overview });
+  button(en('job.retry')).fire('click');
+  assert.deepEqual(calls, ['pauseSaving', 'continueSaving', 'retry-42']);
+});
+
+test('the file preview prioritizes transfers and failures, filters and expands', async () => {
+  const examples = busyJob().files;
+  const states = ['done', 'waiting', 'done', 'failed', 'moving', 'failed'] as const;
+  const files = states.map((state, id) => ({
+    ...examples.find((file) => file.state === state)!,
+    id,
+    name: `item-${id}.png`,
+  }));
+  const job = busyJob({
+    collect: 'collected',
+    pause: null,
+    ready: 0,
+    packing: false,
+    counts: { ...NO_COUNTS, done: 2, waiting: 1, moving: 1, failed: 2 },
+    files,
+  });
+  const { visible, button } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+  const shown = () =>
+    visible((node) => node.localName === 'p' && /^item-\d+\.png$/.test(node.textContent))
+      .map((node) => node.textContent)
+      .sort();
+  const preview = ['item-3.png', 'item-4.png', 'item-5.png'];
+  const failures = () => button(en('files.failedOnly'));
+  assert.deepEqual(shown(), preview);
+  assert.equal(failures().get('aria-pressed'), 'false');
+  failures().fire('click');
+  await redrawn();
+  assert.equal(failures().get('aria-pressed'), 'true');
+  assert.deepEqual(shown(), ['item-3.png', 'item-5.png']);
+  failures().fire('click');
+  await redrawn();
+  assert.deepEqual(shown(), preview);
+  button(en('files.expand')).fire('click');
+  await redrawn();
+  assert.deepEqual(
+    shown(),
+    files.map((file) => file.name),
+  );
+  button(en('files.collapse')).fire('click');
+  await redrawn();
+  assert.deepEqual(shown(), preview);
+});
+
+test('removing a resumable job or unsaved results requires confirmation', async () => {
+  for (const collect of ['paused', 'interrupted', 'collected'] as const) {
+    const job = busyJob({
+      collect,
+      pause: collect === 'paused' ? { code: 'login', detail: '' } : null,
+      ready: collect === 'collected' ? 5 : 0,
+      counts: NO_COUNTS,
+      files: [],
+    });
+    const { visible, button, calls } = openPanel({
+      tab: 'jobs',
+      overview: makeOverview({ jobs: [job] }),
+    });
+    button(en('job.dismiss')).fire('click');
+    await redrawn();
+    const [question] = visible((node) => node.get('role') === 'alertdialog');
+    assert.ok(question?.textContent.includes(en('job.dismissQuestion')), collect);
+    assert.deepEqual(calls, []);
+    button(en('job.dismiss')).fire('click');
+    assert.deepEqual(calls, ['dismiss']);
+  }
 });

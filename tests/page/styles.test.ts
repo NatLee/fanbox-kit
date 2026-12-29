@@ -45,6 +45,19 @@ for (const [theme, selector] of [
     }
     assert.ok(contrast(palette['on-accent']!, palette['accent']!) >= 4.5);
   });
+
+  test(`${theme} transfer status badges have readable text`, () => {
+    const palette = colours(selector);
+    for (const [text, background] of [
+      ['accent', 'tint'],
+      ['pending', 'pending-bg'],
+      ['alert', 'danger-bg'],
+      ['blue', 'blue-bg'],
+    ] as const) {
+      const ratio = contrast(palette[text]!, palette[background]!);
+      assert.ok(ratio >= 4.5, `${text} on ${background}: ${ratio.toFixed(2)}`);
+    }
+  });
 }
 
 test('both themes define the same colours', () => {

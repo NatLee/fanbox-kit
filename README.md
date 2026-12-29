@@ -66,6 +66,10 @@ Then load `dist/chrome` or `dist/firefox` as described above.
 3. Follow the progress under **Jobs**. You can pause, continue and stop there, and see which files failed and why.
 4. Change names, filters, limits and appearance under **Settings**.
 
+Select the saving method at the bottom of **This page** to switch between individual files and ZIP archives or change whether to skip previously saved files. Your dates stay selected when you return.
+
+Under **Jobs**, **Processed** includes failed, skipped and stopped items. ZIP archives count separately. Check the saved and failed counts for the outcome. Each job previews up to three files, prioritizing active transfers and failures. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
+
 Keep a Fanbox tab open while posts are being read. Downloads go on without it.
 
 | Shortcut | Action |
@@ -79,7 +83,7 @@ Start with a creator who has few posts. "Every creator you follow" can take thou
 
 ### Save a creator’s posts by publication date
 
-1. Open **This page** on a creator page, post list, individual post or tag page. Find **Save posts by** followed by the creator’s name. On a tag page this includes posts with other tags too.
+1. Open **This page** on a creator page, post list, individual post or tag page. Find **Creator batch** and the creator’s name. On a tag page this includes posts with other tags too.
 2. Pick **All dates**, **Last 30 days** (including today), or enter dates. Both dates count in your device’s time zone. Enter just the start to save posts from that day onward, or just the end to save posts through that day.
 3. To save everything you can access in that period, select **Include all content for this job**. This ignores other filters and includes original images, attachments, covers, text, links and comments. Reading comments takes extra time. Leave it off to use your saved content preferences and other filters.
 4. Check the dates on the **Save posts** button before pressing it. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.

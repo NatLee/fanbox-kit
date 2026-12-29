@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
 import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
@@ -8,8 +8,9 @@ import { extensionAlive } from '../../shared/browser.ts';
 import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../shared/jobs.ts';
 import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
-import type { Settings } from '../../shared/settings.ts';
+import { usesZip, type Settings } from '../../shared/settings.ts';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
+import { Brand, FolderArt, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
 import { Part, Tabs, type Tab } from './tabs.tsx';
@@ -18,6 +19,7 @@ import {
   placeLabel,
   publicationText,
   scopeLabel,
+  selectedParts,
   selectionText,
   summarize,
 } from './wording.ts';
@@ -91,7 +93,7 @@ export function App(props: AppProps) {
       aria-label={`${t('panel.open')} – ${label}`}
       onClick={actions.toggle}
     >
-      <TrayIcon />
+      <Icon name="jobs" size={19} />
       <span>{label}</span>
     </button>
   );
@@ -100,6 +102,16 @@ export function App(props: AppProps) {
 function Drawer(props: AppProps & { progress: string | null }) {
   const { tab, overview, settings, problem, progress, t, actions } = props;
   const jobs = overview?.jobs ?? [];
+  const savingRef = useRef<HTMLDetailsElement>(null);
+  const editSaving = () => {
+    actions.show('settings');
+    const group = savingRef.current;
+    if (group) {
+      group.open = true;
+      group.querySelector('summary')?.focus();
+      group.scrollIntoView({ block: 'start' });
+    }
+  };
   const names = {
     here: t('panel.here'),
     jobs: jobs.length > 0 ? `${t('panel.jobs')} (${jobs.length})` : t('panel.jobs'),
@@ -117,12 +129,19 @@ function Drawer(props: AppProps & { progress: string | null }) {
       }}
     >
       <header>
-        <div>
+        <Brand />
+        <div class="brand-name">
           <h1>{t('panel.title')}</h1>
-          {progress && <p class="note">{progress}</p>}
+          {progress && tab !== 'jobs' && <p class="note">{progress}</p>}
         </div>
-        <button type="button" onClick={actions.toggle}>
-          {t('panel.close')}
+        <button
+          type="button"
+          class="icon-button"
+          aria-label={t('panel.close')}
+          title={t('panel.close')}
+          onClick={actions.toggle}
+        >
+          <Icon name="close" size={21} />
         </button>
       </header>
       <Tabs label={t('panel.sections')} current={tab} names={names} onChoose={actions.show} />
@@ -132,12 +151,21 @@ function Drawer(props: AppProps & { progress: string | null }) {
         </p>
       )}
       <Part tab="here" current={tab}>
-        <HereSection {...props} />
+        <HereSection {...props} editSaving={editSaving} />
       </Part>
       <Part tab="jobs" current={tab}>
-        <section>
+        <section class="job-list">
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
-          {jobs.length === 0 && <p>{t('panel.noJobs')}</p>}
+          {jobs.length === 0 && overview && (
+            <div class="empty">
+              <FolderArt />
+              <h2>{t('panel.emptyJobs')}</h2>
+              <p class="note">{t('panel.noJobs')}</p>
+              <button type="button" onClick={() => actions.show('here')}>
+                {t('panel.here')} <Icon name="next" size={15} />
+              </button>
+            </div>
+          )}
           {overview &&
             jobs.map((job) => <JobCard key={job.id} {...{ job, overview, t, actions }} />)}
         </section>
@@ -151,6 +179,7 @@ function Drawer(props: AppProps & { progress: string | null }) {
             round={props.round}
             results={props.results}
             onChange={actions.changeSettings}
+            savingRef={savingRef}
           />
         )}
         <StatusSection t={t} />
@@ -159,15 +188,21 @@ function Drawer(props: AppProps & { progress: string | null }) {
   );
 }
 
-function HereSection(props: AppProps) {
+function HereSection(props: AppProps & { editSaving: () => void }) {
   const { place, overview, settings, question, starting, t, actions } = props;
   const scopes = scopesAt(place);
   const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
   const busy = starting || question !== null;
+  const zip = settings && overview && usesZip(settings, overview.platform);
   return (
-    <section>
-      {scopes.length === 0 && <p>{t('panel.nothingHere')}</p>}
-      <ul>
+    <section class="current">
+      {scopes.length === 0 && (
+        <div class="empty">
+          <FolderArt />
+          <p>{t('panel.nothingHere')}</p>
+        </div>
+      )}
+      <ul class="scopes">
         {scopes.map((scope) =>
           scope.kind === 'creator' ? (
             settings && (
@@ -182,6 +217,26 @@ function HereSection(props: AppProps) {
         )}
       </ul>
       {question && <StartQuestion question={question} t={t} actions={actions} />}
+      {settings && overview && scopes.length > 0 && (
+        <button
+          class="save-prefs"
+          type="button"
+          onClick={props.editSaving}
+          title={t('settings.saving')}
+        >
+          <span>
+            <Icon name={zip ? 'archive' : 'creator'} size={16} />
+            {t(zip ? 'saving.zip' : 'saving.individual')}
+          </span>
+          {settings.saving.skipSaved && (
+            <span>
+              <Icon name="history" size={16} />
+              {t('saving.skipSaved')}
+            </span>
+          )}
+          <Icon name="next" size={14} />
+        </button>
+      )}
       {overview?.platform === 'firefox-android' && <AndroidLimits t={t} />}
     </section>
   );
@@ -212,32 +267,59 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
     overview.platform === 'firefox-android' ||
     overview.jobs.some((job) => job.packing && openFiles(job) > 0);
   const used = byteText(usedToday);
+  const percent =
+    dailyLimit === null ? null : Math.min(100, Math.floor((100 * usedToday) / dailyLimit));
+  const label =
+    dailyLimit === null
+      ? t('quota.unlimited', { used })
+      : t('quota.used', { used, limit: byteText(dailyLimit) });
   return (
     <div class="saving-state">
-      <p class="note">
-        {dailyLimit === null
-          ? t('quota.unlimited', { used })
-          : t('quota.used', { used, limit: byteText(dailyLimit) })}
-      </p>
+      <div class="quota" role="group" aria-label={label}>
+        <div class="quota-gauge" aria-hidden="true">
+          {percent === null ? (
+            <Icon name="meter" size={26} />
+          ) : (
+            <>
+              <svg width="58" height="58" viewBox="0 0 58 58" fill="none" stroke-width="5">
+                <circle cx="29" cy="29" r="25" stroke="currentColor" opacity=".2" />
+                {percent > 0 && (
+                  <circle
+                    cx="29"
+                    cy="29"
+                    r="25"
+                    stroke="currentColor"
+                    pathLength="100"
+                    stroke-dasharray={`${percent} 100`}
+                    stroke-linecap="round"
+                    transform="rotate(-90 29 29)"
+                  />
+                )}
+              </svg>
+              <b>{percent}%</b>
+            </>
+          )}
+        </div>
+        <div class="quota-text">
+          <span>{t('quota.today')}</span>
+          <div>
+            <strong>{used}</strong>
+            <span> / {dailyLimit === null ? t('quota.none') : byteText(dailyLimit)}</span>
+          </div>
+        </div>
+        {saving && (
+          <button type="button" onClick={hold ? actions.continueSaving : actions.pauseSaving}>
+            <Icon name={hold ? 'play' : 'pause'} size={16} />
+            {t(hold ? 'saving.continue' : 'saving.pause')}
+          </button>
+        )}
+      </div>
       {saving && hold && (
-        <p class="warning" role="status">
+        <p class={hold === 'quota' ? 'warning' : 'note'} role="status">
           {t(`hold.${hold}`)}
         </p>
       )}
       {saving && hold && finishes && <p class="note">{t('hold.finishing')}</p>}
-      {saving && (
-        <div class="buttons">
-          {hold ? (
-            <button type="button" class="primary" onClick={actions.continueSaving}>
-              {t('saving.continue')}
-            </button>
-          ) : (
-            <button type="button" onClick={actions.pauseSaving}>
-              {t('saving.pause')}
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -252,18 +334,22 @@ function ScopeRow(props: {
   const { scope, selection, starting, t, actions } = props;
   const label = t(scope.kind === 'post' ? 'post.save' : 'posts.save');
   return (
-    <li>
-      <p>{scopeLabel(scope, t)}</p>
-      {selection && <p class="note">{selection}</p>}
+    <li class="scope-row">
+      <span class="tile">
+        <Icon name={scope.kind} size={20} />
+      </span>
+      <h3>{scopeLabel(scope, t)}</h3>
       <button
         type="button"
-        class="primary"
+        class="action"
         aria-label={`${label}: ${scopeLabel(scope, t)}`}
         disabled={starting}
         onClick={() => actions.save({ scope })}
       >
+        <Icon name="jobs" size={16} />
         {label}
       </button>
+      {selection && <p class="note">{selection}</p>}
     </li>
   );
 }
@@ -288,45 +374,69 @@ function CreatorRow(props: {
   );
   const choose = ({ from, until }: Pick<Filter['published'], 'from' | 'until'>) =>
     setDraft({ on: Boolean(from || until), from, until });
-  const recent = () => {
-    const day = new Date();
-    const until = formatDate(day, 'YYYY-MM-DD');
-    day.setDate(day.getDate() - 29);
-    choose({ from: formatDate(day, 'YYYY-MM-DD'), until });
-  };
+  const day = new Date();
+  const until = formatDate(day, 'YYYY-MM-DD');
+  day.setDate(day.getDate() - 29);
+  const from = formatDate(day, 'YYYY-MM-DD');
+  const anyDate = !published.from && !published.until;
   const valid = validPublishedRange(published);
   return (
-    <li>
+    <li class="batch">
+      <div class="batch-banner">
+        <div>
+          <span>{t('creator.batch')}</span>
+          <h2>@{scope.creatorId}</h2>
+        </div>
+        <FolderArt />
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (valid && !busy) actions.save({ scope, creator: { published, allContents } });
         }}
       >
-        <fieldset class="creator" disabled={busy}>
-          <legend>{scopeLabel(scope, t)}</legend>
-          <div class="buttons">
-            <button
-              type="button"
-              onClick={() => {
-                // Discard any half-entered native date that has no value yet.
-                setReset(reset + 1);
-                setDraft(NO_FILTER.published);
-              }}
-            >
-              {t('range.all')}
-            </button>
-            <button type="button" onClick={recent}>
-              {t('range.recent')}
-            </button>
+        <fieldset class="creator" disabled={busy} aria-label={scopeLabel(scope, t)}>
+          <div class="date-head">
+            <h3>
+              <Icon name="calendar" size={17} />
+              {t('filter.published')}
+            </h3>
+            <div class="presets">
+              <button
+                type="button"
+                aria-pressed={anyDate}
+                onClick={() => {
+                  // Discard any half-entered native date that has no value yet.
+                  setReset(reset + 1);
+                  setDraft(NO_FILTER.published);
+                }}
+              >
+                {t('range.all')}
+              </button>
+              <button
+                type="button"
+                onClick={() => choose({ from, until })}
+                aria-pressed={published.from === from && published.until === until}
+              >
+                {t('range.recent')}
+              </button>
+            </div>
           </div>
           <PublicationDates key={reset} value={published} onChange={choose} t={t} />
           <p class="note">{t('range.help')}</p>
-          <Toggle label={t('creator.allContents')} checked={allContents} onChange={setAllContents} />
-          <p class="note">
-            {allContents ? t('creator.allHelp') : selection || t('creator.settings')}
-          </p>
+          <div class="content-options">
+            <Toggle
+              label={t('creator.allContents')}
+              checked={allContents}
+              onChange={setAllContents}
+            />
+            <ContentList settings={settings} all={allContents} t={t} />
+            {(allContents || selection) && (
+              <p class="note">{allContents ? t('creator.allHelp') : selection}</p>
+            )}
+          </div>
           <button type="submit" class="primary" disabled={busy || !valid}>
+            <Icon name="jobs" />
             {t('creator.save', { dates: publicationText(published, t) })}
           </button>
         </fieldset>
@@ -394,16 +504,21 @@ async function checkStatus(t: Translate): Promise<string> {
   }
 }
 
-function TrayIcon() {
+function ContentList({ settings, all, t }: { settings: Settings; all: boolean; t: Translate }) {
+  const { contents } = settings;
+  const parts = selectedParts(contents, all);
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <path
-        d="M9 2v8M5.5 7 9 10.5 12.5 7M2.5 11v4h13v-4"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
+    <ul class="content-list" aria-label={t('settings.contents')}>
+      {parts.map((key) => (
+        <li key={key}>
+          <Icon name="check" size={13} />
+          {key === 'images'
+            ? t(all || contents.images === 'original' ? 'creator.original' : 'creator.reduced')
+            : key === 'links'
+              ? t('output.links')
+              : t(`contents.${key}`)}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,3 +1,4 @@
+import type { Ref } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
 import { DEFAULT_NAMING } from '../../core/naming/default-path.ts';
@@ -10,9 +11,11 @@ import { isLoosened, layoutFor, usesZip, type Settings } from '../../shared/sett
 import type { Actions } from './app.tsx';
 import { Choice, Condition, LinesField, PublicationDates, TextField, Toggle } from './fields.tsx';
 import { AppearanceFields, DataFields, Shortcuts } from './general-settings.tsx';
+import { Icon } from './icon.tsx';
 import { previewNames, previewSample } from './preview.ts';
 import { ProtectionFields, SavingFields } from './saving-settings.tsx';
 import { TemplateField } from './template-field.tsx';
+import { selectedParts } from './wording.ts';
 
 /** What every group of settings gets. */
 export interface GroupProps {
@@ -31,49 +34,87 @@ export interface GroupProps {
   onChange: (settings: Settings) => void;
 }
 
-export function SettingsSection(props: GroupProps) {
+export function SettingsSection(props: GroupProps & { savingRef: Ref<HTMLDetailsElement> }) {
   const { settings, overview, abilities, t, onChange } = props;
+  const { filter, contents, appearance, saving } = settings;
+  const enabled = Object.values(filter).filter((rule) => rule.on).length;
   return (
-    <section>
+    <section class="settings-list">
       <details>
-        <summary>{t('settings.contents')}</summary>
+        <summary>
+          <Icon name="creator" />
+          {t('settings.contents')}
+          <span class="setting-value">
+            {t('settings.active', { count: String(selectedParts(contents).length) })}
+          </span>
+        </summary>
         <ContentsFields {...props} />
       </details>
       <details>
-        <summary>{t('settings.naming')}</summary>
+        <summary>
+          <Icon name="naming" />
+          {t('settings.naming')}
+        </summary>
         <NamingFields {...props} />
       </details>
       <details>
-        <summary>{t('settings.filter')}</summary>
+        <summary>
+          <Icon name="filter" />
+          {t('settings.filter')}
+          <span class="setting-value">{t('settings.active', { count: String(enabled) })}</span>
+        </summary>
         <FilterFields
           filter={settings.filter}
           t={t}
           onChange={(filter) => onChange({ ...settings, filter })}
         />
       </details>
-      <details>
-        <summary>{t('settings.saving')}</summary>
+      <details ref={props.savingRef}>
+        <summary>
+          <Icon name="jobs" />
+          {t('settings.saving')}
+          <span class="setting-value">
+            {t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual')}
+          </span>
+        </summary>
         <SavingFields {...props} />
       </details>
       <details>
         <summary>
+          <Icon name="shield" />
           {t('settings.protection')}
-          {isLoosened(settings) && <span class="warning"> ({t('settings.loosened')})</span>}
+          {isLoosened(settings) ? (
+            <span class="setting-value warning">{t('settings.loosened')}</span>
+          ) : (
+            <span class="setting-value">
+              {t('settings.daily', { limit: String(saving.dailyLimit.gibibytes) })}
+            </span>
+          )}
         </summary>
         <ProtectionFields {...props} />
       </details>
       <details>
-        <summary>{t('settings.appearance')}</summary>
+        <summary>
+          <Icon name="theme" />
+          {t('settings.appearance')}
+          <span class="setting-value">{t(`theme.${appearance.theme}`)}</span>
+        </summary>
         <AppearanceFields {...props} />
       </details>
       {abilities?.shortcuts && (
         <details>
-          <summary>{t('shortcuts.title')}</summary>
+          <summary>
+            <Icon name="keyboard" />
+            {t('shortcuts.title')}
+          </summary>
           <Shortcuts shortcuts={abilities.shortcuts} platform={overview.platform} t={t} />
         </details>
       )}
       <details>
-        <summary>{t('settings.data')}</summary>
+        <summary>
+          <Icon name="history" />
+          {t('settings.data')}
+        </summary>
         <DataFields {...props} />
       </details>
     </section>
@@ -235,11 +276,7 @@ function FilterFields({ filter, t, onChange }: FilterFieldsProps) {
         ))}
       </Condition>
 
-      <Condition
-        label={t('filter.fee')}
-        checked={fee.on}
-        onChange={(on) => change('fee', { on })}
-      >
+      <Condition label={t('filter.fee')} checked={fee.on} onChange={(on) => change('fee', { on })}>
         <Toggle
           label={t('fee.free')}
           checked={fee.free}

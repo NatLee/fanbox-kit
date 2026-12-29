@@ -1,10 +1,10 @@
-import type { TaskState } from '../../core/plan/task.ts';
 import type { Place, Scope } from '../../core/route/place.ts';
 import type { Filter, PostCondition } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isWorking,
   needsAttention,
+  openFiles,
   type FileView,
   type JobView,
   type Note,
@@ -54,12 +54,12 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
   if (pausedUntil !== null) return t('summary.paused', { time: clock(pausedUntil - now) });
   if (current.collect === 'collecting') {
     const { read, found } = current.progress;
-    if (current.scope.kind === 'post' || found === 0) return t('summary.collecting');
+    if (current.scope.kind === 'post') return t('summary.collecting');
+    if (current.progress.lists > 0 || found === 0) return t('job.listing');
     return t('summary.reading', { read: String(read), found: String(found) });
   }
 
-  const total = sum(working, () => true);
-  const settled = sum(working, (state) => FINISHED.has(state));
+  const { total, settled } = fileCounts(working);
   return t('summary.saving', { settled: String(settled), total: String(total) });
 }
 
@@ -68,14 +68,9 @@ export function readingText(job: JobView, t: Translate): string {
   const { read, found, lists } = job.progress;
   if (job.queued) return t('job.queued');
   if (job.scope.kind === 'post') return t('job.collecting');
+  if (!found) return t('job.listing');
   const posts = t('job.reading', { read: String(read), found: String(found) });
   return lists > 0 ? `${posts} ${t('job.openLists', { count: String(lists) })}` : posts;
-}
-
-export function filesSummary(job: JobView, t: Translate): string {
-  const total = String(sum([job], () => true));
-  const settled = String(sum([job], (state) => FINISHED.has(state)));
-  return t('job.files', { settled, total, shown: String(job.files.length) });
 }
 
 export function noteSubject({ subject }: Note): { label: string; address: string } {
@@ -87,19 +82,57 @@ export function noteSubject({ subject }: Note): { label: string; address: string
   };
 }
 
-const FINISHED = new Set<TaskState>([
-  'skipped',
-  'packed',
-  'done',
-  'handed',
-  'failed',
-  'canceled',
-]);
+/** Count every file task, including archives, even when the visible list is capped. */
+function fileCounts(jobs: JobView[]) {
+  let total = 0;
+  let remaining = 0;
+  for (const job of jobs) {
+    for (const count of Object.values(job.counts)) total += count;
+    remaining += openFiles(job);
+  }
+  return { total, settled: total - remaining, remaining };
+}
 
-function sum(jobs: JobView[], wanted: (state: TaskState) => boolean): number {
-  return jobs
-    .flatMap((job) => Object.entries(job.counts) as [TaskState, number][])
-    .reduce((total, [state, count]) => total + (wanted(state) ? count : 0), 0);
+type JobPhase =
+  | 'reading'
+  | 'queued'
+  | 'ready'
+  | 'saving'
+  | 'paused'
+  | 'attention'
+  | 'done'
+  | 'stopped'
+  | 'handed'
+  | 'packing'
+  | 'empty';
+
+/** The percentage measures tasks processed. The phase describes their outcome. */
+export function jobProgress(job: JobView, overview: Overview) {
+  const { total, settled, remaining } = fileCounts([job]);
+  const percent = total === 0 ? 0 : Math.floor((settled * 100) / total);
+  const phase = jobPhase(job, overview, remaining);
+  return { phase, total, settled, remaining, percent, failed: job.counts.failed };
+}
+
+function jobPhase(job: JobView, overview: Overview, remaining: number): JobPhase {
+  const { collect, counts } = job;
+  if (collect === 'collecting') {
+    if (job.queued) return 'queued';
+    return overview.apiPausedUntil === null ? 'reading' : 'paused';
+  }
+  if (collect === 'paused') return 'paused';
+  if (collect === 'interrupted' || collect === 'failed') return 'attention';
+  if (remaining > 0) {
+    if (overview.hold || overview.downloadsPausedUntil !== null) return 'paused';
+    return job.packing ? 'packing' : 'saving';
+  }
+  // Files already read can still be saved after the user stopped collecting.
+  if (job.ready > 0) return 'ready';
+  // Packed files with no open task are still waiting for an unsaved archive.
+  if (counts.packed > 0 || needsAttention(job)) return 'attention';
+  if (collect === 'stopped' || counts.canceled > 0) return 'stopped';
+  if (counts.handed > 0) return 'handed';
+  return counts.done + counts.skipped > 0 ? 'done' : 'empty';
 }
 
 export function noteText({ code, detail }: Note, t: Translate): string {
@@ -118,6 +151,13 @@ export function publicationText({ on, from, until }: Filter['published'], t: Tra
   if (!from) return t('range.through', { until });
   if (!until) return t('range.since', { from });
   return t('range.between', { from, until });
+}
+
+/** Content switches in the order shown in the settings. */
+export function selectedParts(contents: Settings['contents'], all = false) {
+  return (['images', 'attachments', 'cover', 'body', 'links', 'comments'] as const).filter(
+    (key) => all || (key === 'images' ? contents.images !== 'none' : contents[key]),
+  );
 }
 
 /** Names what will not be saved, so that a forgotten setting is noticed. */
