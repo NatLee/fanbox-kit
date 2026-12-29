@@ -35,10 +35,17 @@ const SHORTEST_NAP_MS = 250;
  * Makes one API request, including its retries. Every attempt needs a permit
  * from the worker, which is what keeps all tabs together within the limits.
  */
-export async function callApi(line: Line, jobId: number, request: string): Promise<ApiResult> {
+export async function callApi(
+  line: Line,
+  jobId: number,
+  request: string,
+  restart?: AbortSignal,
+): Promise<ApiResult> {
   const { runner } = line;
   let detail = '';
   for (;;) {
+    // Allow an issued permit to finish, but never ask for another on a stale step.
+    if (restart?.aborted) return { kind: 'ended' };
     const permit = await line.askWorker('permit.request', { jobId, runner, request });
     switch (permit.kind) {
       case 'ended':

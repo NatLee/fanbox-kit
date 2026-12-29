@@ -14,6 +14,7 @@ export const en = {
   'scope.following': 'Posts from every creator you follow',
 
   'summary.collecting': 'Reading the post…',
+  'summary.scanPaused': 'Scan paused',
   'summary.listing': 'Lists to check · {count}',
   'summary.found': 'Finding posts · {count} found',
   'summary.reading': 'Reading {read} of {found} posts',
@@ -311,9 +312,10 @@ export const en = {
   'job.queued': 'Waiting until another job has finished reading.',
   'job.keepOpen': 'Keep the Fanbox tab that is reading open. In the background it may be slower.',
   'job.interrupted': 'The tab that was reading is gone. You can continue from here.',
-  'job.resume': 'Continue reading',
+  'job.pauseReading': 'Pause scan',
+  'job.resume': 'Resume scan',
   'job.readAgain': 'Read the failed posts again',
-  'job.stopReading': 'Stop reading',
+  'job.stopReading': 'Stop scan',
   'job.stopAll': 'Stop this job',
   'job.startEarly': 'Save what was read so far',
   'job.listing': 'Finding posts…',
@@ -357,6 +359,7 @@ export const en = {
   'notes.gaveUp': 'No answer after 5 attempts, skipped: {count}',
   'notes.more': 'Only the first {count} remarks are listed.',
 
+  'pause.user': 'Scan progress is saved. A request in progress can finish. Downloads pause separately.',
   'pause.gone': 'Paused, because a list no longer exists.',
   'pause.login': 'Paused, because Fanbox asks you to sign in. Sign in, then continue.',
   'pause.unreadable':

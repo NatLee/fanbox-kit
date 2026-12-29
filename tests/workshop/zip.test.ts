@@ -307,6 +307,34 @@ for (const platform of PLATFORMS) {
     assert.equal(storage.files.size, 0, 'nothing is left in the browser');
   });
 
+  test(`${platform}: an archived page links only to newly saved pictures`, async () => {
+    setUp(platform);
+    useZip({ zip: false });
+    await save(1);
+    await finish();
+    const [first] = await askWorker('history.read', { after: null });
+
+    disk = [];
+    useZip({}, DEFAULT_SETTINGS.contents);
+    await save(2, 'A second picture');
+    const job = await finish();
+    assert.equal(job.counts.skipped, 1);
+    assert.equal(requests.length, 2, 'the first picture was not fetched again');
+    assert.equal(archives().length, 1);
+    assert.equal(singles().length, 0);
+    const files = unpacked();
+    const folder = 'Mira Vale/2026-05-06 Harbour sketches/';
+    assert.equal(files.size, 2);
+    assert.ok(files.has(folder + '002.png'));
+    const page = new TextDecoder().decode(files.get(folder + '003 Text.html'));
+    assert.doesNotMatch(page, /001\.png/);
+    assert.match(page, /p1\.png \(not saved\)/);
+    assert.match(page, /src="\.\/002\.png"/);
+    const history = await askWorker('history.read', { after: null });
+    assert.equal(history.length, 3);
+    assert.deepEqual(history.find((entry) => entry.assetKey === 'image:p1'), first);
+  });
+
   test(`${platform}: large jobs are split, and no file is lost`, async () => {
     setUp(platform);
     useZip({ zipGibibytes: 1_300 / 1024 ** 3 });

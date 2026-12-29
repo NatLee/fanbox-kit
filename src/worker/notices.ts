@@ -48,7 +48,7 @@ export function takeNotices(): Promise<Notice[]> {
 }
 
 async function stateOf(tables: Tables, job: Job): Promise<Told> {
-  if (job.collect === 'collecting') return null;
+  if (job.collect === 'collecting' || job.pause?.code === 'user') return null;
   if (job.collect === 'paused' || job.collect === 'failed') return 'attention';
   for (const state of OPEN_STATES) {
     if ((await tables.countTasks(job.id, state)) > 0) return null;

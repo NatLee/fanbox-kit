@@ -72,6 +72,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     'save',
     'answer',
     'resume',
+    'pauseReading',
     'stopReading',
     'start',
     'stop',

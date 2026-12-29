@@ -150,7 +150,10 @@ export function deliver(
 ): Promise<boolean> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
-    if (!job || !isRunning(job, runnerId)) return false;
+    // A request already in flight may finish while manual pause blocks the next one.
+    if (!job || job.runner?.id !== runnerId) return false;
+    const paused = job.pause?.code === 'user';
+    if (job.collect !== 'collecting' && !paused) return false;
     let queued = false;
     job.seenAt = surroundings.now();
 
@@ -162,10 +165,12 @@ export function deliver(
       (await tables.countOfJob('steps', jobId)) +
       (await tables.countFinds(jobId, 'open')) +
       (await tables.countFinds(jobId, 'comments'));
-    if (job.collect === 'collecting' && open === 0) {
+    if (open === 0 && (job.collect === 'collecting' || job.pause?.code === 'user')) {
       job.collect = 'collected';
+      job.pause = null;
       await forgetAttempts(tables, jobId);
-      if (begin && job.ready > 0) {
+      // If this was the last response during a pause, leave the files ready for the user.
+      if (begin && !paused && job.ready > 0) {
         await queueFiles(tables, job, arrangement);
         queued = true;
       }
@@ -384,8 +389,17 @@ async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): 
   }
   for (const row of rows) {
     const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
-    for (const file of planFiles(row.post, options, taken)) {
-      const known = arrangement.skipSaved && (await wasSaved(tables, file.assetKey));
+    const { files } = chooseFiles(row.post, options);
+    const skipped = new Set<string>();
+    if (arrangement.skipSaved) {
+      for (const { assetKey } of files) {
+        if (await wasSaved(tables, assetKey)) skipped.add(assetKey);
+      }
+    }
+    // An earlier file may still be in the download folder, but not in a new archive.
+    const omitted = packLimit === null ? undefined : skipped;
+    for (const file of planFiles(row.post, options, taken, files, omitted)) {
+      const known = skipped.has(file.assetKey);
       const fits = packLimit !== null && entryBytes(file.path, file.size ?? 0) <= packLimit;
       const task = newTask(job.id, file, fits ? 'pack' : 'direct');
       const taskId = await tables.addTask(known ? { ...task, state: 'skipped' } : task);

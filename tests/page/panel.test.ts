@@ -212,6 +212,27 @@ test('a progress capsule always opens the queue, including before any files exis
   }
 });
 
+test('scan controls are per job and separate from the download controls', () => {
+  const job = busyJob({ collect: 'collecting', pause: null });
+  const { button, props, update, calls, visible } = openPanel({
+    tab: 'jobs',
+    overview: makeOverview({ jobs: [job] }),
+  });
+  props.actions.pauseReading = (id) => void calls.push(`pause-${id}`);
+  button(en('job.pauseReading')).fire('click');
+  job.collect = 'paused';
+  job.pause = { code: 'user' };
+  update({ overview: makeOverview({ jobs: [job] }) });
+  button(en('job.resume')).fire('click');
+  button(en('saving.pause')).fire('click');
+  assert.deepEqual(calls, ['pause-1', 'resume', 'pauseSaving']);
+  assert.ok(!visible((node) => node.localName === 'button').some(
+    (node) => node.textContent.includes(en('job.pauseReading'))));
+  update({ open: false, overview: makeOverview({ jobs: [{ ...job, counts: NO_COUNTS, files: [] }] }) });
+  button(en('summary.scanPaused')).fire('click');
+  assert.equal(props.tab, 'jobs');
+});
+
 test('pending posts appear before listing ends, then identify the current step', () => {
   const post = { creatorId: 'miravale', title: 'Afternoon', postId: '501', comments: false };
   const job = busyJob({

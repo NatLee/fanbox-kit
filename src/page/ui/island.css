@@ -522,7 +522,7 @@ button.icon-button {
 .stats .saved { color: var(--accent); }
 .job-controls .stop { color: var(--alert); }
 .job-controls .stop:hover:enabled { border-color: var(--alert); background: var(--danger-bg); }
-.job-controls .action { margin-left: auto; }
+.job-controls .action:not(.pause-scan) { margin-left: auto; }
 .stats { gap: 4px 15px; font-weight: 500; }
 .stats .warning { font-weight: 700; }
 progress {

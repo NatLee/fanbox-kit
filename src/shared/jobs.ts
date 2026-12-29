@@ -49,7 +49,7 @@ export interface JobView {
   /** interrupted: the page that was collecting is gone. */
   collect: CollectState | 'interrupted';
   /** Why collecting is paused. */
-  pause: { code: ProblemCode; detail: string } | null;
+  pause: { code: ProblemCode; detail: string } | { code: 'user' } | null;
   /** Another job is collecting first. */
   queued: boolean;
   /** Posts read so far and found so far, and lists that are still open. */
@@ -133,7 +133,7 @@ export function isExpected(note: Note, scope: Scope): boolean {
 export function needsAttention(job: JobView): boolean {
   return (
     job.collect === 'interrupted' ||
-    job.collect === 'paused' ||
+    (job.collect === 'paused' && job.pause?.code !== 'user') ||
     job.counts.failed > 0 ||
     job.notes.some((note) => !isExpected(note, job.scope))
   );

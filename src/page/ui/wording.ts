@@ -43,6 +43,7 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
   const reading = working.find((job) => job.collect === 'collecting' && !job.queued);
   const current = reading ?? working[0];
   if (!current) {
+    if (overview.jobs.some((job) => job.pause?.code === 'user')) return t('summary.scanPaused');
     const ready = overview.jobs.reduce((total, job) => total + job.ready, 0);
     if (ready > 0) return t('summary.ready', { count: String(ready) });
     return overview.jobs.some(needsAttention) ? t('summary.attention') : null;

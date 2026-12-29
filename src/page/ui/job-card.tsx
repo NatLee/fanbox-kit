@@ -118,7 +118,9 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
       )}
       {collecting && !job.queued && <p class="note">{t('job.keepOpen')}</p>}
       {job.collect === 'interrupted' && <p class="warning">{t('job.interrupted')}</p>}
-      {job.pause && <p class="warning">{t(`pause.${job.pause.code}`)}</p>}
+      {job.pause && (
+        <p class={job.pause.code === 'user' ? 'note' : 'warning'}>{t(`pause.${job.pause.code}`)}</p>
+      )}
       {job.collect === 'stopped' && <p>{t('job.stopped')}</p>}
       {pausedUntil !== null && (
         <p class="warning">{t('job.paused', { time: clock(pausedUntil - now) })}</p>
@@ -140,6 +142,12 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
       {job.ready > 0 && <p>{t('job.ready', { count: String(job.ready) })}</p>}
 
       <div class="buttons job-controls">
+        {collecting && (
+          <button type="button" class="action pause-scan" onClick={() => actions.pauseReading(job.id)}>
+            <Icon name="pause" size={15} />
+            {t('job.pauseReading')}
+          </button>
+        )}
         {waits && (
           <button type="button" class="primary" onClick={() => actions.resume(job.id)}>
             <Icon name="play" size={15} />

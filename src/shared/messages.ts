@@ -21,6 +21,7 @@ export interface Contract {
     /** Continues what the previous page in this tab was collecting. */
     'job.adopt': { ask: { runner: string }; answer: { jobIds: number[] } };
     'job.leave': { ask: { runner: string }; answer: null };
+    'job.pauseReading': { ask: { jobId: number }; answer: null };
     'job.resume': { ask: { jobId: number; runner: string }; answer: { going: boolean } };
     'job.next': { ask: { jobId: number; runner: string }; answer: OpenStep | { kind: 'ended' } };
     'job.deliver': {

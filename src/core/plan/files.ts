@@ -120,8 +120,16 @@ export function chooseFiles(post: Post, { contents, filter }: Selection): Choice
  * this too, so it cannot show anything else than what will be saved.
  *
  * `taken` holds the paths used so far, across all posts of a job.
+ * `omitted` names files left out of an archive by the download history. They
+ * keep their paths for the queue, but the body cannot link to them.
  */
-export function planFiles(post: Post, options: PlanOptions, taken: Set<string>): PlannedFile[] {
+export function planFiles(
+  post: Post,
+  options: PlanOptions,
+  taken: Set<string>,
+  files = chooseFiles(post, options).files,
+  omitted?: ReadonlySet<string>,
+): PlannedFile[] {
   const { naming, layout, words, grabbedAt, contents } = options;
   const facts = {
     creator: post.creator,
@@ -129,7 +137,7 @@ export function planFiles(post: Post, options: PlanOptions, taken: Set<string>):
     grabbedAt: new Date(grabbedAt),
   };
 
-  const named = chooseFiles(post, options).files.map((file) => {
+  const named = files.map((file) => {
     const { index, extension, text } = file;
     const name = text ? words[text] : file.name;
     const template = file.kind === 'image' || file.kind === 'cover' ? naming.images : naming.others;
@@ -139,9 +147,10 @@ export function planFiles(post: Post, options: PlanOptions, taken: Set<string>):
   });
 
   // Texts point to the other files, so they are written once all have a name.
-  const saved: SavedPaths = new Map(
-    named.flatMap(({ file, path }) => (file.asset ? [[file.asset.id, path] as const] : [])),
-  );
+  const saved: SavedPaths = new Map();
+  for (const { file, path } of named) {
+    if (file.asset && !omitted?.has(file.assetKey)) saved.set(file.asset.id, path);
+  }
   return named.map(({ file, path, renamed }) => ({
     assetKey: file.assetKey,
     postId: post.id,

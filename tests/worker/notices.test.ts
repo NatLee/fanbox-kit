@@ -73,6 +73,8 @@ test('what the user stops is no news to them', async () => {
   await askWorker('job.stop', { jobId });
   assert.deepEqual(await takeNotices(), []);
   const { jobId: other } = await openPost(askWorker, '502');
+  await askWorker('job.pauseReading', { jobId: other });
+  assert.deepEqual(await takeNotices(), []);
   await askWorker('job.stopReading', { jobId: other });
   assert.deepEqual(await takeNotices(), []);
 });

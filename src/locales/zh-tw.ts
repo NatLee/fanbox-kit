@@ -16,6 +16,7 @@ export const zhTw: Catalog = {
   'scope.following': '所有追蹤中創作者的投稿',
 
   'summary.collecting': '正在讀取投稿…',
+  'summary.scanPaused': '掃描已暫停',
   'summary.listing': '讀取列表中 · 待查 {count} 份',
   'summary.found': '讀取列表中 · 已找到 {count} 篇',
   'summary.reading': '讀取中 {read} / {found} 篇',
@@ -301,9 +302,10 @@ export const zhTw: Catalog = {
   'job.queued': '等待另一項工作讀取完成。',
   'job.keepOpen': '請讓負責讀取的 Fanbox 分頁保持開啟。放在背景時可能較慢。',
   'job.interrupted': '負責讀取的分頁已經離開，可以從這裡繼續。',
-  'job.resume': '繼續讀取',
+  'job.pauseReading': '暫停掃描',
+  'job.resume': '繼續掃描',
   'job.readAgain': '重新讀取失敗的投稿',
-  'job.stopReading': '停止讀取',
+  'job.stopReading': '停止掃描',
   'job.stopAll': '停止這項工作',
   'job.startEarly': '先儲存已讀取的部分',
   'job.listing': '正在讀取投稿列表…',
@@ -344,6 +346,7 @@ export const zhTw: Catalog = {
   'notes.gaveUp': '試了 5 次都沒有回應，已略過：{count} 篇',
   'notes.more': '只列出前 {count} 則說明。',
 
+  'pause.user': '已保留掃描進度。已發出的請求會完成，檔案下載可另外暫停。',
   'pause.gone': '已暫停，因為有一份列表已不存在。',
   'pause.login': '已暫停，因為 Fanbox 要求登入。請登入後再繼續。',
   'pause.unreadable': '已暫停，因為這個版本無法解讀投稿列表的格式，繼續下去會遺漏投稿。',

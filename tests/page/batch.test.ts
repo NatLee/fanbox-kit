@@ -534,6 +534,89 @@ test('several tabs share one request at a time, and jobs take turns', async () =
   assertPace();
 });
 
+test('pausing during a list keeps its response, yields to other jobs and survives a restart', async () => {
+  site.fill('mira', 6, 100);
+  site.fill('noor', 2, 900);
+  const page = openPage();
+  await page.open(MIRA);
+  await world.runUntil(() => site.requests('post.listCreator').length === 1);
+  const jobId = (await jobs())[0]!.id;
+  await askWorker('job.pauseReading', { jobId });
+  await world.pass(MINUTE);
+  const [paused] = await jobs();
+  assert.equal(paused?.pause?.code, 'user');
+  assert.equal(paused.collect, 'paused');
+  assert.deepEqual(paused.progress, { found: 6, read: 0, lists: 0 });
+  assert.deepEqual(site.readPosts(), []);
+  await page.leave();
+  await disconnect();
+  assert.deepEqual(await openPage().adopt(), []);
+  const other = openPage(2);
+  await other.open({ kind: 'creator', creatorId: 'noor' }, 'join');
+  await until(isOver);
+  assert.deepEqual(site.readPosts(), [901, 900]);
+  assert.equal(await other.resume(jobId), true);
+  await until(isOver);
+  assert.deepEqual(site.readPosts(), [901, 900, 105, 104, 103, 102, 101, 100]);
+  assert.equal(site.requests('post.listCreator').length, 2);
+  assertPace();
+});
+
+test('manual resume picks up the next comment page and leaves downloads paused', async () => {
+  site.fill('mira', 2, 100);
+  site.comments = { 100: 21 };
+  stored.settings = { ...FILES_ONLY, contents: { ...FILES_ONLY.contents, comments: true } };
+  await openPage().open(MIRA);
+  await world.runUntil(() => site.requests('post.getComments').length === 1);
+  const jobId = (await jobs())[0]!.id;
+  await askWorker('job.pauseReading', { jobId });
+  await world.pass(MINUTE);
+  assert.equal((await jobs())[0]?.pendingPosts[0]?.comments, true);
+  await askWorker('job.start', { jobId });
+  assert.equal((await jobs())[0]?.counts.waiting, 2);
+  await askWorker('saving.pause', null);
+  assert.equal(await openPage(2).resume(jobId), true);
+  const [finished] = await until(isOver);
+  assert.equal(finished?.counts.waiting, 5);
+  assert.equal((await askWorker('jobs.view', null)).hold, 'user');
+  assert.deepEqual(site.readPosts(), [101, 100]);
+  assert.deepEqual(site.requests('post.getComments').map((request) =>
+    new URLSearchParams(request.split('?')[1]).get('offset')), ['0', '10', '20']);
+  assertPace();
+});
+
+test('a manual pause preserves failed attempts and does not bypass cooling down', async () => {
+  site.fill('mira', 3, 100);
+  site.trouble = (request) => request.startsWith('post.info') ? bad : null;
+  await openPage().open(MIRA);
+  await world.runUntil(() => site.requests('post.info').length === 6);
+  await world.pass(500);
+  const jobId = (await jobs())[0]!.id;
+  await askWorker('job.pauseReading', { jobId });
+  await world.pass(MINUTE);
+  assert.equal(await openPage(2).resume(jobId), true);
+  const [job] = await until(isOver);
+  assert.equal(job?.pause?.code, 'gaveUp');
+  assert.equal(site.requests('post.info').length, 10);
+  assertPace();
+});
+
+test('a final response during a pause leaves the files ready without auto-starting', async () => {
+  site.fill('mira', 1, 100);
+  await openPage().open(MIRA);
+  await world.runUntil(() => site.requests('post.info').length === 1);
+  const jobId = (await jobs())[0]!.id;
+  await askWorker('job.pauseReading', { jobId });
+  await world.pass(MINUTE);
+  const [job] = await jobs();
+  assert.equal(job?.collect, 'collected');
+  assert.equal(job.pause, null);
+  assert.equal(job.ready, 2);
+  assert.equal(job.counts.waiting, 0);
+  await askWorker('job.start', { jobId });
+  assert.equal((await jobs())[0]?.counts.waiting, 2);
+});
+
 test('stop reading keeps what was collected', async () => {
   site.fill('mira', 30, 100);
   await openPage().open(MIRA);

@@ -64,7 +64,7 @@ export function startPage(): void {
   /** Keep the queue visible until the first overview after opening a job. */
   let starting = false;
   /** Jobs this page is collecting. */
-  const collecting = new Set<number>();
+  const collecting = new Map<number, AbortController>();
 
   const applyAppearance = () => {
     const { language: choice, theme } = (settings ?? DEFAULT_SETTINGS).appearance;
@@ -138,9 +138,15 @@ export function startPage(): void {
 
   /** Works on a job in the background until it is over. */
   const collect = (jobId: number) => {
-    if (collecting.has(jobId)) return;
-    collecting.add(jobId);
-    collectJob(line, jobId, parseHtml)
+    const previous = collecting.get(jobId);
+    if (previous) {
+      // Resume can arrive just before the old loop exits. Restart once it has settled.
+      previous.abort();
+      return;
+    }
+    const loop = new AbortController();
+    collecting.set(jobId, loop);
+    collectJob(line, jobId, parseHtml, loop.signal)
       .catch((error: unknown) => {
         showError(error);
         // Shown as interrupted, so that the user can continue it.
@@ -148,6 +154,7 @@ export function startPage(): void {
       })
       .finally(() => {
         collecting.delete(jobId);
+        if (loop.signal.aborted) collect(jobId);
         void look();
       });
   };
@@ -238,6 +245,7 @@ export function startPage(): void {
         const { going } = await askWorker('job.resume', { jobId, runner });
         if (going) collect(jobId);
       }),
+    pauseReading: (jobId) => void act(() => askWorker('job.pauseReading', { jobId })),
     stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
     start: (jobId) => void act(() => askWorker('job.start', { jobId })),
     stop: (jobId) => void act(() => askWorker('job.stop', { jobId })),

@@ -13,12 +13,13 @@ export async function collectJob(
   line: Line,
   jobId: number,
   parseHtml: (html: string) => HtmlNode,
+  restart?: AbortSignal,
 ): Promise<void> {
   const { askWorker, runner } = line;
-  for (;;) {
+  while (!restart?.aborted) {
     const next = await askWorker('job.next', { jobId, runner });
     if ('kind' in next) return;
-    const answer = await callApi(line, jobId, requestOf(next.step));
+    const answer = await callApi(line, jobId, requestOf(next.step), restart);
     if (answer.kind === 'ended') return;
     const found = interpret(next.step, answer, parseHtml);
     await askWorker('job.deliver', { jobId, runner, key: next.key, found });

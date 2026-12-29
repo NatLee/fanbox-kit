@@ -72,6 +72,8 @@ When the bottom-right button shows progress, click it to open **Jobs** directly.
 
 Under **Jobs**, **Processed** includes failed, skipped and stopped items. ZIP archives count separately. Check the saved and failed counts for the outcome. Each job previews up to three files, prioritizing active transfers and failures. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
 
+Use **Pause scan** and **Resume scan** on a job to keep your place. A request already sent can finish. If it was the last post, choose **Start saving** to download the files. **Stop scan** discards the remaining scan steps and keeps the posts already read. **Pause downloads** at the top controls file transfers separately.
+
 Keep a Fanbox tab open while posts are being read. Downloads go on without it.
 
 | Shortcut | Action |

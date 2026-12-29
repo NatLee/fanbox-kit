@@ -25,6 +25,7 @@ import {
   hasWaitingFiles,
   leaveJobs,
   openJob,
+  pauseCollecting,
   readOverview,
   recallPost,
   resumeJob,
@@ -144,6 +145,10 @@ export function workerDuties(
     },
     async 'job.leave'({ runner }) {
       await leaveJobs(runner);
+      return null;
+    },
+    async 'job.pauseReading'({ jobId }) {
+      await pauseCollecting(jobId);
       return null;
     },
     async 'job.resume'({ jobId, runner }, sender) {

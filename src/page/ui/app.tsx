@@ -40,6 +40,7 @@ export interface Actions {
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
   resume(jobId: number): void;
+  pauseReading(jobId: number): void;
   stopReading(jobId: number): void;
   start(jobId: number): void;
   stop(jobId: number): void;

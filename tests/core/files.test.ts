@@ -80,6 +80,21 @@ test('texts follow the other files, with fixed numbers', () => {
   assert.equal(texts({ images: 'none' })[0]?.assetKey, before?.assetKey);
 });
 
+test('omitting an attachment from an archive changes the body but keeps its identity', () => {
+  const post = readPost(postAnswer({ body: { ...mixed.body, text: 'Notes' } }), noHtml);
+  const options: PlanOptions = {
+    ...usual,
+    contents: { ...usual.contents, body: true, textFormat: 'text' },
+  };
+  const { files } = chooseFiles(post, options);
+  const direct = planFiles(post, options, new Set(), files);
+  const archive = planFiles(post, options, new Set(), files, new Set(['file:f1']));
+  assert.deepEqual(names(archive), names(direct));
+  assert.equal(archive.at(-1)?.assetKey, direct.at(-1)?.assetKey);
+  assert.match(direct.at(-1)?.text?.content ?? '', /\[File: 003 Notes\.pdf\]/);
+  assert.match(archive.at(-1)?.text?.content ?? '', /\[File: Notes\.pdf \(not saved\)\]/);
+});
+
 test('smaller images use their own address, extension and identity', () => {
   const contents = { ...usual.contents, images: 'reduced' as const };
   const [, item] = plan(mixed, { contents }).files;

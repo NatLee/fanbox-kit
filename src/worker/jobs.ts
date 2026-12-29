@@ -124,6 +124,15 @@ export function leaveJobs(runnerId: string): Promise<void> {
   });
 }
 
+/** No more API permits for this job. Keep its place and any transfers in progress. */
+export function pauseCollecting(jobId: number): Promise<void> {
+  return transact(['jobs'], 'readwrite', async (tables) => {
+    const job = await tables.get('jobs', jobId);
+    if (!job || job.collect !== 'collecting') return;
+    await tables.put('jobs', { ...job, collect: 'paused', pause: { code: 'user' } });
+  });
+}
+
 /**
  * Continues a paused or interrupted job, or reads posts again that failed.
  * Returns whether there is something to do for this page.
@@ -134,6 +143,19 @@ export function resumeJob(jobId: number, runner: Runner): Promise<boolean> {
     const job = await tables.get('jobs', jobId);
     if (!job || job.collect === 'stopped' || job.collect === 'failed') return false;
     if (job.collect === 'collecting' && !isInterrupted(job, now)) return false;
+
+    // A user pause is not a request to retry failures or reset the attempt budget.
+    if (job.pause?.code === 'user') {
+      await tables.put('jobs', {
+        ...job,
+        collect: 'collecting',
+        pause: null,
+        runner,
+        seenAt: now,
+        told: null,
+      });
+      return true;
+    }
 
     let again = 0;
     for (const note of await tables.ofJob('notes', jobId)) {
