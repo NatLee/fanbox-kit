@@ -42,6 +42,27 @@ test('reads lists under either name and counts what it cannot read', () => {
   assert.equal(next.next, 'post.listSupporting?maxId=4');
 });
 
+test('a broken page can lead to more posts without revisiting earlier pages', () => {
+  const first = firstStep({ kind: 'supporting' });
+  const next = 'post.listSupporting?maxId=42';
+  const list = (items: unknown[], request: string) => ({
+    kind: 'list' as const,
+    ...readPostList({ body: { items, nextUrl: API + request } }),
+  });
+  const broken = list([null, { title: 'missing id' }], next);
+  assert.equal(broken.broken, 2);
+  const [second] = stepsAfter(first, broken, NO_FILTER);
+  assert.ok(second);
+  assert.equal(requestOf(second), next);
+  assert.deepEqual(stepsAfter(second, broken, NO_FILTER), [], 'self link');
+  assert.deepEqual(stepsAfter(second, list([{ id: '42' }], requestOf(first)), NO_FILTER), []);
+  assert.deepEqual(stepsAfter(first, list([], next), NO_FILTER), [], 'really empty');
+
+  const published = { on: true, from: '2026-03-20', until: '' };
+  const old = next + '&maxPublishedDatetime=2026-03-10%2009%3A00%3A00';
+  assert.deepEqual(stepsAfter(first, list([null], old), { ...NO_FILTER, published }), []);
+});
+
 test('entries without type, body and cover are read, as post.listCreator gives them', () => {
   const entry = {
     id: '501',

@@ -23,7 +23,8 @@ export type Step =
   /** Looks up the number of a creator, which lists of tagged posts need. */
   | { kind: 'creator'; creatorId: string; tag: string }
   | { kind: 'pages'; creatorId: string }
-  | PageStep
+  /** Previous links travel with the step so a resumed list cannot loop. */
+  | (PageStep & { previous?: string[] })
   | { kind: 'post'; postId: string }
   /** One page of the comments of a post that was read before. */
   | { kind: 'comments'; postId: string; request: string };
@@ -128,9 +129,13 @@ export function stepsAfter(step: Step, answer: Answer, filter: Filter): Step[] {
         return singlePages(step, covered);
       }
     }
-    const { next, items } = answer;
-    if (next === null || next === step.request || items.length === 0) return [];
-    return isPastRange(next, items, filter.published) ? [] : [listStep(next)];
+    const { next, items, broken } = answer;
+    // Unreadable entries still count as a page. Later pages may be fine.
+    if (next === null || (items.length === 0 && broken === 0)) return [];
+    const previous = step.previous ?? [];
+    if (next === step.request || previous.includes(next)) return [];
+    if (isPastRange(next, items, filter.published)) return [];
+    return [{ ...listStep(next), previous: [...previous, step.request] }];
   }
   return [];
 }
