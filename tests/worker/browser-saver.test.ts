@@ -518,6 +518,7 @@ test('skips what was saved before, unless the user wants it again', async () => 
   await finish();
   assert.equal((await askWorker('jobs.view', null)).historySize, 3);
 
+  useSaving({ skipSaved: true });
   const jobId = await addPost(5);
   const job = await finish();
   assert.deepEqual([job.counts.skipped, job.counts.done], [3, 2]);
@@ -537,8 +538,9 @@ test('skips what was saved before, unless the user wants it again', async () => 
   assert.equal(browser.starts.length, 13);
 });
 
-test('two jobs with the same files fetch them once', async () => {
+test('two jobs with the same files fetch them once when skipping saved files', async () => {
   await begin(() => ({ ms: 500, error: null }), 6);
+  useSaving({ skipSaved: true });
   await addPost(6, {}, '', '502');
   await finish();
   await world.pass(MINUTE);

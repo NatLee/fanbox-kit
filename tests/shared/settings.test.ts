@@ -156,13 +156,28 @@ test('new installations save one ZIP per batch on all platforms with a 20 GiB da
   }
 });
 
+test('skipping saved files is opt-in and preserves either choice on upgrade or import', () => {
+  assert.equal(DEFAULT_SETTINGS.saving.skipSaved, false);
+  for (const stored of [undefined, { saving: {} }, { saving: { skipSaved: 'true' } }]) {
+    assert.equal(savingRules(readSettings(stored)).skipSaved, false);
+  }
+  for (const skipSaved of [true, false]) {
+    const previous = { version: 1, saving: { skipSaved } };
+    assert.equal(savingRules(readSettings(previous)).skipSaved, skipSaved);
+    const file = JSON.stringify({ format: 'fanboxkit-settings', settings: previous });
+    const { settings, unusable } = readSettingsFile(file);
+    assert.equal(unusable, 0);
+    assert.equal(settings.saving.skipSaved, skipSaved);
+  }
+});
+
 test('changing unrelated preferences keeps the initial single ZIP mode after reload', () => {
   const initial = readSettings(undefined);
   for (const zip of [initial.saving.zip, null]) {
-    const changed = { ...initial, autoStart: false, saving: { ...initial.saving, zip, skipSaved: false } };
+    const changed = { ...initial, autoStart: false, saving: { ...initial.saving, zip, skipSaved: true } };
     const settings = readSettings(JSON.parse(JSON.stringify(changed)));
     assert.equal(settings.autoStart, false);
-    assert.equal(settings.saving.skipSaved, false);
+    assert.equal(settings.saving.skipSaved, true);
     assert.equal(settings.saving.zip, true);
     assert.equal(settings.saving.singleZip, true);
     assert.equal(savingRules(settings).dailyLimit, 20 * 1024 ** 3);

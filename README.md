@@ -16,7 +16,7 @@ It is an unofficial tool and not affiliated with pixiv. It does not get around p
 - Choose between images, attachments, cover, text (HTML or plain text), links and comments.
 - Decide on folders and file names with templates and a live preview.
 - Filter by file type, price, date, post ID, title and attachment name.
-- Skip files saved before, and continue after closing the tab or the browser.
+- Choose whether to skip previously saved files. Resume after closing the tab or browser.
 - Choose one ZIP per batch or separate archives by size. Play local media in saved HTML.
 - Select posts after a scan and see an estimate of the download time. Pin creators and check for updates from the latest saved post.
 - Read batches of HTML offline using the contents and previous/next links. Mask your name on Fan Cards and save a PNG or a ZIP of cards.
@@ -68,9 +68,11 @@ Then load `dist/chrome` or `dist/firefox` as described above.
 3. Click **Jobs** to check progress, pause, continue or stop. The badge shows the total number of jobs.
 4. Change names, filters, limits and appearance under **Settings**.
 
-A fresh install or reset defaults to **one ZIP per batch** and a **20 GiB** daily limit. Upgrades keep your saved choices. At the top of **This page**, choose individual files, one ZIP or separate ZIPs by size. Open **Downloads** to change whether to skip previously saved files. Your dates stay selected when you return. Files already queued for download keep their original format.
+A fresh install or reset defaults to **one ZIP per batch** and a **20 GiB** daily limit. **Skip files that were saved before** is off by default. Upgrades keep your saved choices.
 
-To review a creator’s files first, choose **Scan only**. It reads posts and waits for your confirmation before downloading attachments, leaving your usual automatic saving preference unchanged. **Jobs** shows file types, counts, known bytes and how many sizes are unknown. Counts precede the history check. Known size includes only sizes reported by Fanbox. After scanning, choose a format on the same page and click **Start saving**. Saving early may put later files in another archive.
+At the top of **This page**, choose individual files, one ZIP or separate ZIPs by size. Files already queued for download keep their original format. Open **Downloads** to turn on skipping. Your dates stay selected when you return.
+
+To review a creator’s files first, choose **Scan only**. It reads posts and waits for your confirmation before downloading attachments, leaving your usual automatic saving preference unchanged. **Jobs** shows file types, counts, known bytes and how many sizes are unknown. Counts include previously saved files even when you choose to skip them. Known size includes only sizes reported by Fanbox. After scanning, choose a format on the same page and click **Start saving**. Saving early may put later files in another archive.
 
 Click the progress under the panel title to open **Jobs**. During a scan or while paused, switch the **Post queue** between **To read** and **All**. Each compact row links to the post and shows its status. Use the arrows or enter a page number to browse 20 posts per page. After the scan finishes or stops, expand the queue to review all posts found.
 
@@ -101,7 +103,7 @@ You can change both in the browser's shortcut settings. Click the **FanboxKit to
 
 ### Quick saves, post selection and timing
 
-With automatic saving off, choose **Download now** on a post or press `Alt+Shift+S` to save just that post. Filters, history and account protections still apply. If the same post has finished scanning with the same choices, the extension reuses that result.
+With automatic saving off, choose **Download now** on a post or press `Alt+Shift+S` to save just that post. Your filters, skip preference and account protections still apply. If the same post has finished scanning with the same choices, the extension reuses that result.
 
 For a creator, choose a publication date range or **All dates**.
 
@@ -119,7 +121,7 @@ After the last list loads, the scan estimate uses the remaining post count and r
 
 Open **Creators** to search, enter a creator ID or pin the current creator. Outside private windows, confirmed file and ZIP saves automatically add creators. **Last download** records when you saved a file. **Newest saved post** shows the latest publication date among the posts you saved files from.
 
-**Get updates** includes that whole day and follows your automatic saving preference. **Scan all dates** waits for review and helps find earlier files you missed or left out. Both use your content choices and other filters and always check download history. You can explicitly save skipped files again under **Jobs**.
+**Get updates** includes that whole day and follows your automatic saving preference. **Scan all dates** waits for review and helps find earlier files you missed or left out. Both use your content choices and other filters. They always skip files in your download history, even when the option is off. You can explicitly save skipped files again under **Jobs**.
 
 ### Original images, ZIP files and other attachments
 
@@ -138,7 +140,7 @@ New installations use one ZIP and automatically number duplicate names. To resto
 
 ### Play media in saved HTML
 
-Select **Attachments** and the post text in HTML format. Turn off **Skip files that were saved before** to include previously saved media in a fresh ZIP. Extract all archives into the same folder, preserving paths, then open the HTML. Playback depends on browser codec support. You can also open the file using its link. Media on external sites stays linked.
+Select **Attachments** and the post text in HTML format. To include previously saved media in a fresh ZIP, leave **Skip files that were saved before** off and start the download from **This page**. Extract all archives into the same folder, preserving paths, then open the HTML. Playback depends on browser codec support. You can also open the file using its link. Media on external sites stays linked.
 
 When you start saving at least two new HTML post bodies together, the first contains the table of contents. Use the links at the top and bottom of each post to browse adjacent posts or open the contents. Separate batches, unchecked posts and skipped documents stay out of this index. Retry any missing post under **Jobs** and keep the original names and folder structure.
 
@@ -165,7 +167,7 @@ Leave **This page** visible for about 1.2 seconds while the extension is idle. F
 
 The lookup reads the page index, first and last pages and any pages with pinned posts. It follows the usual request limits and downloads no files. This tab reuses successful results for five minutes. You can cancel, choose **Find post dates** or **Refresh post dates**, or start a batch without waiting.
 
-The panel starts with any dates enabled in Settings. Changes here leave your settings intact and stay with this job if you resume it. Download history, daily limits and request intervals still apply.
+The panel starts with any dates enabled in Settings. Changes here leave your settings intact and stay with this job if you resume it. Your skip preference, daily limit and request intervals still apply.
 
 ## File name templates
 

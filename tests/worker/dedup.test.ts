@@ -17,6 +17,7 @@ let world: World;
 beforeEach(async () => {
   world = createWorld();
   await resetWorker(world);
+  stored.settings = { ...stored.settings, saving: { ...stored.settings.saving, skipSaved: true } };
 });
 
 function post(id: string, asset = '42') {

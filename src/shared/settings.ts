@@ -70,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   naming: DEFAULT_NAMING,
   autoStart: true,
   saving: {
-    skipSaved: true,
+    skipSaved: false,
     conflict: 'rename',
     dailyLimit: { on: true, gibibytes: USUAL_DAILY_GIB },
     zip: true,

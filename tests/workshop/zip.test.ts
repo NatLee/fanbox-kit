@@ -315,7 +315,7 @@ for (const platform of PLATFORMS) {
     const [first] = await askWorker('history.read', { after: null });
 
     disk = [];
-    useZip({}, DEFAULT_SETTINGS.contents);
+    useZip({ skipSaved: true }, DEFAULT_SETTINGS.contents);
     await save(2, 'A second picture');
     const job = await finish();
     assert.equal(job.counts.skipped, 1);
@@ -637,9 +637,23 @@ test('a saved archive can be made anew', async () => {
   ]);
 });
 
-test('files saved before are left out of archives', async () => {
+test('a fresh ZIP includes previously saved files by default', async () => {
   setUp('chrome');
-  useZip();
+  stored.settings = DEFAULT_SETTINGS;
+  await save(2, 'Good morning');
+  await finish();
+  disk = [];
+  await save(2, 'Good morning');
+  const job = await finish();
+  assert.equal(job.counts.skipped, 0);
+  assert.equal(archives().length, 1);
+  assertPictures(2);
+  assert.equal(unpacked().size, 3);
+});
+
+test('files saved before are left out of archives when requested', async () => {
+  setUp('chrome');
+  useZip({ skipSaved: true });
   await save(3);
   await finish();
   disk = [];

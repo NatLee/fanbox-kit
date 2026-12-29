@@ -358,6 +358,7 @@ test('all creator content ignores saved filters but respects access and history'
     title: { on: true, include: ['nothing'], exclude: [] },
     fileType: { on: true, allowed: [] },
   });
+  stored.settings.saving = { ...FILES_ONLY.saving, skipSaved: true };
   stored.settings.contents = {
     ...FILES_ONLY.contents,
     images: 'none',

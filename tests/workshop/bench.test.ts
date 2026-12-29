@@ -210,6 +210,7 @@ test('remembers files as saved, but not as confirmed', async () => {
   const entries = await askWorker('history.read', { after: null });
   assert.deepEqual(entries.map(({ confirmed }) => confirmed), [false, false]);
 
+  stored.settings = { ...FILES_ONLY, saving: { ...FILES_ONLY.saving, skipSaved: true } };
   await deliver(3);
   const job = await finish();
   assert.deepEqual([job.counts.skipped, job.counts.handed], [2, 1]);

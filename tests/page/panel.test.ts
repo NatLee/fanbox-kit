@@ -152,6 +152,9 @@ test('review submits only the local request and displays known sizes before savi
   assert.ok(text().includes(en('scan.known', { size: '1.0 MiB' })));
   assert.ok(text().includes(en('scan.unknown', { count: '3' })));
   assert.ok(text().includes(en('scan.archive')));
+  assert.ok(!text().includes(en('scan.history')));
+  update({ settings: { ...DEFAULT_SETTINGS, saving: { ...DEFAULT_SETTINGS.saving, skipSaved: true } } });
+  await redrawn();
   assert.ok(text().includes(en('scan.history')));
   const [one] = visible((node) => node.localName === 'button' && node.textContent.trim() === en('method.one'));
   assert.ok(one);
