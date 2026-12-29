@@ -12,6 +12,7 @@ import {
   type TaskState,
 } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
+import { publishedRange } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Hold, JobView, OpenAnswer, OpenMode, Overview } from '../shared/jobs.ts';
 import { isExpected } from '../shared/jobs.ts';
@@ -46,7 +47,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
     const unfinished: Job[] = [];
     for (const job of await tables.all('jobs')) {
       if (await isUnfinished(tables, job, now)) unfinished.push(job);
-      else if (isSame(job.scope, scope) || (await isSettled(tables, job))) {
+      else if (isSame(job, request) || (await isSettled(tables, job))) {
         await removeJob(tables, job.id);
       }
     }
@@ -54,7 +55,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
     if (mode === 'replace') {
       for (const job of unfinished) await dropJob(tables, job);
     } else {
-      const same = unfinished.find((job) => isSame(job.scope, scope));
+      const same = unfinished.find((job) => isSame(job, request));
       const abandoned = same && scope.kind === 'post' && isInterrupted(same, now);
       if (abandoned) await removeJob(tables, same.id);
       else if (same && (mode === 'join' || scope.kind === 'post' || isBusy(same, now))) {
@@ -330,6 +331,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
   return {
     id: job.id,
     scope: job.scope,
+    published: job.selection.filter.published,
     title: job.title,
     collect: interrupted ? 'interrupted' : job.collect,
     pause: job.pause,
@@ -363,8 +365,13 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
   };
 }
 
-function isSame(a: Scope, b: Scope): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+/** Different periods for the same creator may be queued separately. */
+function isSame(job: Job, request: OpenRequest): boolean {
+  if (JSON.stringify(job.scope) !== JSON.stringify(request.scope)) return false;
+  if (job.scope.kind !== 'creator') return true;
+  const a = publishedRange(job.selection.filter.published);
+  const b = publishedRange(request.selection.filter.published);
+  return a.start === b.start && a.end === b.end;
 }
 
 function isBusy(job: Job, now: number): boolean {

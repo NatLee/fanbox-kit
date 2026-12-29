@@ -1,29 +1,38 @@
 import { useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
+import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
+import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import { extensionAlive } from '../../shared/browser.ts';
-import { openFiles, type OpenMode, type Overview } from '../../shared/jobs.ts';
+import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../shared/jobs.ts';
 import { describeError, type Abilities } from '../../shared/messages.ts';
 import { ask } from '../../shared/post-office.ts';
 import type { Settings } from '../../shared/settings.ts';
-import { Question } from './fields.tsx';
+import { PublicationDates, Question, Toggle } from './fields.tsx';
 import { JobCard } from './job-card.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
 import { Part, Tabs, type Tab } from './tabs.tsx';
-import { byteText, placeLabel, scopeLabel, selectionText, summarize } from './wording.ts';
+import {
+  byteText,
+  placeLabel,
+  publicationText,
+  scopeLabel,
+  selectionText,
+  summarize,
+} from './wording.ts';
 
 /** Something to confirm before a job begins. */
 export interface OpenQuestion {
   /** following: many requests. unfinished: there are results not saved yet. */
   kind: 'following' | 'unfinished';
-  scope: Scope;
+  target: JobTarget;
 }
 
 export interface Actions {
   toggle(): void;
   show(tab: Tab): void;
-  save(scope: Scope): void;
+  save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
   answer(mode: OpenMode | null): void;
   resume(jobId: number): void;
@@ -56,6 +65,8 @@ export interface AppProps {
   abilities: Abilities | null;
   known: Post | null;
   round: number;
+  /** A new creator job clears its one-time choices, even when the panel stays open. */
+  creatorRun: number;
   results: GroupProps['results'];
   problem: string;
   question: OpenQuestion | null;
@@ -152,16 +163,25 @@ function HereSection(props: AppProps) {
   const { place, overview, settings, question, starting, t, actions } = props;
   const scopes = scopesAt(place);
   const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
+  const busy = starting || question !== null;
   return (
     <section>
       {scopes.length === 0 && <p>{t('panel.nothingHere')}</p>}
       <ul>
-        {scopes.map((scope) => (
-          <ScopeRow key={scope.kind} {...{ scope, starting, t, actions }} />
-        ))}
+        {scopes.map((scope) =>
+          scope.kind === 'creator' ? (
+            settings && (
+              <CreatorRow
+                key={`${scope.creatorId}/${props.round}/${props.creatorRun}`}
+                {...{ scope, settings, busy, t, actions }}
+              />
+            )
+          ) : (
+            <ScopeRow key={scope.kind} {...{ scope, selection, t, actions }} starting={busy} />
+          ),
+        )}
       </ul>
       {question && <StartQuestion question={question} t={t} actions={actions} />}
-      {selection && <p class="note">{selection}</p>}
       {overview?.platform === 'firefox-android' && <AndroidLimits t={t} />}
     </section>
   );
@@ -222,21 +242,95 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
   );
 }
 
-function ScopeRow(props: { scope: Scope; starting: boolean; t: Translate; actions: Actions }) {
-  const { scope, starting, t, actions } = props;
+function ScopeRow(props: {
+  scope: Scope;
+  selection: string;
+  starting: boolean;
+  t: Translate;
+  actions: Actions;
+}) {
+  const { scope, selection, starting, t, actions } = props;
   const label = t(scope.kind === 'post' ? 'post.save' : 'posts.save');
   return (
     <li>
       <p>{scopeLabel(scope, t)}</p>
+      {selection && <p class="note">{selection}</p>}
       <button
         type="button"
         class="primary"
         aria-label={`${label}: ${scopeLabel(scope, t)}`}
         disabled={starting}
-        onClick={() => actions.save(scope)}
+        onClick={() => actions.save({ scope })}
       >
         {label}
       </button>
+    </li>
+  );
+}
+
+/** The saved dates are only a starting point. Edits belong to this creator job. */
+function CreatorRow(props: {
+  scope: Extract<Scope, { kind: 'creator' }>;
+  settings: Settings;
+  busy: boolean;
+  t: Translate;
+  actions: Actions;
+}) {
+  const { scope, settings, busy, t, actions } = props;
+  const [draft, setDraft] = useState<Filter['published'] | null>(null);
+  const [reset, setReset] = useState(0);
+  const [allContents, setAllContents] = useState(false);
+  const { filter } = settings;
+  const published = draft ?? (filter.published.on ? filter.published : NO_FILTER.published);
+  const selection = selectionText(
+    { ...settings, filter: { ...filter, published: NO_FILTER.published } },
+    t,
+  );
+  const choose = ({ from, until }: Pick<Filter['published'], 'from' | 'until'>) =>
+    setDraft({ on: Boolean(from || until), from, until });
+  const recent = () => {
+    const day = new Date();
+    const until = formatDate(day, 'YYYY-MM-DD');
+    day.setDate(day.getDate() - 29);
+    choose({ from: formatDate(day, 'YYYY-MM-DD'), until });
+  };
+  const valid = validPublishedRange(published);
+  return (
+    <li>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (valid && !busy) actions.save({ scope, creator: { published, allContents } });
+        }}
+      >
+        <fieldset class="creator" disabled={busy}>
+          <legend>{scopeLabel(scope, t)}</legend>
+          <div class="buttons">
+            <button
+              type="button"
+              onClick={() => {
+                // Discard any half-entered native date that has no value yet.
+                setReset(reset + 1);
+                setDraft(NO_FILTER.published);
+              }}
+            >
+              {t('range.all')}
+            </button>
+            <button type="button" onClick={recent}>
+              {t('range.recent')}
+            </button>
+          </div>
+          <PublicationDates key={reset} value={published} onChange={choose} t={t} />
+          <p class="note">{t('range.help')}</p>
+          <Toggle label={t('creator.allContents')} checked={allContents} onChange={setAllContents} />
+          <p class="note">
+            {allContents ? t('creator.allHelp') : selection || t('creator.settings')}
+          </p>
+          <button type="submit" class="primary" disabled={busy || !valid}>
+            {t('creator.save', { dates: publicationText(published, t) })}
+          </button>
+        </fieldset>
+      </form>
     </li>
   );
 }

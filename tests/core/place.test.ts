@@ -57,10 +57,19 @@ test('both creator addresses mean the same place', () => {
   );
 });
 
-test('home offers both feeds, other places only themselves', () => {
+test('home offers both feeds and a creator page offers the creator once', () => {
   const kinds = (place: Place) => scopesAt(place).map((scope) => scope.kind);
   assert.deepEqual(kinds({ kind: 'home' }), ['supporting', 'following']);
   assert.deepEqual(kinds({ kind: 'supporting' }), ['supporting']);
-  assert.deepEqual(kinds({ kind: 'post', creatorId: 'sample', postId: '1' }), ['post']);
+  assert.deepEqual(kinds({ kind: 'creator', creatorId: 'sample' }), ['creator']);
   assert.deepEqual(kinds({ kind: 'elsewhere' }), []);
+});
+
+test('posts and tags also offer the whole creator without carrying over the tag or post', () => {
+  for (const base of ['https://sample.fanbox.cc', 'https://www.fanbox.cc/@sample']) {
+    for (const path of ['/posts/17', '/tags/trees']) {
+      const place = readPlace(base + path);
+      assert.deepEqual(scopesAt(place), [place, { kind: 'creator', creatorId: 'sample' }]);
+    }
+  }
 });

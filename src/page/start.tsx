@@ -2,10 +2,10 @@ import { render } from 'preact';
 import type { Post } from '../core/fanbox/post.ts';
 import { UnreadableHistory } from '../core/history/format.ts';
 import { formatDate } from '../core/naming/template.ts';
-import { readPlace, samePlace, type Place, type Scope } from '../core/route/place.ts';
+import { readPlace, samePlace, type Place } from '../core/route/place.ts';
 import { pickLanguage, translator, type Translate } from '../locales/index.ts';
 import { ext, extensionAlive } from '../shared/browser.ts';
-import { isWorking, type OpenMode, type Overview } from '../shared/jobs.ts';
+import { isWorking, type JobTarget, type OpenMode, type Overview } from '../shared/jobs.ts';
 import { describeError, type Abilities, type AskParty } from '../shared/messages.ts';
 import { ask, fromThisExtension, listen } from '../shared/post-office.ts';
 import {
@@ -56,6 +56,7 @@ export function startPage(): void {
   let settings: Settings | null = null;
   const ownChanges = new Set<string>();
   let round = 0;
+  let creatorRun = 0;
   let known: Post | null = null;
   let results = { settings: '', history: '' };
   let problem = '';
@@ -78,7 +79,7 @@ export function startPage(): void {
   const draw = () => {
     applyAppearance();
     const onThisPage = place.kind === 'post' && known?.id === place.postId;
-    const state = { place, open, tab, overview, abilities, settings, round };
+    const state = { place, open, tab, overview, abilities, settings, round, creatorRun };
     const view = { ...state, results, problem, question, starting };
     render(
       <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
@@ -155,21 +156,30 @@ export function startPage(): void {
     jobIds.forEach(collect);
   };
 
-  const openJob = (scope: Scope, mode: OpenMode) =>
+  const openJob = (target: JobTarget, mode: OpenMode) =>
     act(async () => {
       if (starting) return;
+      const origin = place;
       starting = true;
       question = null;
       draw();
       try {
-        const answer = await askWorker('job.open', { scope, mode, runner });
+        const answer = await askWorker('job.open', { ...target, mode, runner });
         starting = false;
         if (answer.kind === 'unfinished') {
-          question = { kind: 'unfinished', scope };
+          if (open && place === origin) question = { kind: 'unfinished', target };
           return;
         }
-        if (answer.kind === 'opened') collect(answer.jobId);
-        else problem = t('job.alreadyRunning');
+        if (answer.kind === 'invalidDates') {
+          problem = t('range.invalid');
+          open = true;
+          goTo('here');
+          return;
+        }
+        if (answer.kind === 'opened') {
+          if (target.scope.kind === 'creator') creatorRun++;
+          collect(answer.jobId);
+        } else problem = t('job.alreadyRunning');
         goTo('jobs');
       } finally {
         starting = false;
@@ -206,20 +216,20 @@ export function startPage(): void {
       tab = next;
       draw();
     },
-    save(scope) {
-      if (scope.kind === 'following') {
+    save(target) {
+      if (target.scope.kind === 'following') {
         // This can mean thousands of requests.
-        question = { kind: 'following', scope };
+        question = { kind: 'following', target };
         draw();
       } else {
-        void openJob(scope, 'ask');
+        void openJob(target, 'ask');
       }
     },
     answer(mode) {
-      const scope = question?.scope;
+      const target = question?.target;
       question = null;
       draw();
-      if (scope && mode) void openJob(scope, mode);
+      if (target && mode) void openJob(target, mode);
     },
     resume: (jobId) =>
       void act(async () => {
@@ -338,7 +348,7 @@ export function startPage(): void {
         return null;
       },
       async 'post.save'() {
-        if (place.kind === 'post') void openJob(place, 'ask');
+        if (place.kind === 'post') void openJob({ scope: place }, 'ask');
         else if (!open) actions.toggle();
         return null;
       },

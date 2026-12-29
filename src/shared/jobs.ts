@@ -1,7 +1,14 @@
 import type { Answer, Step } from '../core/collect/steps.ts';
 import type { FileKind, TaskState, Trouble } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
+import type { Filter } from '../core/select/filter.ts';
 import type { Platform } from './browser.ts';
+
+/** Choices made for a single creator batch, separate from saved preferences. */
+export interface JobTarget {
+  scope: Scope;
+  creator?: { published: Filter['published']; allContents: boolean };
+}
 
 /** An open step of a job, with the key under which it is stored. */
 export interface OpenStep {
@@ -37,6 +44,7 @@ export type CollectState = 'collecting' | 'paused' | 'collected' | 'failed' | 's
 export interface JobView {
   id: number;
   scope: Scope;
+  published: Filter['published'];
   title: string;
   /** interrupted: the page that was collecting is gone. */
   collect: CollectState | 'interrupted';
@@ -102,6 +110,7 @@ export type OpenMode = 'ask' | 'join' | 'replace';
 
 export type OpenAnswer =
   | { kind: 'opened'; jobId: number }
+  | { kind: 'invalidDates' }
   /** The same thing is already being collected or saved. */
   | { kind: 'alreadyRunning'; jobId: number }
   | { kind: 'unfinished' };

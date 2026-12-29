@@ -235,6 +235,30 @@ li button {
   margin-top: 8px;
 }
 
+.creator {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.creator legend {
+  max-width: 100%;
+  padding: 0 0 8px;
+  font-weight: 600;
+}
+
+.creator button,
+.creator .note {
+  margin-top: 0;
+}
+
+.creator input[type='date'] {
+  background: var(--surface);
+}
+
 dl {
   display: grid;
   gap: 8px;

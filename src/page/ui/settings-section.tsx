@@ -8,7 +8,7 @@ import type { Overview } from '../../shared/jobs.ts';
 import type { Abilities } from '../../shared/messages.ts';
 import { isLoosened, layoutFor, usesZip, type Settings } from '../../shared/settings.ts';
 import type { Actions } from './app.tsx';
-import { Choice, Condition, LinesField, TextField, Toggle } from './fields.tsx';
+import { Choice, Condition, LinesField, PublicationDates, TextField, Toggle } from './fields.tsx';
 import { AppearanceFields, DataFields, Shortcuts } from './general-settings.tsx';
 import { previewNames, previewSample } from './preview.ts';
 import { ProtectionFields, SavingFields } from './saving-settings.tsx';
@@ -273,20 +273,12 @@ function FilterFields({ filter, t, onChange }: FilterFieldsProps) {
         checked={published.on}
         onChange={(on) => change('published', { on })}
       >
-        <div class="pair">
-          <TextField
-            label={t('range.from')}
-            type="date"
-            value={published.from}
-            onChange={(from) => change('published', { from })}
-          />
-          <TextField
-            label={t('range.until')}
-            type="date"
-            value={published.until}
-            onChange={(until) => change('published', { until })}
-          />
-        </div>
+        <PublicationDates
+          value={published}
+          t={t}
+          onChange={(dates) => change('published', dates)}
+        />
+        <p class="note">{t('range.help')}</p>
       </Condition>
 
       <Condition

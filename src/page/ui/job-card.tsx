@@ -16,6 +16,7 @@ import {
   fileStatus,
   noteSubject,
   noteText,
+  publicationText,
   readingText,
   scopeLabel,
 } from './wording.ts';
@@ -45,6 +46,11 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
   return (
     <article class="job">
       <h3>{job.title || scopeLabel(job.scope, t)}</h3>
+      {job.scope.kind === 'creator' && <p class="note">{publicationText(job.published, t)}</p>}
+      {job.scope.kind === 'creator' &&
+        job.collect === 'collected' &&
+        job.progress.found === job.filteredOut &&
+        job.noteCount === 0 && <p>{t('creator.noMatches')}</p>}
       {(collecting || waits) && <p>{readingText(job, t)}</p>}
       {collecting && !single && job.progress.found > 0 && (
         <progress max={job.progress.found} value={job.progress.read} />

@@ -4,7 +4,7 @@ import type { Scope } from '../../src/core/route/place.ts';
 import { NO_FILTER, type Filter } from '../../src/core/select/filter.ts';
 import type { Line, RawAnswer } from '../../src/page/api-client.ts';
 import { collectJob } from '../../src/page/collect.ts';
-import type { JobView, OpenMode } from '../../src/shared/jobs.ts';
+import type { JobTarget, JobView, OpenMode } from '../../src/shared/jobs.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { noHtml } from '../support/fanbox.ts';
 import { Site } from '../support/site.ts';
@@ -57,8 +57,9 @@ function openPage(tabId = 1) {
   return {
     page,
     runner,
-    async open(scope: Scope, mode: OpenMode = 'ask') {
-      const answer = await ask('job.open', { scope, mode, runner });
+    async open(scope: Scope, mode: OpenMode = 'ask', creator?: JobTarget['creator']) {
+      const target = creator ? { scope, creator } : { scope };
+      const answer = await ask('job.open', { ...target, mode, runner });
       if (answer.kind === 'opened') collect(answer.jobId);
       return answer.kind;
     },
@@ -219,6 +220,114 @@ test('list pages outside the dates are not requested', async () => {
   assert.ok(Number(/limit=(\d+)/.exec(list!)?.[1]) <= 90, list);
   assert.equal(site.readPosts().length, 72, 'three whole days');
   assert.ok(job!.progress.found <= 90);
+});
+
+test('a creator date override survives a handover and keeps the other filters', async () => {
+  site.fill('mira', 6, 100);
+  // Four posts on the chosen day, plus one at either side of its boundaries.
+  for (const post of site.posts) post.at = new Date(2026, 1, 27, (post.id - 101) * 6).getTime();
+  site.posts[2]!.title = 'Draft';
+  useFilter({
+    published: { on: true, from: '2026-03-01', until: '' },
+    title: { on: true, include: [], exclude: ['draft'] },
+  });
+  const saved = structuredClone(stored.settings);
+  const published = { on: true, from: '2026-02-27', until: '2026-02-27' };
+  const first = openPage();
+  assert.equal(await first.open(MIRA, 'ask', { published, allContents: false }), 'opened');
+  // Leave after pagination, before the second tab needs to filter any posts.
+  await world.pass(1_000);
+  await first.leave();
+  const [interrupted] = await jobs();
+  assert.equal(interrupted?.collect, 'interrupted');
+  assert.deepEqual(interrupted.published, published);
+  assert.equal(await openPage(2).resume(interrupted.id), true);
+  const [job] = await until(isOver);
+  assert.equal(job?.collect, 'collected');
+  assert.deepEqual(job.published, published);
+  assert.deepEqual(sorted(site.readPosts()), [101, 103, 104]);
+  assert.equal(job.counts.waiting, 6);
+  assert.deepEqual(stored.settings, saved);
+  assertPace();
+});
+
+test('all creator content ignores saved filters but respects access and history', async () => {
+  site.fill('mira', 3, 100);
+  site.posts[0]!.restricted = true;
+  site.comments = { 100: 1, 101: 2 };
+  useFilter({
+    published: { on: true, from: '', until: '2025-01-01' },
+    title: { on: true, include: ['nothing'], exclude: [] },
+    fileType: { on: true, allowed: [] },
+  });
+  stored.settings.contents = {
+    ...FILES_ONLY.contents,
+    images: 'none',
+    cover: false,
+    textFormat: 'text',
+  };
+  const saved = structuredClone(stored.settings);
+  await askWorker('history.add', {
+    entries: [
+      { assetKey: 'image:i102', postId: '102', size: 100, savedAt: world.now(), confirmed: true },
+    ],
+  });
+  const creator = { published: NO_FILTER.published, allContents: true };
+  assert.equal(await openPage().open(MIRA, 'ask', creator), 'opened');
+  const [job] = await until(isOver);
+  assert.equal(job?.collect, 'collected');
+  assert.deepEqual(job.published, NO_FILTER.published);
+  assert.deepEqual(sorted(site.readPosts()), [101, 102]);
+  assert.deepEqual(job.notes.map(({ code, subject }) => [code, subject?.postId]), [
+    ['locked', '100'],
+  ]);
+  assert.equal(site.requests('post.getComments').length, 1);
+  assert.equal((await askWorker('post.recall', { postId: '101' }))?.comments.length, 2);
+  assert.match(job.files.find((file) => file.kind === 'text')!.name, /\.txt$/);
+  // Three public covers, two images (one previously saved), and the comments.
+  assert.equal(job.counts.waiting, 5);
+  assert.equal(job.counts.skipped, 1);
+  assert.deepEqual(stored.settings, saved);
+  assertPace();
+});
+
+test('two different periods for one creator can be queued, an identical one cannot', async () => {
+  site.fill('mira', 48, 100);
+  const page = openPage();
+  const period = (day: string) => ({
+    published: { on: true, from: day, until: day },
+    allContents: false,
+  });
+  const earlier = period(localDay(world.now() - DAY));
+  const later = period(localDay(world.now()));
+  assert.equal(await page.open(MIRA, 'ask', earlier), 'opened');
+  assert.equal(await page.open(MIRA, 'ask', later), 'unfinished');
+  assert.equal(await page.open(MIRA, 'join', later), 'opened');
+  assert.equal(await page.open(MIRA, 'join', earlier), 'alreadyRunning');
+  const both = await until(isOver);
+  assert.deepEqual(both.map((job) => job.published), [later.published, earlier.published]);
+  assert.equal(new Set(site.readPosts()).size, site.readPosts().length);
+  assertPace();
+});
+
+test('reversed dates cannot start a job or replace unfinished work', async () => {
+  site.fill('mira', 2, 100);
+  const page = openPage();
+  const published = { on: true, from: '2026-03-02', until: '2026-03-01' };
+  const creator = { published, allContents: true };
+  assert.equal(await page.open(MIRA, 'ask', creator), 'invalidDates');
+  assert.deepEqual(await jobs(), []);
+  assert.equal(site.log.length, 0);
+
+  assert.equal(await page.open(MIRA), 'opened');
+  const before = await until(isOver);
+  assert.equal(before[0]?.counts.waiting, 4);
+  const requests = site.log.length;
+  assert.equal(await page.open(MIRA, 'replace', creator), 'invalidDates');
+  useFilter({ published });
+  assert.equal(await page.open(MIRA, 'replace'), 'invalidDates');
+  assert.deepEqual(await jobs(), before);
+  assert.equal(site.log.length, requests);
 });
 
 test('lists that lead to the next page end at the oldest wanted date', async () => {

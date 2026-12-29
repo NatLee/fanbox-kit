@@ -45,6 +45,9 @@ export function scopesAt(place: Place): Scope[] {
   switch (place.kind) {
     case 'home':
       return [{ kind: 'supporting' }, { kind: 'following' }];
+    case 'post':
+    case 'tag':
+      return [place, { kind: 'creator', creatorId: place.creatorId }];
     case 'elsewhere':
       return [];
     default:

@@ -3,10 +3,9 @@ import type { HistoryEntry } from '../core/history/format.ts';
 import type { ApiOutcome, PermitAnswer, Verdict } from '../core/pacing/permit.ts';
 import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task, TextContent } from '../core/plan/task.ts';
-import type { Scope } from '../core/route/place.ts';
 import type { ArchiveEntry } from './archive.ts';
 import type { Platform } from './browser.ts';
-import type { Finding, Hold, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
+import type { Finding, Hold, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
 
 /**
  * Every message is a question with one answer. An extension message reaches all
@@ -18,7 +17,7 @@ export interface Contract {
     'status.check': { ask: null; answer: StatusReport };
     'jobs.view': { ask: null; answer: Overview };
     'abilities.read': { ask: null; answer: Abilities };
-    'job.open': { ask: { scope: Scope; mode: OpenMode; runner: string }; answer: OpenAnswer };
+    'job.open': { ask: JobTarget & { mode: OpenMode; runner: string }; answer: OpenAnswer };
     /** Continues what the previous page in this tab was collecting. */
     'job.adopt': { ask: { runner: string }; answer: { jobIds: number[] } };
     'job.leave': { ask: { runner: string }; answer: null };

@@ -8,7 +8,7 @@ export const en = {
   'place.elsewhere': 'Nothing to save here',
 
   'scope.post': 'Post {post}',
-  'scope.creator': 'Every post by {creator}',
+  'scope.creator': 'Save posts by {creator}',
   'scope.tag': 'Posts by {creator} tagged “{tag}”',
   'scope.supporting': 'Posts from every creator you support',
   'scope.following': 'Posts from every creator you follow',
@@ -31,6 +31,12 @@ export const en = {
 
   'post.save': 'Save this post',
   'posts.save': 'Save these posts',
+  'creator.save': 'Save posts · {dates}',
+  'creator.allContents': 'Include all content for this job',
+  'creator.allHelp':
+    'Save original images, attachments, covers, text, links and comments. Only the dates above filter posts. Comments may double the reading time.',
+  'creator.settings': 'Uses your saved content and filter settings for this job.',
+  'creator.noMatches': 'No posts match these dates and filters.',
 
   'question.following':
     'This reads every post of every creator you follow. It can take thousands of requests and many hours, and a very large number of requests may put your account at risk. Consider setting filters first.',
@@ -238,6 +244,13 @@ export const en = {
   'fee.max': 'Up to (JPY)',
   'range.from': 'From',
   'range.until': 'Until',
+  'range.all': 'All dates',
+  'range.recent': 'Last 30 days',
+  'range.between': '{from} to {until}',
+  'range.since': 'From {from}',
+  'range.through': 'Through {until}',
+  'range.help': 'Publication dates in your time zone. Both days count. Leave either end blank for no limit.',
+  'range.invalid': 'Enter valid dates with the start on or before the end.',
 
   'text.include': 'Contains',
   'text.includeHint': 'One text per line. One of them is enough.',

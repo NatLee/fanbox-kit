@@ -8,7 +8,7 @@ FanboxKit is a browser extension that saves the Pixiv Fanbox posts you have acce
 
 It is an unofficial tool and not affiliated with pixiv. It does not get around paid access: what you cannot see on Fanbox, FanboxKit cannot save.
 
-> **Early version.** So far it has only been tried on Chrome for Windows, without signing in to Fanbox. Saving content that requires signing in, and everything on Firefox, has **not been tested in a real browser yet**. See [what has been tested](#what-has-been-tested).
+> **Early version.** So far it has only been tried on Chrome and Chromium for Windows, without signing in to Fanbox. Saving content that requires signing in, and everything on Firefox, has **not been tested in a real browser yet**. See [what has been tested](#what-has-been-tested).
 
 ## Features
 
@@ -77,6 +77,15 @@ You can change both in the browser's shortcut settings. Clicking the extension's
 
 Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
 
+### Save a creator’s posts by publication date
+
+1. Open **This page** on a creator page, post list, individual post or tag page. Find **Save posts by** followed by the creator’s name. On a tag page this includes posts with other tags too.
+2. Pick **All dates**, **Last 30 days** (including today), or enter dates. Both dates count in your device’s time zone. Enter just the start to save posts from that day onward, or just the end to save posts through that day.
+3. To save everything you can access in that period, select **Include all content for this job**. This ignores other filters and includes original images, attachments, covers, text, links and comments. Reading comments takes extra time. Leave it off to use your saved content preferences and other filters.
+4. Check the dates on the **Save posts** button before pressing it. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.
+
+The panel starts with any dates enabled in Settings. Changes here leave your settings intact and stay with this job if you resume it. Download history, daily limits and request intervals still apply.
+
 ## File name templates
 
 Images and all other files have a template each. A slash starts a new folder, and the extension is added automatically. The default for images is:
@@ -120,6 +129,8 @@ Tested on 28 December 2026 with Chrome 159 on Windows, **without signing in**, o
 - Saving a public post with its images, cover and text.
 - A ZIP archive with 6 files.
 - Reading a tag with 15 posts. 11 were read before the test ended.
+
+On 29 December 2026, a signed-out test in Chromium 151 on Windows selected one day for a creator. The extension read 2 of 35 list pages, including the page with a pinned post, and found 2 matching posts with 4 files ready. The live test stopped before downloading.
 
 **Not tested in a real browser**: anything that requires signing in, supported and followed creators, all posts of a creator, comments, continuing after a restart, the daily limit, Firefox on desktop and Android, macOS and Linux. These parts are covered by automated tests with a simulated browser and a simulated Fanbox only. The full list is in [docs/manual-test.md](docs/manual-test.md) (Chinese).
 

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
+import { validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import { useBorrowedFocus } from './focus.ts';
 
@@ -66,6 +67,8 @@ interface TextFieldProps {
 export function TextField({ label, value, onChange, type, digitsOnly }: TextFieldProps) {
   const onInput = (event: { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
+    // Browsers also report an empty value while a date is only partly entered.
+    if (type === 'date' && input.validity?.badInput) return;
     if (digitsOnly) input.value = input.value.replace(/\D/g, '');
     onChange(input.value);
   };
@@ -83,6 +86,38 @@ export function TextField({ label, value, onChange, type, digitsOnly }: TextFiel
         />
       )}
     </label>
+  );
+}
+
+/** Inclusive local dates. A blank end means there is no bound on that side. */
+export function PublicationDates(props: {
+  value: Filter['published'];
+  t: Translate;
+  onChange: (value: Filter['published']) => void;
+}) {
+  const { value, t, onChange } = props;
+  return (
+    <>
+      <div class="pair">
+        <TextField
+          label={t('range.from')}
+          type="date"
+          value={value.from}
+          onChange={(from) => onChange({ ...value, from })}
+        />
+        <TextField
+          label={t('range.until')}
+          type="date"
+          value={value.until}
+          onChange={(until) => onChange({ ...value, until })}
+        />
+      </div>
+      {!validPublishedRange(value) && (
+        <p class="warning" role="alert">
+          {t('range.invalid')}
+        </p>
+      )}
+    </>
   );
 }
 

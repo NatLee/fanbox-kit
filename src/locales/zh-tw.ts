@@ -10,7 +10,7 @@ export const zhTw: Catalog = {
   'place.elsewhere': '這裡沒有可儲存的內容',
 
   'scope.post': '投稿 {post}',
-  'scope.creator': '{creator} 的全部投稿',
+  'scope.creator': '批次儲存 {creator} 的投稿',
   'scope.tag': '{creator} 標有「{tag}」的投稿',
   'scope.supporting': '所有贊助中創作者的投稿',
   'scope.following': '所有追蹤中創作者的投稿',
@@ -33,6 +33,12 @@ export const zhTw: Catalog = {
 
   'post.save': '儲存這篇投稿',
   'posts.save': '儲存這些投稿',
+  'creator.save': '儲存投稿 · {dates}',
+  'creator.allContents': '這次儲存所有內容',
+  'creator.allHelp':
+    '只依上方日期篩選，儲存原圖、附件、封面、正文、連結和評論。讀取評論可能讓所需時間加倍。',
+  'creator.settings': '儲存內容和其他篩選條件沿用設定。',
+  'creator.noMatches': '沒有符合日期和篩選條件的投稿。',
 
   'question.following':
     '這會讀取你追蹤的所有創作者的全部投稿，可能需要數千次請求與許多小時。請求量過大可能危及你的帳號，建議先設定篩選條件。',
@@ -228,6 +234,13 @@ export const zhTw: Catalog = {
   'fee.max': '最高（日圓）',
   'range.from': '從',
   'range.until': '到',
+  'range.all': '不限日期',
+  'range.recent': '最近 30 天',
+  'range.between': '{from} 至 {until}',
+  'range.since': '{from} 起',
+  'range.through': '截至 {until}',
+  'range.help': '依本機時區的發布日期，包含首尾兩天。可只填一端，兩端留空表示不限日期。',
+  'range.invalid': '請填入有效日期，起日不能晚於迄日。',
 
   'text.include': '包含',
   'text.includeHint': '每行一個，符合其中一個即可。',

@@ -106,6 +106,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     abilities: { notifications: true, shortcuts: { panel: 'Alt+Shift+K', post: '' } },
     known: null,
     round: 0,
+    creatorRun: 0,
     results: { settings: '', history: '' },
     problem: '',
     question: null,

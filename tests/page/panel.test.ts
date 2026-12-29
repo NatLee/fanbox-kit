@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { translator } from '../../src/locales/index.ts';
-import type { FileView, JobView, NoteCode } from '../../src/shared/jobs.ts';
+import type { FileView, JobTarget, JobView, NoteCode } from '../../src/shared/jobs.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings.ts';
 import {
   CONTROLS,
@@ -34,6 +34,7 @@ function busyJob(change: Partial<JobView> = {}): JobView {
   return {
     id: 1,
     scope: { kind: 'supporting' },
+    published: DEFAULT_SETTINGS.filter.published,
     title: '',
     collect: 'paused',
     pause: { code: 'login', detail: '' },
@@ -81,7 +82,7 @@ function fullPanel(platform: (typeof PLATFORMS)[number], language: 'en' | 'zh-TW
     {
       settings: EVERYTHING,
       overview: makeOverview({ platform, jobs, hold: 'quota', dailyLimit: 1_000 }),
-      question: { kind: 'unfinished', scope: { kind: 'supporting' } },
+      question: { kind: 'unfinished', target: { scope: { kind: 'supporting' } } },
       place: { kind: 'home' },
     },
     language,
@@ -255,4 +256,89 @@ test('the language changes at once', () => {
   update({ t: translator('zh-TW') });
   assert.ok(text().includes('帳號保護'));
   assert.ok(!text().includes('Account protection'));
+});
+
+test('a post can start its own creator batch with dates for this job alone', async () => {
+  const { props, visible, field, button, update } = openPanel({});
+  const targets: JobTarget[] = [];
+  props.actions.save = (target) => void targets.push(target);
+  const creator = { kind: 'creator', creatorId: 'miravale' };
+  const submit = () => visible((node) => node.localName === 'form')[0]!.fire('submit');
+  button(en('post.save')).fire('click');
+  field(en('range.from')).enter('2026-01-31');
+  await redrawn();
+  field(en('range.until')).enter('2026-01-30');
+  await redrawn();
+  const [start] = visible((node) => node.get('type') === 'submit');
+  assert.ok(start!.get('disabled') !== null);
+  assert.ok(visible((node) => node.get('role') === 'alert').length > 0);
+  submit();
+  assert.deepEqual(targets, [{ scope: props.place }]);
+
+  field(en('range.until')).enter('2026-01-31');
+  const all = field(en('creator.allContents'));
+  Object.assign(all, { checked: true });
+  all.fire('change');
+  await redrawn();
+  assert.equal(start!.get('disabled'), null);
+  submit();
+  const published = { on: true, from: '2026-01-31', until: '2026-01-31' };
+  assert.deepEqual(targets[1], { scope: creator, creator: { published, allContents: true } });
+  assert.equal(props.settings, DEFAULT_SETTINGS);
+
+  update({ creatorRun: 1 });
+  submit();
+  assert.deepEqual(targets[2], {
+    scope: creator,
+    creator: { published: DEFAULT_SETTINGS.filter.published, allContents: false },
+  });
+});
+
+test('a tag offers a creator batch, with a one-time way to clear saved dates', async () => {
+  const published = { on: true, from: '2025-10-31', until: '' };
+  const settings = { ...DEFAULT_SETTINGS, filter: { ...DEFAULT_SETTINGS.filter, published } };
+  const place = { kind: 'tag', tag: 'green', creatorId: 'meadow' } as const;
+  const { props, update, visible, button, field } = openPanel({ settings, place });
+  const targets: JobTarget[] = [];
+  props.actions.save = (target) => void targets.push(target);
+  const form = () => visible((node) => node.localName === 'form')[0]!;
+  assert.match(form().textContent, /2025-10-31/);
+  button(en('range.all')).fire('click');
+  await redrawn();
+  form().fire('submit');
+  assert.deepEqual(targets[0], {
+    scope: { kind: 'creator', creatorId: 'meadow' },
+    creator: { published: DEFAULT_SETTINGS.filter.published, allContents: false },
+  });
+  button(en('posts.save')).fire('click');
+  assert.deepEqual(targets[1], { scope: place });
+  assert.deepEqual(props.settings?.filter.published, published);
+  button(en('range.recent')).fire('click');
+  await redrawn();
+  form().fire('submit');
+  const dates = targets[2]!.creator!.published;
+  assert.equal(Date.parse(dates.until) - Date.parse(dates.from), 29 * 86_400_000);
+  update({ place: { kind: 'creator', creatorId: 'river' } });
+  assert.match(form().textContent, /2025-10-31/);
+  const from = field(en('range.from'));
+  Object.assign(from, { validity: { badInput: true } });
+  from.enter('');
+  await redrawn();
+  assert.match(form().textContent, /2025-10-31/, 'a partially typed date is not a cleared date');
+});
+
+test('creator jobs show the selected dates and explain when no posts matched', () => {
+  const job = busyJob({
+    scope: { kind: 'creator', creatorId: 'meadow' },
+    published: { on: true, from: '', until: '2025-01-03' },
+    collect: 'collected',
+    progress: { read: 0, found: 0, lists: 0 },
+    filteredOut: 0,
+    notes: [],
+    noteCount: 0,
+  });
+  const { visible } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) }, 'zh-TW');
+  const [card] = visible((node) => node.localName === 'article');
+  assert.match(card!.textContent, /截至 2025-01-03/);
+  assert.match(card!.textContent, /沒有符合日期/);
 });

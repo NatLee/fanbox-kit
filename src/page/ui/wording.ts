@@ -113,12 +113,23 @@ export function noteText({ code, detail }: Note, t: Translate): string {
   }
 }
 
+export function publicationText({ on, from, until }: Filter['published'], t: Translate): string {
+  if (!on || (!from && !until)) return t('range.all');
+  if (!from) return t('range.through', { until });
+  if (!until) return t('range.since', { from });
+  return t('range.between', { from, until });
+}
+
 /** Names what will not be saved, so that a forgotten setting is noticed. */
 export function selectionText({ contents, filter }: Settings, t: Translate): string {
   const active = (Object.keys(filter) as (keyof Filter)[]).filter((key) => filter[key].on);
   const lines: string[] = [];
   if (active.length > 0) {
-    const names = active.map((key) => t(`filter.${key}`)).join(t('list.joint'));
+    const names = active
+      .map((key) =>
+        key === 'published' ? publicationText(filter.published, t) : t(`filter.${key}`),
+      )
+      .join(t('list.joint'));
     lines.push(t('selection.filter', { names }));
   }
   const missing: string[] = [];

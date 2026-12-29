@@ -1,4 +1,5 @@
 import type { Words } from '../core/document/words.ts';
+import { NO_FILTER, validPublishedRange } from '../core/select/filter.ts';
 import type { Platform } from '../shared/browser.ts';
 import type { Hold } from '../shared/jobs.ts';
 import type { Abilities, Handlers } from '../shared/messages.ts';
@@ -107,14 +108,32 @@ export function workerDuties(
     async 'abilities.read'() {
       return abilities();
     },
-    async 'job.open'({ scope, mode, runner }, sender) {
+    async 'job.open'({ scope, creator, mode, runner }, sender) {
       const { contents, filter } = await settings();
+      const batch = scope.kind === 'creator' ? creator : undefined;
+      const published = batch?.published ?? filter.published;
+      // Check before a replacement can stop any existing work.
+      if (!validPublishedRange(published)) return { kind: 'invalidDates' };
+      const all = batch?.allContents;
       const answer = await openJob({
         scope,
         mode,
         runner: await runnerFor(runner, sender),
         privateWindow: sender.tab?.incognito ?? false,
-        selection: { contents, filter },
+        selection: {
+          contents: all
+            ? {
+                images: 'original',
+                attachments: true,
+                cover: true,
+                body: true,
+                links: true,
+                comments: true,
+                textFormat: contents.textFormat,
+              }
+            : contents,
+          filter: { ...(all ? NO_FILTER : filter), published },
+        },
       });
       // Ends the transfers of jobs that were replaced.
       if (mode === 'replace') await (await equipment()).saver.wake(false);

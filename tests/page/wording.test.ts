@@ -21,6 +21,7 @@ function job(change: Partial<JobView>): JobView {
   return {
     id: 1,
     scope: { kind: 'post', creatorId: 'miravale', postId: '1' },
+    published: DEFAULT_SETTINGS.filter.published,
     title: '',
     collect: 'collected',
     pause: null,
