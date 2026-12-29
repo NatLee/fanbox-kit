@@ -65,6 +65,9 @@ export interface FileFacts {
 
 /** The content of a text is kept elsewhere, since tasks are read very often. */
 export interface Task extends FileFacts {
+  /** Used to update the local creator list only after a confirmed save. */
+  creatorId?: string;
+  publishedAt?: number;
   id: number;
   jobId: number;
   state: TaskState;

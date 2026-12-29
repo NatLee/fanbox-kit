@@ -7,6 +7,7 @@ import {
   type Step,
 } from '../core/collect/steps.ts';
 import { entryBytes } from '../core/archive/zip.ts';
+import type { Chapter } from '../core/document/html.ts';
 import type { Words } from '../core/document/words.ts';
 import type { Post } from '../core/fanbox/post.ts';
 import { archiveName, takenPaths } from '../core/naming/render.ts';
@@ -21,13 +22,14 @@ import {
   type PermitState,
   type Verdict,
 } from '../core/pacing/permit.ts';
-import { chooseFiles, planFiles, type Arrangement } from '../core/plan/files.ts';
+import { chooseFiles, prepareFiles, type Arrangement, type Choice } from '../core/plan/files.ts';
 import { newTask } from '../core/plan/task.ts';
 import { fileTypeOf } from '../core/select/file-type.ts';
 import { rejectPost } from '../core/select/filter.ts';
-import type { Finding, Note, NoteCode, OpenStep } from '../shared/jobs.ts';
+import type { Finding, Note, NoteCode, OpenStep, ReadyFiles } from '../shared/jobs.ts';
+import type { ReadyPost } from '../shared/messages.ts';
 import { wasSaved } from './history.ts';
-import { ALL_STORES, transact, type Job, type Tables } from './store/database.ts';
+import { ALL_STORES, transact, type Job, type StoredPost, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
 export const PERMIT = 'permit';
@@ -181,9 +183,8 @@ export function deliver(
       job.pause = null;
       await forgetAttempts(tables, jobId);
       // If this was the last response during a pause, leave the files ready for the user.
-      if (begin && !job.reviewFirst && !paused && job.ready > 0) {
-        await queueFiles(tables, job, arrangement);
-        queued = true;
+      if ((begin || job.quick) && !job.reviewFirst && !paused && job.ready > 0) {
+        queued = await queueFiles(tables, job, arrangement);
       }
     }
     await tables.put('jobs', job);
@@ -349,24 +350,30 @@ async function keepPost(tables: Tables, job: Job, order: number, post: Post): Pr
   }
   await tables.put('posts', { jobId: job.id, order, post, state: 'ready' });
   const { files, leftOut } = chooseFiles(post, job.selection);
-  // An already running job without counters gets a summary from its next batch.
-  if (job.ready === 0) job.readyFiles = { groups: {}, bytes: 0, known: 0 };
-  const summary = job.readyFiles;
-  if (summary) {
-    for (const file of files) {
-      const type = file.kind === 'file' ? fileTypeOf(file.extension) : file.kind;
-      summary.groups[type] = (summary.groups[type] ?? 0) + 1;
-      if (file.size !== null) {
-        summary.bytes += file.size;
-        summary.known++;
-      }
-    }
-  }
-  job.ready += files.length;
+  countReady(job, files);
   job.leftOut += leftOut;
   const onlyCover = files.every((file) => file.kind === 'cover');
   if (!post.accessible) await addPostNote(tables, job, post, 'locked', String(post.fee));
   else if (onlyCover && leftOut === 0) await addPostNote(tables, job, post, 'empty', '');
+}
+
+function countReady(job: Job, files: Choice['files']): void {
+  if (!files.length) return;
+  // An already running job without counters gets a summary from its next batch.
+  if (job.ready === 0) job.readyFiles = { groups: {}, bytes: 0, known: 0 };
+  if (job.readyFiles) addFiles(job.readyFiles, files);
+  job.ready += files.length;
+}
+
+function addFiles(summary: ReadyFiles, files: Choice['files']): void {
+  for (const file of files) {
+    const type = file.kind === 'file' ? fileTypeOf(file.extension) : file.kind;
+    summary.groups[type] = (summary.groups[type] ?? 0) + 1;
+    if (file.size !== null) {
+      summary.bytes += file.size;
+      summary.known++;
+    }
+  }
 }
 
 async function addPostNote(
@@ -393,21 +400,63 @@ async function splitLargePages(tables: Tables, jobId: number): Promise<void> {
   }
 }
 
-/** Names the files collected since the last time and queues them. */
-export function beginSaving(jobId: number, arrangement: QueueOptions): Promise<void> {
-  return transact(ALL_STORES, 'readwrite', async (tables) => {
+/** Read once on demand, separate from the frequently refreshed overview. */
+export function readyPosts(jobId: number): Promise<ReadyPost[]> {
+  return transact(['jobs', 'posts'], 'readonly', async (tables) => {
     const job = await tables.get('jobs', jobId);
-    if (!job) return;
-    await queueFiles(tables, job, arrangement);
-    await tables.put('jobs', { ...job, told: null });
+    if (!job?.ready) return [];
+    const posts: ReadyPost[] = [];
+    await tables.visitUnqueuedPosts(jobId, ({ post }) => {
+      const { files } = chooseFiles(post, job.selection);
+      if (!files.length) return;
+      const summary: ReadyFiles = { groups: {}, bytes: 0, known: 0 };
+      addFiles(summary, files);
+      const { id, creator, title, publishedAt } = post;
+      posts.push({
+        postId: id, creatorId: creator.id, title, publishedAt, count: files.length, files: summary,
+      });
+    });
+    return posts;
   });
 }
 
-async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): Promise<void> {
-  const rows = await tables.unqueuedPosts(job.id);
+/** Names the files collected since the last time and queues them. */
+export function beginSaving(
+  jobId: number,
+  arrangement: QueueOptions,
+  postIds?: string[],
+): Promise<void> {
+  return transact(ALL_STORES, 'readwrite', async (tables) => {
+    const job = await tables.get('jobs', jobId);
+    if (!job || postIds?.length === 0) return;
+    if (await queueFiles(tables, job, arrangement, postIds)) {
+      await tables.put('jobs', { ...job, told: null });
+    }
+  });
+}
+
+async function queueFiles(
+  tables: Tables,
+  job: Job,
+  arrangement: QueueOptions,
+  postIds?: string[],
+): Promise<boolean> {
   job.ready = 0;
   delete job.readyFiles;
-  if (rows.length === 0) return;
+  let rows: StoredPost[];
+  if (postIds) {
+    const selected = new Set(postIds);
+    rows = [];
+    await tables.visitUnqueuedPosts(job.id, (row) => {
+      if (selected.has(row.post.id)) rows.push(row);
+      else countReady(job, chooseFiles(row.post, job.selection).files);
+    });
+    // Re-reading failed posts must not auto-save those the user set aside.
+    if (job.ready > 0) job.reviewFirst = true;
+  } else {
+    rows = await tables.unqueuedPosts(job.id);
+  }
+  if (rows.length === 0) return false;
   const earlier = await tables.ofJob('tasks', job.id);
   const taken = takenPaths(earlier.map((task) => task.path));
   const { packLimit } = arrangement;
@@ -415,26 +464,41 @@ async function queueFiles(tables: Tables, job: Job, arrangement: QueueOptions): 
     const name = job.packing?.name ?? nameArchives(job, rows[0]!.post, arrangement.words);
     job.packing = { limit: packLimit, name };
   }
+  const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
+  const chapters: Chapter[] = [];
+  const plans = [];
   for (const row of rows) {
-    const options = { ...job.selection, ...arrangement, grabbedAt: job.grabbedAt };
     const { files } = chooseFiles(row.post, options);
     const skipped = new Set<string>();
-    if (arrangement.skipSaved) {
+    if (arrangement.skipSaved || job.incremental) {
       for (const { assetKey } of files) {
         if (await wasSaved(tables, assetKey)) skipped.add(assetKey);
       }
     }
+    const { body, write } = prepareFiles(row.post, options, taken, files);
+    const index = body && !skipped.has(body.file.assetKey) ? chapters.length : -1;
+    if (body && index >= 0) chapters.push({ post: row.post, path: body.path });
+    plans.push({ row, skipped, index, write });
+  }
+  for (const { row, skipped, index, write } of plans) {
+    const order = chapters.length > 1 && index >= 0 ? { chapters, index } : undefined;
     // An earlier file may still be in the download folder, but not in a new archive.
     const omitted = packLimit === null ? undefined : skipped;
-    for (const file of planFiles(row.post, options, taken, files, omitted)) {
+    const publishedAt = Date.parse(row.post.publishedAt);
+    for (const file of write(omitted, order)) {
       const known = skipped.has(file.assetKey);
       const fits = packLimit !== null && entryBytes(file.path, file.size ?? 0) <= packLimit;
-      const task = newTask(job.id, file, fits ? 'pack' : 'direct');
+      const task = {
+        ...newTask(job.id, file, fits ? 'pack' : 'direct'),
+        creatorId: row.post.creator.id,
+        ...(Number.isFinite(publishedAt) ? { publishedAt } : {}),
+      };
       const taskId = await tables.addTask(known ? { ...task, state: 'skipped' } : task);
       if (file.text) await tables.put('texts', { taskId, jobId: job.id, ...file.text });
     }
     await tables.put('posts', { ...row, state: 'queued' });
   }
+  return true;
 }
 
 function nameArchives(job: Job, post: Post, words: Words): string {

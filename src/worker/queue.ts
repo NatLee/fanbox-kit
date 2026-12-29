@@ -21,6 +21,7 @@ import type { Hold } from '../shared/jobs.ts';
 import type { ClaimAnswer } from '../shared/messages.ts';
 import type { SavingRules } from '../shared/settings.ts';
 import { rememberSaved, wasSaved } from './history.ts';
+import { recordCreator, TRANSFER_RATE } from './creators.ts';
 import { completeArchive, placeInPack, refetchMissing, sealIfComplete } from './packs.ts';
 import { transact, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
@@ -80,7 +81,8 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
       const { task } = choice;
 
       // Another job may have saved it since this one was planned.
-      if (rules.skipSaved && !task.again && (await wasSaved(tables, task.assetKey))) {
+      const job = await tables.get('jobs', task.jobId);
+      if ((rules.skipSaved || job?.incremental) && !task.again && (await wasSaved(tables, task.assetKey))) {
         const original = waiting.find(({ id }) => id === task.id)!;
         await tables.put('tasks', { ...original, state: 'skipped' });
         if (task.mode === 'pack') await sealIfComplete(tables, task.jobId);
@@ -101,7 +103,6 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
       // Written before anything is sent, so a crash can only make us too careful.
       await tables.put('tasks', task);
       await tables.setSingle(PACE, choice.pace);
-      const job = await tables.get('jobs', task.jobId);
       return { kind: 'start', task, claim, packLimit: job?.packing?.limit ?? MOST_BYTES };
     }
   });
@@ -232,6 +233,16 @@ async function settle(
     }
   } else if (outcome.kind === 'saved') {
     await rememberSaved(tables, task, outcome);
+    if (outcome.confirmed) await recordCreator(tables, task, surroundings.now());
+  }
+
+  // Ignore tiny transfers and long interruptions when estimating throughput.
+  const elapsed = surroundings.now() - task.claimedAt;
+  if (whole && !isLocal(task) && !task.onHold && outcome.bytes >= 262144 &&
+      elapsed >= 250 && elapsed <= 1_800_000) {
+    const previous = await tables.single<number>(TRANSFER_RATE, 0);
+    const rate = outcome.bytes * 1000 / elapsed;
+    await tables.setSingle(TRANSFER_RATE, previous ? previous * .7 + rate * .3 : rate);
   }
 
   const pace = await tables.single<Pace>(PACE, FRESH_PACE);

@@ -3,6 +3,7 @@ import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import type { Task } from '../core/plan/task.ts';
 import { transact, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
+import { clearCreatorDates } from './creators.ts';
 
 /** Messages have a size limit, so the history travels in pieces. */
 const PIECE = 5_000;
@@ -12,11 +13,12 @@ export async function rememberSaved(
   task: Task,
   outcome: Extract<SaveOutcome, { kind: 'saved' }>,
 ): Promise<void> {
+  const savedAt = surroundings.now();
   await tables.put('history', {
     assetKey: task.assetKey,
     postId: task.postId,
     size: outcome.bytes,
-    savedAt: surroundings.now(),
+    savedAt,
     confirmed: outcome.confirmed,
   });
 }
@@ -45,5 +47,8 @@ export function addToHistory(entries: HistoryEntry[]): Promise<number> {
 }
 
 export function clearHistory(): Promise<void> {
-  return transact(['history'], 'readwrite', (tables) => tables.clearHistory());
+  return transact(['history', 'meta'], 'readwrite', async (tables) => {
+    await tables.clearHistory();
+    await clearCreatorDates(tables);
+  });
 }

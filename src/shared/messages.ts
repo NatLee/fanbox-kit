@@ -6,7 +6,19 @@ import type { Task, TextContent } from '../core/plan/task.ts';
 import type { ArchiveEntry } from './archive.ts';
 import type { Platform } from './browser.ts';
 import type { Frame } from '../core/card/region.ts';
-import type { Finding, Hold, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview } from './jobs.ts';
+import type {
+  Finding, Hold, JobFailure, JobTarget, OpenAnswer, OpenMode, OpenStep, Overview, ReadyFiles,
+} from './jobs.ts';
+
+/** Only the information needed to choose between posts, before checking history. */
+export interface ReadyPost {
+  postId: string;
+  creatorId: string;
+  title: string;
+  publishedAt: string;
+  count: number;
+  files: ReadyFiles;
+}
 
 /**
  * Every message is a question with one answer. An extension message reaches all
@@ -17,6 +29,7 @@ export interface Contract {
   worker: {
     'status.check': { ask: null; answer: StatusReport };
     'jobs.view': { ask: null; answer: Overview };
+    'creators.edit': { ask: { creatorId: string; operation: 'pin' | 'unpin' | 'remove' }; answer: null };
     'abilities.read': { ask: null; answer: Abilities };
     'job.open': { ask: JobTarget & { mode: OpenMode; runner: string }; answer: OpenAnswer };
     /** Continues what the previous page in this tab was collecting. */
@@ -31,9 +44,12 @@ export interface Contract {
     };
     /** Ends reading only. */
     'job.stopReading': { ask: { jobId: number }; answer: null };
-    'job.start': { ask: { jobId: number }; answer: null };
+    'job.posts': { ask: { jobId: number }; answer: ReadyPost[] };
+    /** Omit postIds to queue everything ready. An empty list queues nothing. */
+    'job.start': { ask: { jobId: number; postIds?: string[] }; answer: null };
     'job.stop': { ask: { jobId: number }; answer: null };
     'job.retry': { ask: { jobId: number }; answer: null };
+    'job.failures': { ask: { jobId: number }; answer: JobFailure[] };
     'job.dismiss': { ask: { jobId: number }; answer: null };
     'permit.request': {
       /** Null for a one-off first-post lookup, which has no download job. */

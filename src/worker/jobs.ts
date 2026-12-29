@@ -42,6 +42,7 @@ import {
   type Tables,
 } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
+import { creatorRecords, TRANSFER_RATE } from './creators.ts';
 
 const FILES_SHOWN = 100;
 const NOTES_SHOWN = 200;
@@ -54,6 +55,8 @@ export interface OpenRequest {
   privateWindow: boolean;
   selection: Selection;
   reviewFirst?: boolean;
+  incremental?: boolean;
+  quick?: boolean;
 }
 
 export function openJob(request: OpenRequest): Promise<OpenAnswer> {
@@ -73,6 +76,11 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
     } else {
       const same = unfinished.find((job) => isSame(job, request));
       const abandoned = same && scope.kind === 'post' && isInterrupted(same, now);
+      if (same && scope.kind === 'post' && request.quick && same.collect === 'collected' &&
+          same.ready > 0 && same.privateWindow === privateWindow &&
+          JSON.stringify(same.selection) === JSON.stringify(selection)) {
+        return { kind: 'readyPost', jobId: same.id };
+      }
       if (abandoned) await removeJob(tables, same.id);
       else if (same && (mode === 'join' || scope.kind === 'post' || isBusy(same, now))) {
         return { kind: 'alreadyRunning', jobId: same.id };
@@ -95,6 +103,8 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       selection,
       ready: 0,
       reviewFirst: request.reviewFirst === true,
+      incremental: scope.kind === 'creator' && request.incremental === true,
+      quick: scope.kind === 'post' && request.quick === true,
       strikes: 0,
       found: 0,
       filteredOut: 0,
@@ -335,6 +345,8 @@ export function readOverview(platform: Platform, dailyLimit: number | null): Pro
       usedToday: quotaOn(await tables.single<Quota>(QUOTA, FRESH_QUOTA), now).used,
       dailyLimit,
       historySize: await tables.historySize(),
+      creators: await creatorRecords(tables),
+      transferRate: await tables.single(TRANSFER_RATE, 0),
     };
   });
 }
@@ -415,6 +427,7 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     ready: job.ready,
     ...(job.readyFiles && { readyFiles: job.readyFiles }),
     ...(job.reviewFirst && { reviewFirst: true }),
+    ...(job.incremental && { incremental: true }),
     files: tasks.map((task) => ({
       id: task.id,
       name: task.path.at(-1) ?? '',

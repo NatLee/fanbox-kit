@@ -3,6 +3,7 @@ import type { SaveOutcome } from '../core/pacing/shipment.ts';
 import { newTask, OPEN_STATES, type Task } from '../core/plan/task.ts';
 import type { ArchiveEntry } from '../shared/archive.ts';
 import { rememberSaved } from './history.ts';
+import { recordCreator } from './creators.ts';
 import { transact, type Pack, type Tables } from './store/database.ts';
 import { surroundings } from './surroundings.ts';
 
@@ -99,12 +100,22 @@ export async function completeArchive(
   archive: Task,
   outcome: Extract<SaveOutcome, { kind: 'saved' }>,
 ): Promise<void> {
+  const creators = new Map<string, Task>();
+  const savedAt = surroundings.now();
+  const published = (file: Task) => file.publishedAt && file.publishedAt <= savedAt ? file.publishedAt : 0;
   for (const file of await tables.filesOfPack(archive.packId!)) {
     if (file.state !== 'packed') continue;
     const { confirmed } = outcome;
     await rememberSaved(tables, file, { kind: 'saved', bytes: file.received, confirmed });
+    if (confirmed && file.creatorId) {
+      const earlier = creators.get(file.creatorId);
+      if (!earlier || published(file) > published(earlier)) {
+        creators.set(file.creatorId, file);
+      }
+    }
     await tables.put('tasks', { ...file, state: confirmed ? 'done' : 'handed' });
   }
+  for (const file of creators.values()) await recordCreator(tables, file, savedAt);
   await tables.delete('packs', archive.packId!);
   await markUntidy(tables);
 }

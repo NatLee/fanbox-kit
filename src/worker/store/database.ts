@@ -35,6 +35,8 @@ export interface Job {
   readyFiles?: ReadyFiles;
   /** An explicit preview must never auto-start, even after a handover. */
   reviewFirst?: boolean;
+  incremental?: boolean;
+  quick?: boolean;
   /** Posts in a row for which every attempt failed. */
   strikes: number;
   /** Counts posts in the order in which they were found. */
@@ -268,6 +270,20 @@ export class Tables {
     return result(index.getAll(within(jobId, 'ready')));
   }
 
+  /** Let a review discard bodies and comments in small batches, in discovery order. */
+  async visitUnqueuedPosts(jobId: number, visit: (row: StoredPost) => void): Promise<void> {
+    const index = this.#transaction.objectStore('posts').index('jobState');
+    const limit = 100;
+    let range = within(jobId, 'ready');
+    while (true) {
+      const rows = await result<StoredPost[]>(index.getAll(range, limit));
+      rows.forEach(visit);
+      if (rows.length < limit) return;
+      const after = rows.at(-1)!.order;
+      range = IDBKeyRange.bound([jobId, 'ready', after], [jobId, 'ready', []], true);
+    }
+  }
+
   /** The same post from any job, oldest job first. */
   copiesOfPost(postId: string): Promise<StoredPost[]> {
     return result(this.#transaction.objectStore('posts').index('post').getAll(postId));
@@ -298,6 +314,16 @@ export class Tables {
 
   async setSingle(name: string, value: unknown): Promise<void> {
     await this.put('meta', { name, value });
+  }
+
+  async withPrefix<T>(prefix: string): Promise<T[]> {
+    const store = this.#transaction.objectStore('meta');
+    const rows: Rows['meta'][] = await result(store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')));
+    return rows.map((row) => row.value as T);
+  }
+
+  async removeSingle(name: string): Promise<void> {
+    await result(this.#transaction.objectStore('meta').delete(name));
   }
 
   async deleteJob(jobId: number): Promise<void> {

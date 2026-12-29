@@ -1,5 +1,5 @@
 import type { Answer, Step } from '../core/collect/steps.ts';
-import type { FileKind, TaskState, Trouble } from '../core/plan/task.ts';
+import type { FileKind, TaskState, Trouble, TroubleCode } from '../core/plan/task.ts';
 import type { Scope } from '../core/route/place.ts';
 import type { Filter } from '../core/select/filter.ts';
 import type { FileType } from '../core/select/file-type.ts';
@@ -8,7 +8,21 @@ import type { Platform } from './browser.ts';
 /** Choices made for a single creator batch, separate from saved preferences. */
 export interface JobTarget {
   scope: Scope;
-  creator?: { published: Filter['published']; allContents: boolean; reviewFirst?: boolean };
+  creator?: {
+    published: Filter['published'];
+    allContents: boolean;
+    reviewFirst?: boolean;
+    incremental?: boolean;
+  };
+  /** A one-off command for a single post only. */
+  quick?: boolean;
+}
+
+export interface CreatorRecord {
+  creatorId: string;
+  savedAt: number | null;
+  latestPostAt: number | null;
+  pinned: boolean;
 }
 
 /** Selected files before checking the download history. */
@@ -38,6 +52,18 @@ export type ProblemCode = 'gone' | 'login' | 'unreadable' | 'gaveUp';
  * the comments could be read.
  */
 export type NoteCode = ProblemCode | 'locked' | 'empty' | 'filtered' | 'noComments';
+
+/** Expected omissions are not failures. */
+export function isReadFailure(code: NoteCode): code is ProblemCode | 'noComments' {
+  return code !== 'locked' && code !== 'empty' && code !== 'filtered';
+}
+
+/** No raw diagnostics, asset addresses, titles or folder paths leave the worker. */
+export type JobFailure = { sources: { creatorId: string; postId: string | null }[] } & (
+  | { kind: 'file'; name: string; code: TroubleCode | null }
+  | { kind: 'read'; code: ProblemCode | 'noComments'; count?: number }
+  | { kind: 'pause'; code: ProblemCode }
+);
 
 export interface Note {
   code: NoteCode;
@@ -80,6 +106,7 @@ export interface JobView {
   ready: number;
   readyFiles?: ReadyFiles;
   reviewFirst?: boolean;
+  incremental?: boolean;
   /** Files of interest first when there are too many to show. */
   files: FileView[];
 }
@@ -98,6 +125,8 @@ export interface FileView {
 }
 
 export interface Overview {
+  creators?: CreatorRecord[];
+  transferRate?: number;
   platform: Platform;
   /** Newest first. */
   jobs: JobView[];
@@ -124,6 +153,8 @@ export type OpenMode = 'ask' | 'join' | 'replace';
 
 export type OpenAnswer =
   | { kind: 'opened'; jobId: number }
+  /** A quick save can use this post's finished scan without another request. */
+  | { kind: 'readyPost'; jobId: number }
   | { kind: 'invalidDates' }
   /** The same thing is already being collected or saved. */
   | { kind: 'alreadyRunning'; jobId: number }

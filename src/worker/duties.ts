@@ -14,10 +14,12 @@ import {
   beginSaving,
   deliver,
   nextStep,
+  readyPosts,
   requestForJob,
   settleRequest,
   type QueueOptions,
 } from './collecting.ts';
+import { readFailures } from './failures.ts';
 import { addToHistory, clearHistory, readHistoryAfter } from './history.ts';
 import {
   adoptJobs,
@@ -35,6 +37,7 @@ import {
   stopJob,
 } from './jobs.ts';
 import { setHold } from './queue.ts';
+import { editCreator } from './creators.ts';
 import type { Saver } from './saver.ts';
 import type { Runner } from './store/database.ts';
 import type { WorkshopLink } from './workshop-link.ts';
@@ -110,8 +113,13 @@ export function workerDuties(
     async 'abilities.read'() {
       return abilities();
     },
-    async 'job.open'({ scope, creator, mode, runner }, sender) {
-      const { contents, filter } = await settings();
+    async 'creators.edit'({ creatorId, operation }) {
+      await editCreator(creatorId, operation);
+      return null;
+    },
+    async 'job.open'({ scope, creator, mode, runner, quick }, sender) {
+      const current = await settings();
+      const { contents, filter } = current;
       const batch = scope.kind === 'creator' ? creator : undefined;
       const published = batch?.published ?? filter.published;
       // Check before a replacement can stop any existing work.
@@ -122,6 +130,8 @@ export function workerDuties(
         mode,
         runner: await runnerFor(runner, sender),
         reviewFirst: batch?.reviewFirst === true,
+        incremental: batch?.incremental === true,
+        quick: scope.kind === 'post' && quick === true,
         privateWindow: sender.tab?.incognito ?? false,
         selection: {
           contents: all
@@ -138,6 +148,10 @@ export function workerDuties(
           filter: { ...(all ? NO_FILTER : filter), published },
         },
       });
+      if (answer.kind === 'readyPost') {
+        await beginSaving(answer.jobId, await arrange(current));
+        await save(answer.jobId);
+      }
       // Ends the transfers of jobs that were replaced.
       if (mode === 'replace') await (await equipment()).saver.wake(false);
       return answer;
@@ -171,8 +185,11 @@ export function workerDuties(
       await stopCollecting(jobId);
       return null;
     },
-    async 'job.start'({ jobId }) {
-      await beginSaving(jobId, await arrange(await settings()));
+    async 'job.posts'({ jobId }) {
+      return readyPosts(jobId);
+    },
+    async 'job.start'({ jobId, postIds }) {
+      await beginSaving(jobId, await arrange(await settings()), postIds);
       await save(jobId);
       return null;
     },
@@ -180,6 +197,9 @@ export function workerDuties(
       await stopJob(jobId);
       await (await equipment()).saver.wake(false);
       return null;
+    },
+    async 'job.failures'({ jobId }) {
+      return readFailures(jobId);
     },
     async 'job.retry'({ jobId }) {
       await retryFailed(jobId);

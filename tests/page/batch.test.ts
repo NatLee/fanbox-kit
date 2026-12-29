@@ -312,6 +312,43 @@ test('a one-off review waits after handover and only packs when explicitly start
   assertPace();
 });
 
+test('a reviewed subset queues once and leaves all other posts ready after restart', async () => {
+  site.fill('mira', 102, 200);
+  await openPage().open(MIRA, 'ask', {
+    published: NO_FILTER.published, allContents: false, reviewFirst: true,
+  });
+  const [job] = await until(isOver);
+  assert.equal(job?.ready, 204);
+  const jobId = job.id;
+  const requests = site.log.length;
+  const list = await askWorker('job.posts', { jobId });
+  assert.deepEqual(list.map((p) => p.postId), ids(200, 102).reverse().map(String));
+  assert.equal(list[0]?.title, 'mira 101');
+  assert.equal(list[0]?.creatorId, 'mira');
+  assert.equal(Date.parse(list[0]!.publishedAt), site.posts.at(-1)?.at);
+  assert.equal(list[0]?.count, 2);
+  assert.deepEqual(list[0]?.files, { groups: { image: 1, cover: 1 }, known: 0, bytes: 0 });
+  await askWorker('job.start', { jobId, postIds: [] });
+  assert.equal((await jobs())[0]?.ready, 204);
+  const postIds = ['200', '301', '301', '999'];
+  await askWorker('job.start', { jobId, postIds });
+  await disconnect();
+  await askWorker('job.start', { jobId, postIds });
+  const [partial] = await jobs();
+  assert.equal(partial?.counts.waiting, 4);
+  assert.deepEqual(partial.files.map((file) => file.postId), ['301', '301', '200', '200']);
+  assert.equal(partial.ready, 200);
+  assert.deepEqual(partial.readyFiles, { groups: { image: 100, cover: 100 }, known: 0, bytes: 0 });
+  assert.deepEqual(await askWorker('job.posts', { jobId }), list.slice(1, -1));
+  await askWorker('job.start', { jobId });
+  const [all] = await jobs();
+  assert.equal(all?.counts.waiting, 204);
+  assert.equal(all.ready, 0);
+  assert.equal(all.readyFiles, undefined);
+  assert.deepEqual(await askWorker('job.posts', { jobId }), []);
+  assert.equal(site.log.length, requests);
+});
+
 test('all creator content ignores saved filters but respects access and history', async () => {
   site.fill('mira', 3, 100);
   site.posts[0]!.restricted = true;
