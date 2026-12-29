@@ -8,7 +8,7 @@
 
 - 儲存單篇投稿，或某位創作者、某個標籤、所有贊助中或追蹤中創作者的投稿。
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
-- 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
+- 點選標籤自訂檔名，預覽資料夾結構。可依檔案類型、價格、日期、ID、標題與檔名篩選。
 - 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
 - 可立即下載單篇、依標題或投稿編號搜尋後只掃描所選投稿，或先掃描再依檔案統計挑選。可查看估時及匯出工作失敗清單。
 - 收藏創作者、查看上次下載日期，從最新已存投稿當天開始更新。
@@ -34,7 +34,7 @@
 
 - Save a single post, or the posts of a creator, a tag, or every creator you support or follow.
 - Choose between images, attachments, cover, text, links and comments.
-- Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
+- Edit file names with visual labels and preview the folder tree. Filter by file type, price, date, ID, title and file name.
 - Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
 - Save one post immediately, search by title or post ID and scan just your selection, or scan first to review file counts. See time estimates and export a list of failures.
 - Pin creators, check the last download and get updates starting on the latest saved publication day.

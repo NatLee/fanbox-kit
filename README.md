@@ -157,7 +157,11 @@ The panel starts with any dates enabled in Settings. Changes here leave your set
 
 ## File name templates
 
-Images and all other files have a template each. A slash starts a new folder, and the extension is added automatically. The default for images is:
+Open **Settings → File names**. **Images and cover** and **All other files** have separate rules. The second group includes post text and attachments, even images uploaded as attachments.
+
+Each row represents a folder, followed by the file name. Select a label to change or move it, choose a date format or set the number of digits. Use **+** to add a field or custom text. Choose **Apply** to update the file name on the card and the folder tree below it. The settings tab uses an example. The panel uses the current post once it has been read.
+
+Choose **Template** to edit the rule directly. A slash starts a new folder. The extension is added automatically. If there is a mistake, the last valid template stays in use. The default image template is shown below.
 
 ```
 <creator.name>/<post.date:YYYY-MM-DD> <post.title>/<file.index:000>
