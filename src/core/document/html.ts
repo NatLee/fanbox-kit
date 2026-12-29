@@ -1,6 +1,6 @@
 import { isWebLink } from '../fanbox/addresses.ts';
 import { nestComments, type CommentNode } from '../fanbox/comments.ts';
-import type { Block, Post, Run } from '../fanbox/post.ts';
+import { assetReference, findAsset, type Block, type Post, type Run } from '../fanbox/post.ts';
 import { splitAddresses } from './links.ts';
 import { assetLabel, authorText, postAddress, timeText, type SavedPaths } from './plain.ts';
 import type { Words } from './words.ts';
@@ -89,9 +89,9 @@ function blockHtml(
     case 'unresolved':
       return `<p>[${escape(words.missing)}: ${escape(block.label)}]</p>`;
     case 'asset': {
-      const asset = post.assets.find(({ id }) => id === block.assetId);
+      const asset = findAsset(post, block);
       if (!asset) return `<p>[${escape(words.missing)}: ${escape(block.assetId)}]</p>`;
-      const target = saved.get(asset.id);
+      const target = saved.get(assetReference(asset));
       const label = escape(assetLabel(asset));
       if (!target) {
         const kind = escape(asset.kind === 'image' ? words.image : words.file);

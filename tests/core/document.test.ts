@@ -67,8 +67,8 @@ const article = post({
   ],
 });
 const saved = new Map([
-  ['one', ['Mira', 'Harbour', '001 a#b.png']],
-  ['f1', ['Mira', 'files', '003 Notes.pdf']],
+  ['image:one', ['Mira', 'Harbour', '001 a#b.png']],
+  ['file:f1', ['Mira', 'files', '003 Notes.pdf']],
 ]);
 const page = ['Mira', 'Harbour', '004 Text.html'];
 
@@ -166,7 +166,7 @@ test('hostile content never becomes markup, wherever it appears', () => {
       comments: [{ id: '1', parentId: '', author: text, createdAt: text, text }],
     });
     const strange = { ...words, missing: text, notSaved: text };
-    assertHarmless(bodyAsHtml(hostile, new Map([['one', [text]]]), [text], strange));
+    assertHarmless(bodyAsHtml(hostile, new Map([['image:one', [text]]]), [text], strange));
     assertHarmless(commentsAsHtml(hostile, strange));
   }
 });

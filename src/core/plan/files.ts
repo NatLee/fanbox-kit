@@ -4,7 +4,7 @@ import { collectLinks } from '../document/links.ts';
 import { bodyAsText, commentsAsText, linksAsText, type SavedPaths } from '../document/plain.ts';
 import type { Words } from '../document/words.ts';
 import { fileNameOf, isFanboxFile } from '../fanbox/addresses.ts';
-import type { Asset, Block, Post } from '../fanbox/post.ts';
+import { assetReference, type Asset, type Block, type Post } from '../fanbox/post.ts';
 import { makeUnique, renderPath, type Layout } from '../naming/render.ts';
 import type { Template } from '../naming/template.ts';
 import { allowsAsset, type Filter } from '../select/filter.ts';
@@ -105,7 +105,7 @@ export function chooseFiles(post: Post, { contents, filter }: Selection): Choice
     add({ assetKey, kind: 'text', index: post.assets.length + place, text, extension });
   };
   if (contents.body && post.blocks.some(saysSomething)) {
-    addText('body', 1, [post.title, post.blocks], extension);
+    addText('body', 1, [post.title, bodyForHistory(post)], extension);
   }
   const links = contents.links ? collectLinks(post.blocks) : [];
   if (links.length > 0) addText('links', 2, links, 'txt');
@@ -149,7 +149,7 @@ export function planFiles(
   // Texts point to the other files, so they are written once all have a name.
   const saved: SavedPaths = new Map();
   for (const { file, path } of named) {
-    if (file.asset && !omitted?.has(file.assetKey)) saved.set(file.asset.id, path);
+    if (file.asset && !omitted?.has(file.assetKey)) saved.set(assetReference(file.asset), path);
   }
   return named.map(({ file, path, renamed }) => ({
     assetKey: file.assetKey,
@@ -185,6 +185,15 @@ function writeText(
 
 function isWanted(asset: Asset, contents: Contents): boolean {
   return asset.kind === 'image' ? contents.images !== 'none' : contents.attachments;
+}
+
+/** Keep existing body fingerprints unless the kind resolves an ambiguous ID. */
+function bodyForHistory({ assets, blocks }: Post): Block[] {
+  const images = new Set(assets.filter(({ kind }) => kind === 'image').map(({ id }) => id));
+  if (assets.some(({ kind, id }) => kind === 'file' && images.has(id))) return blocks;
+  return blocks.map((block) =>
+    block.kind === 'asset' ? { kind: block.kind, assetId: block.assetId } : block,
+  );
 }
 
 /** A post of nothing but pictures needs no text file. */

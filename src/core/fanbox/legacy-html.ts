@@ -1,3 +1,4 @@
+import { fileTypeOf } from '../select/file-type.ts';
 import {
   fileNameOf,
   fullSizeImage,
@@ -46,7 +47,7 @@ export function readLegacyHtml(root: HtmlNode): { blocks: Block[]; assets: Asset
       if (isWebLink(source)) blocks.push({ kind: 'link', url: source, label: '' });
       return;
     }
-    const linksToImage = isFanboxFile(href) && /\.(jpe?g|png|gif|webp)$/i.test(new URL(href).pathname);
+    const linksToImage = isFanboxFile(href) && fileTypeOf(fileNameOf(href).extension) === 'image';
     const url = linksToImage ? href : fullSizeImage(source);
     const { name, extension } = fileNameOf(url);
     if (!assets.some((asset) => asset.id === name)) {

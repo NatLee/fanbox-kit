@@ -41,7 +41,20 @@ export interface Run {
 export type Block =
   | { kind: 'paragraph'; runs: Run[] }
   | { kind: 'heading'; runs: Run[] }
-  | { kind: 'asset'; assetId: string }
+  /** Posts collected before kinds were recorded only have an ID. */
+  | { kind: 'asset'; assetId: string; assetKind?: Asset['kind'] }
   | { kind: 'link'; url: string; label: string }
   /** Something the post refers to but we cannot resolve. */
   | { kind: 'unresolved'; label: string };
+
+/** An image and an attachment can be distinguished even if their IDs match. */
+export function assetReference(asset: Asset): string {
+  return `${asset.kind}:${asset.id}`;
+}
+
+export function findAsset(post: Post, block: Extract<Block, { kind: 'asset' }>): Asset | undefined {
+  return post.assets.find(
+    ({ id, kind }) =>
+      id === block.assetId && (block.assetKind === undefined || kind === block.assetKind),
+  );
+}

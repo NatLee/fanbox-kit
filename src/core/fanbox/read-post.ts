@@ -6,7 +6,7 @@ import {
   plainExtension,
 } from './addresses.ts';
 import { readLegacyHtml, type HtmlNode } from './legacy-html.ts';
-import type { Asset, Block, Post, Run } from './post.ts';
+import { assetReference, type Asset, type Block, type Post, type Run } from './post.ts';
 import { count, fields, records, text, type Fields } from './values.ts';
 
 /** The response does not look like a post at all. */
@@ -71,7 +71,7 @@ function readBody(
   const assets: Asset[] = [];
   const add = (asset: Asset | null, fallback: string) => {
     if (asset) assets.push(asset);
-    blocks.push(asset ? { kind: 'asset', assetId: asset.id } : unresolved(fallback));
+    blocks.push(asset ? assetBlock(asset) : unresolved(fallback));
   };
   for (const image of records(body['images'])) add(readImage(image), 'image');
   for (const file of records(body['files'])) add(readFile(file), 'file');
@@ -81,6 +81,10 @@ function readBody(
     blocks.push({ kind: 'paragraph', runs: line === '' ? [] : [{ text: line }] });
   }
   return { blocks, assets };
+}
+
+function assetBlock(asset: Asset): Block {
+  return { kind: 'asset', assetId: asset.id, assetKind: asset.kind };
 }
 
 function readArticle(body: Fields): { blocks: Block[]; assets: Asset[] } {
@@ -96,8 +100,8 @@ function readArticle(body: Fields): { blocks: Block[]; assets: Asset[] } {
       blocks.push(unresolved(label));
       return;
     }
-    assets.set(asset.id, asset);
-    blocks.push({ kind: 'asset', assetId: asset.id });
+    assets.set(assetReference(asset), asset);
+    blocks.push(assetBlock(asset));
   };
 
   for (const block of records(body['blocks'])) {
@@ -127,7 +131,7 @@ function readArticle(body: Fields): { blocks: Block[]; assets: Asset[] } {
   for (const image of Object.values(images)) keepUnplaced(readImage(fields(image)));
   for (const file of Object.values(files)) keepUnplaced(readFile(fields(file)));
   function keepUnplaced(asset: Asset | null) {
-    if (asset && !assets.has(asset.id)) place(asset, '');
+    if (asset && !assets.has(assetReference(asset))) place(asset, '');
   }
 
   return { blocks, assets: [...assets.values()] };

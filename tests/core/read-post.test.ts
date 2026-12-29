@@ -103,14 +103,14 @@ test('reads an article in the order of its blocks', () => {
         { text: 'link', href: 'https://example.com/x' },
       ],
     },
-    { kind: 'asset', assetId: 'f1' },
-    { kind: 'asset', assetId: 'one' },
+    { kind: 'asset', assetId: 'f1', assetKind: 'file' },
+    { kind: 'asset', assetId: 'one', assetKind: 'image' },
     { kind: 'unresolved', label: 'image vanished' },
     { kind: 'link', url: 'https://vimeo.com/123', label: 'vimeo' },
     { kind: 'link', url: 'https://example.com/page', label: '' },
     { kind: 'link', url: 'https://example.com/?a=1&b=2', label: '' },
     { kind: 'link', url: 'https://www.fanbox.cc/@x/posts/9', label: 'Old' },
-    { kind: 'asset', assetId: 'two' },
+    { kind: 'asset', assetId: 'two', assetKind: 'image' },
   ]);
   assert.deepEqual(post.assets.map((asset) => asset.id), ['f1', 'one', 'two']);
 });
@@ -168,6 +168,21 @@ test('reads an old HTML post without keeping anything executable', () => {
     'https://downloads.fanbox.cc/images/entry/pic.jpg',
     'https://downloads.fanbox.cc/images/entry/other.png',
   ]);
+});
+
+test('a legacy thumbnail can link to another image format, never to an off-site file', () => {
+  const original = 'https://downloads.fanbox.cc/images/entry/source.BMP?size=full';
+  const thumb = 'https://downloads.fanbox.cc/images/entry/w/1200/preview.jpg';
+  const fallback = thumb.replace('/w/1200', '');
+  for (const [href, url] of [
+    [original, original],
+    ['https://elsewhere.example/image.bmp', fallback],
+    ['https://downloads.fanbox.cc/files/entry/brushes.zip', fallback],
+  ] as const) {
+    const tree = element('a', { href }, element('img', { src: thumb }));
+    const post = readPost(postAnswer({ type: 'entry', body: { html: '<a>' } }), () => tree);
+    assert.equal(post.assets[0]?.url, url);
+  }
 });
 
 test('a locked post keeps only its public facts', () => {

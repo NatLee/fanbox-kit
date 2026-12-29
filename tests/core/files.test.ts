@@ -31,6 +31,80 @@ const mixed = {
 };
 const names = (files: { path: string[] }[]) => files.map((item) => item.path.at(-1));
 
+test('file posts keep uploaded archives, image attachments and unknown formats by default', () => {
+  const body = {
+    files: [
+      file('a', 'Bundle', 'ZIP'),
+      file('b', 'Scan', 'png'),
+      file('c', 'Layers', 'psd'),
+      file('d', 'Manual', 'pdf'),
+      file('e', 'Project', 'custom'),
+    ],
+  };
+  const post = { type: 'file', coverImageUrl: '', body };
+  assert.deepEqual(names(plan(post).files), [
+    '001 Bundle.zip', '002 Scan.png', '003 Layers.psd', '004 Manual.pdf', '005 Project.custom',
+  ]);
+  const { files } = plan(post, {
+    filter: { ...NO_FILTER, fileType: { on: true, allowed: ['archive', 'image'] } },
+  });
+  assert.deepEqual(names(files), ['001 Bundle.zip', '002 Scan.png']);
+  assert.deepEqual(plan(post, { contents: { ...usual.contents, attachments: false } }).files, []);
+});
+
+test('an article can repeat a ZIP next to an image with the same ID without losing either', () => {
+  const body = {
+    blocks: [
+      { type: 'p', text: 'Tools' },
+      { type: 'file', fileId: 'one' },
+      { type: 'image', imageId: 'one' },
+      { type: 'file', fileId: 'one' },
+    ],
+    imageMap: { one: image('one') },
+    fileMap: { one: file('one', 'Brush set', 'ZIP') },
+  };
+  const contents = { ...usual.contents, cover: false, body: true, images: 'reduced' as const };
+  const { files } = plan({ body }, { contents });
+  assert.deepEqual(names(files), ['001 Brush set.zip', '002.jpeg', '003 Text.html']);
+  assert.deepEqual(files.slice(0, 2).map((item) => item.assetKey), ['file:one', 'reduced:one']);
+  const html = files.at(-1)?.text?.content ?? '';
+  assert.equal(html.match(/href="\.\/001%20Brush%20set\.zip"/g)?.length, 2);
+  assert.match(html, /<img src="\.\/002\.jpeg" alt="one\.png">/);
+
+  const filtered = plan({ body }, { contents: { ...contents, attachments: false } });
+  assert.equal(filtered.leftOut, 1);
+  assert.match(filtered.files.at(-1)?.text?.content ?? '', /\[File: Brush set\.zip \(not saved\)\]/);
+});
+
+test('an unplaced attachment is kept even when a placed image has its ID', () => {
+  const body = {
+    blocks: [{ type: 'image', imageId: 'one' }],
+    imageMap: { one: image('one') },
+    fileMap: { one: file('one', 'Notes', 'pdf') },
+  };
+  assert.deepEqual(names(plan({ body }).files), ['000.jpeg', '001.png', '002 Notes.pdf']);
+});
+
+test('plain text distinguishes same-ID images and files in a non-article post', () => {
+  const body = { text: 'Tools', images: [image('one')], files: [file('one', 'Tools', 'zip')] };
+  const contents = { ...usual.contents, body: true, textFormat: 'text' as const };
+  const { files } = plan({ body }, { contents });
+  assert.match(files.at(-1)?.text?.content ?? '', /\[Image: 001\.png\]\n\[File: 002 Tools\.zip\]/);
+});
+
+test('posts without ambiguous IDs keep the paths and history keys of older records', () => {
+  const body = { ...mixed.body, images: [image('one'), image('one')], text: 'Tools' };
+  const post = readPost(postAnswer({ body }), noHtml);
+  const previous = {
+    ...post,
+    blocks: post.blocks.map((block) =>
+      block.kind === 'asset' ? { kind: block.kind, assetId: block.assetId } : block,
+    ),
+  };
+  const options = { ...usual, contents: { ...usual.contents, body: true } };
+  assert.deepEqual(planFiles(post, options, new Set()), planFiles(previous, options, new Set()));
+});
+
 test('plans the cover and all files with their paths', () => {
   const { files, leftOut } = plan(mixed);
   assert.equal(leftOut, 0);

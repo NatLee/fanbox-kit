@@ -1,10 +1,10 @@
 import { nestComments, type Comment, type CommentNode } from '../fanbox/comments.ts';
-import type { Asset, Post, Run } from '../fanbox/post.ts';
+import { assetReference, findAsset, type Asset, type Post, type Run } from '../fanbox/post.ts';
 import { formatDate } from '../naming/template.ts';
 import { collectLinks } from './links.ts';
 import type { Words } from './words.ts';
 
-/** Where a file of the post was saved, by asset ID. Missing: not saved. */
+/** Where a file of the post was saved, by asset reference. Missing: not saved. */
 export type SavedPaths = Map<string, string[]>;
 
 export function postAddress(post: Post): string {
@@ -31,10 +31,10 @@ export function bodyAsText(post: Post, saved: SavedPaths, words: Words): string 
       case 'unresolved':
         return `[${words.missing}: ${block.label}]`;
       case 'asset': {
-        const asset = post.assets.find(({ id }) => id === block.assetId);
+        const asset = findAsset(post, block);
         if (!asset) return `[${words.missing}: ${block.assetId}]`;
         const kind = asset.kind === 'image' ? words.image : words.file;
-        const path = saved.get(asset.id);
+        const path = saved.get(assetReference(asset));
         const name = path?.at(-1) ?? assetLabel(asset);
         return path ? `[${kind}: ${name}]` : `[${kind}: ${name} (${words.notSaved})]`;
       }
