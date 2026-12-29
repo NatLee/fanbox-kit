@@ -9,7 +9,8 @@
 - 儲存單篇投稿，或某位創作者、某個標籤、所有贊助中或追蹤中創作者的投稿。
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
-- 略過以前存過的檔案，中斷後可以接續，也可以打包成 ZIP。
+- 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
+- 在 HTML 正文播放已下載的影音。可將已開啟的贊助會員卡逐張預覽、遮名並儲存成 PNG。
 - 繁體中文與英文介面，亮色與暗色主題。
 
 **不能做的事**：不會繞過付費限制。沒有權限的投稿最多只會儲存公開的封面。
@@ -32,7 +33,8 @@
 - Save a single post, or the posts of a creator, a tag, or every creator you support or follow.
 - Choose between images, attachments, cover, text, links and comments.
 - Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
-- Skip files saved before, continue after an interruption, or pack files into ZIP archives.
+- Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
+- Play saved media in the HTML. Preview an open Fan Card, cover your name and save it as a PNG.
 - English and Traditional Chinese, light and dark.
 
 **What it does not do**: It does not get around paid access. Of posts you have no access to, at most the public cover is saved.
@@ -54,6 +56,7 @@
 |---|---|---|
 | `fanbox.cc`、`pximg.net` | 顯示面板、讀取投稿、下載檔案 | Show the panel, read posts, fetch files |
 | `downloads` | 儲存檔案，並在重啟後接續 | Save files and continue after a restart |
+| `contextMenus`、`activeTab` | 在 Fanbox 右鍵選取會員卡後，在本機擷取並裁切可見畫面供預覽 | After a Fanbox context menu selection, capture and crop the visible tab locally for a Fan Card preview |
 | `storage`、`unlimitedStorage` | 保存設定、工作進度與存過的檔案記錄 | Keep settings, progress and the list of saved files |
 | `alarms` | 等待結束後繼續下載 | Go on after a wait |
 | `notifications` | 使用者啟用後，在工作結束或需要處理時通知 | Tell when jobs end or need attention, if switched on |

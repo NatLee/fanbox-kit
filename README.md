@@ -17,7 +17,8 @@ It is an unofficial tool and not affiliated with pixiv. It does not get around p
 - Decide on folders and file names with templates and a live preview.
 - Filter by file type, price, date, post ID, title and attachment name.
 - Skip files saved before, and continue after closing the tab or the browser.
-- Pack files into ZIP archives.
+- Choose one ZIP per batch or separate archives by size. Play local media in saved HTML.
+- Preview a Fan Card, cover your name and save it as a PNG.
 - English and Traditional Chinese, light and dark.
 
 ## Installation
@@ -89,11 +90,28 @@ In **What to save**, choose an image size and enable **Attachments**. Full-size 
 
 Choose images, videos, audio, archives, design files and other formats under **Filters → File type**. If filtering is on, make sure **Archives** is selected and check any attachment name conditions.
 
-**Downloads → Pack files into ZIP archives** controls whether to bundle your selections. You can download the creator’s ZIP files with this option off. With it on, each original ZIP stays intact inside the new archive. Files over the size limit are saved separately.
+**Downloads → Pack files into ZIP archives** controls whether to bundle your selections. You can download the creator’s ZIP files with this option off. With it on, each original ZIP stays intact inside the new archive.
 
-Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
+### Reduce save prompts
+
+Click FanboxKit on the toolbar, open **Downloads** and select **Use one ZIP and number duplicate names**. This button disappears once those options are set. If prompts continue, check whether your browser asks where to save each download. That browser setting applies to all sites.
+
+- **One ZIP per batch** waits for the batch to be ready and uses ZIP64 when needed. Leave space for temporary files and the final ZIP. Files that cannot be packed are downloaded separately. Saving early or retrying may produce another archive.
+- **Separate ZIPs by size** defaults to 1 GiB per archive, adjustable from 0.1 to 3.9 GiB. Each ZIP opens on its own. A file larger than the limit is saved separately.
+
+### Play media in saved HTML
+
+Select **Attachments** and the post text in HTML format. Turn off **Skip files that were saved before** to include previously saved media in a fresh ZIP. Extract all archives into the same folder, preserving paths, then open the HTML. Playback depends on browser codec support. You can also open the file using its link. Media on external sites stays linked.
+
+### Save a Fan Card
+
+Open your [Fan Card](https://fanbox.pixiv.help/hc/en-us/articles/360011708673-What-is-a-Fan-Card) under Supported creators. Use **This page → Save a Fan Card** to select a readable canvas at its original resolution. On desktop you can also right-click the card, choose **Save a visible Fan Card as PNG…** and click or drag around the full card. Drag on the preview to cover private details and choose **Save PNG**.
+
+The right-click selection captures the visible tab locally and crops it before preview. The selection uses the displayed resolution. Save one card at a time.
 
 ### Save a creator’s posts by publication date
+
+Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
 
 1. Open **This page** on a creator page, post list, individual post or tag page. Find **Creator batch** and the creator’s name. On a tag page this includes posts with other tags too.
 2. Pick **All dates**, **Last 30 days** (including today), or enter dates. Both dates count in your device’s time zone. Enter just the start to save posts from that day onward, or just the end to save posts through that day.
@@ -150,7 +168,9 @@ Tested on 28 December 2026 with Chrome 159 on Windows, **without signing in**, o
 
 On 29 December 2026, a signed-out test in Chromium 151 on Windows selected one day for a creator. The extension read 2 of 35 list pages, including the page with a pinned post, and found 2 matching posts with 4 files ready. The live test stopped before downloading.
 
-**Not tested in a real browser**: anything that requires signing in, supported and followed creators, all posts of a creator, comments, continuing after a restart, the daily limit, Firefox on desktop and Android, macOS and Linux. These parts are covered by automated tests with a simulated browser and a simulated Fanbox only. The full list is in [docs/manual-test.md](docs/manual-test.md) (Chinese).
+On the same day, Chromium 151 with local test data verified one ZIP64 containing an attachment over 4 GiB, separate ZIPs, saving again after cancellation, WAV and WebM playback, and preview, masking and PNG export of a sample Fan Card. Native context menu permissions and real Fan Cards remain unverified.
+
+**Not tested in a real browser**: anything that requires signing in, supported and followed creators, all posts of a creator, comments, continuing after a restart, the daily limit, Firefox on desktop and Android, macOS and Linux. The full list is in [docs/manual-test.md](docs/manual-test.md) (Chinese).
 
 ### Known limits
 

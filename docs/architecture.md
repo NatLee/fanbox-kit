@@ -62,10 +62,12 @@
 **換頁偵測**：每 500 毫秒比對一次網址。替代方案是 `webNavigation`（需要額外權限）或在網頁環境攔截函式（會碰到原網頁），都捨棄。
 
 **權限**
-- `storage`、`unlimitedStorage`（避免資料庫被清除）、`downloads`、`alarms`、`notifications`，Chrome 另加 `offscreen`。
+- `storage`、`unlimitedStorage`（避免資料庫被清除）、`downloads`、`alarms`、`notifications`、`contextMenus`、`activeTab`，Chrome 另加 `offscreen`。
 - 主機：`*.fanbox.cc` 與 `*.pximg.net`。
 - 權限隨里程碑加入，用到才宣告。
 - `notifications` 不做成選用權限，因為內容指令碼無法要求權限，還得另做一頁。通知功能預設關閉。
+
+**會員卡**：依使用者要求，儲存已顯示的實際卡片。可讀的 canvas 直接輸出原始解析度。其他卡面用 Fanbox 限定的右鍵選單，使用 `contextMenus` 與 `activeTab` 取得使用者臨時授權。只有使用者選定範圍後才讀取目前分頁的可見畫面，確認仍在原分頁並在後台裁切，只將裁切後的圖交給預覽。無須全站存取權、額外的 Fanbox 請求或帳號資料。PNG 由使用者確認後在本機匯出，不寫入下載歷史。
 
 **無痕視窗**：偵測到時先提示可能失敗。Firefox 的下載會標明為隱私模式。
 
