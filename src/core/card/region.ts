@@ -10,6 +10,28 @@ export interface Frame extends Box {
   viewportHeight: number;
 }
 
+/** The panel can only copy the front canvas. A menu crop includes all visible layers. */
+export function cardAtPoint(
+  layers: readonly { bounds: Box; canvas: boolean }[],
+  viewport: Box,
+  withMenu: boolean,
+): Box | null {
+  const layer = withMenu
+    ? layers.find(({ canvas, bounds: { width, height } }) =>
+        canvas || (width >= 120 && Math.abs(width / height - 1.6) <= 0.12 &&
+          width < viewport.width && height < viewport.height),
+      )
+    : layers[0];
+  if (!layer || (!withMenu && !layer.canvas)) return null;
+  const { x, y, width, height } = layer.bounds;
+  const frame = {
+    x: x - viewport.x, y: y - viewport.y, width, height,
+    viewportWidth: viewport.width, viewportHeight: viewport.height,
+  };
+  if (!cardPixels(frame, viewport.width, viewport.height)) return null;
+  return { x, y, width, height };
+}
+
 /** Only whole, visible selections are eligible. Zoom can change both pixel ratios. */
 export function cardPixels(frame: Frame, width: number, height: number): Box | null {
   const { x, y, width: w, height: h, viewportWidth, viewportHeight } = frame;

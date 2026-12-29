@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { cardPixels, rectangle, type Box } from '../core/card/region.ts';
+import { cardAtPoint, cardPixels, rectangle, type Box } from '../core/card/region.ts';
 import { formatDate } from '../core/naming/template.ts';
 import type { Translate } from '../locales/index.ts';
 import { cardImage } from '../shared/card-image.ts';
@@ -44,7 +44,10 @@ export function cardPicker(panel: HTMLElement, translate: () => Translate) {
         <div class="card-sheet">
           <div class="between"><h2>{t('card.title')}</h2>{cancel}</div>
           <p role="alert">{t(withMenu ? 'card.error' : 'card.noCanvas')}</p>
-          <button type="button" onClick={finish}>{t('question.cancel')}</button>
+          <div class="buttons">
+            <button type="button" onClick={finish}>{t('question.cancel')}</button>
+            <button type="button" class="primary" onClick={start}>{t('card.pick')}</button>
+          </div>
         </div>, dialog,
       );
       if (!dialog.open) dialog.showModal();
@@ -103,31 +106,37 @@ export function cardPicker(panel: HTMLElement, translate: () => Translate) {
       dialog.close();
       const { x, y } = box;
       const clicked = box.width < 6 && box.height < 6;
-      const below = document.elementsFromPoint(x, y);
-      const canvas = below.find((node) => node instanceof HTMLCanvasElement);
-      if (clicked && canvas && canvas.width > 0 && canvas.height > 0) {
-        // A readable canvas keeps the original resolution, even at a lower display size.
-        try {
-          const copy = document.createElement('canvas');
-          copy.width = canvas.width;
-          copy.height = canvas.height;
-          const ctx = copy.getContext('2d')!;
-          ctx.drawImage(canvas, 0, 0);
-          ctx.getImageData(0, 0, 1, 1);
-          return preview(copy);
-        } catch {
-          // A cross-origin image may make canvas pixels unreadable.
-        }
-      }
-      if (!withMenu) return failure();
+      if (!clicked && !withMenu) return failure();
+      const below = clicked ? document.elementsFromPoint(x, y) : [];
       if (clicked) {
-        const bounds = below.map((node) => node.getBoundingClientRect()).find(
-          (rect) => rect.width >= 120 && Math.abs(rect.width / rect.height - 1.6) <= 0.12 &&
-            rect.width < innerWidth && rect.height < innerHeight,
+        const view = window.visualViewport;
+        const bounds = cardAtPoint(
+          below.map((node) => ({
+            bounds: node.getBoundingClientRect(), canvas: node instanceof HTMLCanvasElement,
+          })),
+          {
+            x: view?.offsetLeft ?? 0, y: view?.offsetTop ?? 0,
+            width: view?.width ?? innerWidth, height: view?.height ?? innerHeight,
+          },
+          withMenu,
         );
         if (!bounds) return failure();
-        box = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+        box = bounds;
       }
+      if (!withMenu) {
+        const canvas = below[0];
+        if (!(canvas instanceof HTMLCanvasElement) || !canvas.width || !canvas.height ||
+          !canvas.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return failure();
+        // A readable canvas keeps the original resolution, even at a lower display size.
+        const copy = document.createElement('canvas');
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        const ctx = copy.getContext('2d')!;
+        ctx.drawImage(canvas, 0, 0);
+        ctx.getImageData(0, 0, 1, 1);
+        return preview(copy);
+      }
+      // Capture the rendered card, including text painted separately from the canvas.
       const frame = { ...box, viewportWidth: innerWidth, viewportHeight: innerHeight };
       if (!cardPixels(frame, innerWidth, innerHeight)) return failure();
       // Let the browser remove the selection overlay before capturing.
