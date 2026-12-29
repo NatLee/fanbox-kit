@@ -1,0 +1,50 @@
+.post-selection {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--small);
+}
+.post-selection strong { color: var(--accent); }
+.post-selection .note { font-size: var(--caption); }
+.post-selection ul {
+  max-height: min(360px, 40dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-block: 1px solid var(--line);
+}
+.post-selection li, .post-selection label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.post-selection li + li { border-top: 1px solid var(--line); }
+.post-selection li:hover { background: var(--surface-sunk); }
+.post-selection label {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 8px 5px;
+  cursor: pointer;
+}
+.post-selection input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.post-selection b {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.post-selection a {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 5px;
+  border-radius: var(--radius-field);
+}
+.post-selection a:hover { background: var(--tint); }

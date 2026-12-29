@@ -1,9 +1,12 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import type { Settings } from '../../shared/settings.ts';
+import { estimateLive, estimateScan, estimateTransfer, REFERENCE_RATE, sampleProgress, type Sample } from './timing.ts';
 import type { TaskState } from '../../core/plan/task.ts';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isExpected,
+  isReadFailure,
   openFiles,
   type FileView,
   type JobView,
@@ -15,6 +18,7 @@ import {
 import type { Actions } from './app.tsx';
 import { ConfirmedButton } from './fields.tsx';
 import { Icon } from './icon.tsx';
+import { PostSelection, type SelectionDrafts } from './post-selection.tsx';
 import {
   byteText,
   clock,
@@ -29,13 +33,15 @@ import {
 
 interface JobCardProps {
   job: JobView;
+  drafts: SelectionDrafts;
+  protection: Settings['protection'] | undefined;
   skipSaved: boolean;
   overview: Overview;
   t: Translate;
   actions: Actions;
 }
 
-export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) {
+export function JobCard({ job, overview, t, actions, skipSaved, protection, drafts }: JobCardProps) {
   const now = Date.now();
   const single = job.scope.kind === 'post';
   const collecting = job.collect === 'collecting';
@@ -51,10 +57,26 @@ export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) 
   const { phase, total, settled, remaining, percent, failed } = jobProgress(job, overview);
   const { found, lists, read } = job.progress;
   const reading = phase === 'reading';
+  const sample = useRef<Sample | null>(null);
+  const running = (phase === 'saving' || phase === 'packing') && !job.counts.retrying;
+  sample.current = running ? sampleProgress(sample.current, remaining, now) : null;
+  const eta = sample.current
+    ? estimateLive(job, sample.current, overview.transferRate ?? 0, protection)
+    : reading ? estimateScan(job, protection?.apiSeconds) : 0;
+  const selectable = !single && (job.collect === 'collected' || job.collect === 'stopped');
+  const summary = (files: ReadyFiles | undefined, count: number) =>
+    files ? (
+      <ScanSummary files={files} total={count} skipSaved={skipSaved || !!job.incremental} t={t}
+        overview={overview} protection={protection} />
+    ) : (
+      <p>{t('job.ready', { count: String(count) })}</p>
+    );
   const showQueue = !single && (waits || collecting) && (!job.queued || found > 0);
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
   const unread = job.collect === 'collected' && job.notes.some((note) => note.code === 'gaveUp');
+  const report = failed > 0 || (job.pause && job.pause.code !== 'user') ||
+    job.notes.some((note) => isReadFailure(note.code));
 
   return (
     <article class="job" data-phase={phase}>
@@ -87,6 +109,12 @@ export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) 
             ) : (
               <progress aria-label={t('phase.reading')} max={found} value={read} />
             ))}
+        </div>
+      )}
+      {eta > 0 && (
+        <div class="time-tip">
+          <Icon name="clock" size={15} />
+          {t(reading ? 'time.reading' : 'time.left', { time: duration(eta, t) })}
         </div>
       )}
       {showQueue && <PostQueue job={job} running={reading} t={t} />}
@@ -145,11 +173,9 @@ export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) 
         </p>
       )}
       {job.counts.handed > 0 && <p class="note">{t('android.unconfirmed')}</p>}
-      {job.ready > 0 && (
-        job.readyFiles
-          ? <ScanSummary files={job.readyFiles} total={job.ready} skipSaved={skipSaved} t={t} />
-          : <p>{t('job.ready', { count: String(job.ready) })}</p>
-      )}
+      {job.ready > 0 && (selectable ? (
+        <PostSelection key={job.ready} job={job} drafts={drafts} actions={actions} summary={summary} t={t} />
+      ) : summary(job.readyFiles, job.ready))}
 
       <div class="buttons job-controls">
         {collecting && (
@@ -164,7 +190,7 @@ export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) 
             {t('job.resume')}
           </button>
         )}
-        {job.ready > 0 && (
+        {job.ready > 0 && !selectable && (
           <button
             type="button"
             class={waits ? '' : 'primary'}
@@ -194,6 +220,12 @@ export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) 
         {unread && (
           <button type="button" onClick={() => actions.resume(job.id)}>
             {t('job.readAgain')}
+          </button>
+        )}
+        {report && (
+          <button type="button" onClick={() => actions.exportFailures(job.id)} title={t('report.help')}>
+            <Icon name="file" size={16} />
+            {t('report.export')}
           </button>
         )}
         {job.counts.failed > 0 && (
@@ -236,13 +268,25 @@ const groupIcon = {
   design: 'naming', other: 'file', cover: 'cover', text: 'post',
 } as const;
 
-function ScanSummary({ files, total, skipSaved, t }: {
+function duration(ms: number, t: Translate) {
+  const seconds = Math.max(1, Math.ceil(ms / 1000));
+  if (seconds < 60) return t('time.seconds', { n: String(seconds) });
+  if (seconds < 3600) return t('time.minutes', { n: String(Math.ceil(seconds / 60)) });
+  return t('time.hours', { n: (seconds / 3600).toFixed(1) });
+}
+
+function ScanSummary({ files, total, skipSaved, t, overview, protection }: {
+  protection: Settings['protection'] | undefined;
+  overview: Overview;
   files: ReadyFiles;
   total: number;
   skipSaved: boolean;
   t: Translate;
 }) {
   const unknown = total - files.known;
+  const rate = overview.transferRate ?? 0;
+  const durationMs = estimateTransfer(files, rate, protection?.downloadSeconds);
+  const quota = overview.dailyLimit;
   return (
     <div class="scan-summary">
       <div class="between">
@@ -264,6 +308,22 @@ function ScanSummary({ files, total, skipSaved, t }: {
         <p class="note">
           {unknown > 0 && t('scan.unknown', { count: String(unknown) })} {skipSaved && t('scan.history')}
         </p>
+      )}
+      {durationMs > 0 && (
+        <div class="time-plan">
+          <div class="time-tip">
+            <Icon name="clock" size={15} />
+            {t('time.estimate', { time: duration(durationMs, t) })}
+          </div>
+          <p class="note">
+            {files.bytes > 0
+              ? t(rate ? 'time.recent' : 'time.reference', { speed: byteText(rate || REFERENCE_RATE) })
+              : t('time.spacing')}
+          </p>
+          {quota !== null && files.bytes > Math.max(0, quota - overview.usedToday) && (
+            <p class="warning">{t('time.quota')}</p>
+          )}
+        </div>
       )}
     </div>
   );

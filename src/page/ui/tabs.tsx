@@ -3,8 +3,7 @@ import { useRef } from 'preact/hooks';
 import { tabAfter } from './focus.ts';
 import { Icon } from './icon.tsx';
 
-/** The three parts of the panel. */
-export const TABS = ['here', 'jobs', 'settings'] as const;
+export const TABS = ['here', 'jobs', 'creators', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 
 interface TabsProps {

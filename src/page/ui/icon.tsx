@@ -8,6 +8,9 @@ const paths = {
   close: 'M6 6l12 12M6 18 18 6',
   post: 'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6m-6 4h4',
   creator: 'M3 7a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18',
+  creators: 'M5 3h14v18l-7-5-7 5z M9 8h6',
+  star: 'M12 3l3 6 6 .8-4.5 4.6 1 6.2-5.5-3-5.5 3 1-6.2L3 9.8 9 9z',
+  bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
   tag: 'M10 4 6 20m12-16-4 16M4 9h17M3 15h17',
   supporting: 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z',
   following:

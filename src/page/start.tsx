@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { isCardPage } from '../core/card/batch.ts';
 import type { Post } from '../core/fanbox/post.ts';
 import { readPlace, samePlace, type Place } from '../core/route/place.ts';
 import { extensionAlive } from '../shared/browser.ts';
@@ -9,7 +10,9 @@ import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
 import { cardPicker } from './card.tsx';
 import { collectJob } from './collect.ts';
+import { failureFile } from './failure-file.ts';
 import { findFirstPost } from './first-post.ts';
+import { offerFile } from './history-file.ts';
 import { editSettings } from './settings-editor.ts';
 import { App, type Actions, type OpenQuestion } from './ui/app.tsx';
 import { createIsland } from './ui/island.ts';
@@ -49,7 +52,7 @@ export function startPage(): void {
     const { settings, round, results, t } = editor.snapshot();
     const onThisPage = place.kind === 'post' && known?.id === place.postId;
     const state = { place, open, tab, overview, abilities, settings, round, creatorRun };
-    const view = { ...state, results, problem, question, starting };
+    const view = { ...state, results, problem, question, starting, cardPage: isCardPage(location.href) };
     render(
       <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
       island.root,
@@ -158,7 +161,7 @@ export function startPage(): void {
         if (answer.kind === 'opened') {
           if (target.scope.kind === 'creator') creatorRun++;
           collect(answer.jobId);
-        } else problem = editor.t('job.alreadyRunning');
+        } else if (answer.kind === 'alreadyRunning') problem = editor.t('job.alreadyRunning');
         goTo('jobs');
       });
     } finally {
@@ -168,7 +171,11 @@ export function startPage(): void {
   };
 
   const editor = editSettings(island.root, askWorker, draw, act, showError);
-  const pickCard = cardPicker(island.root, () => editor.t);
+  const pickCard = cardPicker(
+    island.root,
+    () => editor.t,
+    () => (editor.snapshot().settings?.protection.apiSeconds ?? 3) * 1_000,
+  );
 
   const actions: Actions = {
     toggle() {
@@ -193,6 +200,9 @@ export function startPage(): void {
     },
     show: goTo,
     pickCard: () => pickCard(false),
+    pickCards: () => pickCard('batch'),
+    editCreator: (creatorId, operation) =>
+      void act(() => askWorker('creators.edit', { creatorId, operation })),
     firstPost: (creatorId, signal) => findFirstPost(line, creatorId, signal),
     save(target) {
       if (target.scope.kind === 'following') {
@@ -216,9 +226,17 @@ export function startPage(): void {
       }),
     pauseReading: (jobId) => void act(() => askWorker('job.pauseReading', { jobId })),
     stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
-    start: (jobId) => void act(() => askWorker('job.start', { jobId })),
+    readyPosts: (jobId) => askWorker('job.posts', { jobId }),
+    start: (jobId, postIds) =>
+      void act(() => askWorker('job.start', { jobId, ...(postIds && { postIds }) })),
     stop: (jobId) => void act(() => askWorker('job.stop', { jobId })),
     retry: (jobId) => void act(() => askWorker('job.retry', { jobId })),
+    exportFailures: (jobId) =>
+      void act(async () => {
+        const rows = await askWorker('job.failures', { jobId });
+        if (!rows.length) problem = editor.t('report.empty');
+        else offerFile(failureFile(rows, editor.t), `fanboxkit-failures-${jobId}.json`);
+      }),
     dismiss: (jobId) => void act(() => askWorker('job.dismiss', { jobId })),
     openSavingTab: () => void act(() => askWorker('saving.open', null)),
     pauseSaving: () => void act(() => askWorker('saving.pause', null)),
@@ -258,7 +276,7 @@ export function startPage(): void {
         return null;
       },
       async 'post.save'() {
-        if (place.kind === 'post') void openJob({ scope: place }, 'ask');
+        if (place.kind === 'post') void openJob({ scope: place, quick: true }, 'ask');
         else if (!open) actions.toggle();
         return null;
       },

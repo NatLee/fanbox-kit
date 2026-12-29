@@ -1,19 +1,21 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Post } from '../../core/fanbox/post.ts';
 import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
 import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../shared/jobs.ts';
-import type { Abilities } from '../../shared/messages.ts';
+import type { Abilities, ReadyPost } from '../../shared/messages.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
 import type { FirstPost } from '../first-post.ts';
 import type { SettingsActions } from '../settings-editor.ts';
 import { Artist, SpeedLines } from './art.tsx';
+import { CreatorLibrary } from './creators.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
 import { FirstPostDate } from './first-post-date.tsx';
 import { Brand, Icon } from './icon.tsx';
 import { JobCard } from './job-card.tsx';
+import type { SelectionDrafts } from './post-selection.tsx';
 import { SettingsSection, type GroupProps } from './settings-section.tsx';
 import { StatusSection } from './status-section.tsx';
 import { Part, Tabs, type Tab } from './tabs.tsx';
@@ -39,6 +41,8 @@ export interface Actions extends SettingsActions {
   toggle(): void;
   show(tab: Tab): void;
   pickCard(): void;
+  pickCards(): void;
+  editCreator(creatorId: string, operation: 'pin' | 'unpin' | 'remove'): void;
   firstPost(creatorId: string, signal: AbortSignal): Promise<FirstPost>;
   save(target: JobTarget): void;
   /** Answers the open question. Null means no. */
@@ -46,9 +50,11 @@ export interface Actions extends SettingsActions {
   resume(jobId: number): void;
   pauseReading(jobId: number): void;
   stopReading(jobId: number): void;
-  start(jobId: number): void;
+  readyPosts(jobId: number): Promise<ReadyPost[]>;
+  start(jobId: number, postIds?: string[]): void;
   stop(jobId: number): void;
   retry(jobId: number): void;
+  exportFailures(jobId: number): void;
   dismiss(jobId: number): void;
   openSavingTab(): void;
   pauseSaving(): void;
@@ -59,6 +65,7 @@ export interface Actions extends SettingsActions {
 
 export interface AppProps {
   place: Place;
+  cardPage?: boolean;
   open: boolean;
   tab: Tab;
   overview: Overview | null;
@@ -79,8 +86,17 @@ export interface AppProps {
 
 export function App(props: AppProps) {
   const { place, open, overview, starting, problem, t, actions } = props;
+  const [drafts] = useState<SelectionDrafts>(() => new Map());
+  useEffect(() => {
+    if (!overview || !drafts.size) return;
+    for (const [id, draft] of drafts) {
+      const job = overview.jobs.find((row) => row.id === id);
+      if (!job || job.ready !== draft.count ||
+          (job.collect !== 'collected' && job.collect !== 'stopped')) drafts.delete(id);
+    }
+  }, [overview, drafts]);
   const progress = starting ? t('queue.starting') : summarize(overview, Date.now(), t);
-  if (open) return <Drawer {...props} progress={progress} />;
+  if (open) return <Drawer {...props} progress={progress} drafts={drafts} />;
 
   const label = (problem && t('summary.attention')) || progress || placeLabel(place, t);
   return (
@@ -100,7 +116,7 @@ export function App(props: AppProps) {
   );
 }
 
-function Drawer(props: AppProps & { progress: string | null }) {
+function Drawer(props: AppProps & { progress: string | null; drafts: SelectionDrafts }) {
   const { tab, overview, settings, problem, progress, t, actions } = props;
   const jobs = queueOrder(overview?.jobs ?? []);
   const queued = jobs.filter((job) => job.queued).length;
@@ -117,6 +133,7 @@ function Drawer(props: AppProps & { progress: string | null }) {
   const names = {
     here: t('panel.here'),
     jobs: t('panel.jobs'),
+    creators: t('library.tab'),
     settings: t('settings.title'),
   };
   return (
@@ -198,11 +215,16 @@ function Drawer(props: AppProps & { progress: string | null }) {
             jobs.map((job) => (
               <JobCard
                 key={job.id}
+                drafts={props.drafts}
                 {...{ job, overview, t, actions }}
                 skipSaved={settings?.saving.skipSaved ?? false}
+                protection={settings?.protection}
               />
             ))}
         </section>
+      </Part>
+      <Part tab="creators" current={tab}>
+        <CreatorLibrary {...props} />
       </Part>
       <Part tab="settings" current={tab}>
         {settings && overview && (
@@ -267,14 +289,20 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
       </ul>
       {question && <StartQuestion question={question} t={t} actions={actions} />}
       {['home', 'supporting', 'creator', 'elsewhere'].includes(place.kind) && (
-        <details class="cards">
+        <details key={String(props.cardPage)} class="cards" open={props.cardPage}>
           <summary><Icon name="cover" />{t('card.title')}</summary>
           <p class="note">
-            {t(overview?.platform === 'firefox-android' ? 'card.mobile' : 'card.hint')}
+            {props.cardPage ? t('card.batchHint')
+              : t(overview?.platform === 'firefox-android' ? 'card.mobile' : 'card.hint')}
           </p>
           <div class="buttons">
+            {props.cardPage && (
+              <button type="button" class="primary batch-cards" onClick={actions.pickCards}>
+                <Icon name="archive" size={16} />{t('card.batch')}
+              </button>
+            )}
             <button type="button" class="action" onClick={actions.pickCard}>{t('card.pick')}</button>
-            {place.kind !== 'supporting' && (
+            {!props.cardPage && (
               <a href="https://www.fanbox.cc/creators/supporting" target="_blank" rel="noopener">
                 {t('card.open')}
               </a>
@@ -435,6 +463,16 @@ function ScopeRow(props: {
         <Icon name={scope.kind} size={20} />
       </span>
       <h3>{scopeLabel(scope, t)}</h3>
+      {scope.kind === 'post' && !props.autoStart && (
+        <button
+          type="button"
+          class="quick-post primary"
+          disabled={starting}
+          onClick={() => actions.save({ scope, quick: true })}
+        >
+          <Icon name="bolt" size={16} />{t('post.quick')}
+        </button>
+      )}
       <button
         type="button"
         class="action"

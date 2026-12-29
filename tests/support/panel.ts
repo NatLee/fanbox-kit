@@ -70,6 +70,8 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
   };
   const names = [
     'pickCard',
+    'pickCards',
+    'editCreator',
     'save',
     'answer',
     'resume',
@@ -78,6 +80,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     'start',
     'stop',
     'retry',
+    'exportFailures',
     'dismiss',
     'openSavingTab',
     'pauseSaving',
@@ -102,6 +105,7 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     },
     show: (tab) => update({ tab }),
     firstPost: async () => ({ kind: 'empty' }),
+    readyPosts: async () => [],
     changeSettings: (settings) => update({ settings }),
   };
 

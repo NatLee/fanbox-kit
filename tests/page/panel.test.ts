@@ -159,6 +159,63 @@ test('review submits only the local request and displays known sizes before savi
   assert.equal(props.settings?.saving.singleZip, true);
 });
 
+test('post selection spans pages and collapsed rows still affect the save request', async () => {
+  const job = busyJob({
+    counts: NO_COUNTS, collect: 'stopped', files: [], pause: null, ready: 12,
+    readyFiles: { known: 1, bytes: 1048576, groups: { image: 10, archive: 2 } },
+  });
+  const overview = makeOverview({ jobs: [job] });
+  const { props, button, visible, text, update, field } = openPanel({ tab: 'jobs', overview });
+  const saved: (string[] | undefined)[] = [];
+  props.actions.start = (id, ids) => {
+    assert.equal(id, job.id);
+    saved.push(ids);
+  };
+  props.actions.readyPosts = async () => Array.from({ length: 11 }, (_, i) => ({
+    postId: String(100 + i), creatorId: 'mira', title: `Post ${100 + i}`,
+    publishedAt: '2026-02-27T12:00:00Z',
+    count: i === 10 ? 2 : 1,
+    files: i === 10
+      ? { known: 1, bytes: 1048576, groups: { archive: 2 } }
+      : { known: 0, bytes: 0, groups: { image: 1 } },
+  }));
+  button(en('pick.choose')).fire('click');
+  await redrawn();
+  assert.ok(text().includes(en('pick.selected', { count: '11', total: '11' })));
+  assert.ok(text().includes('Post 100'));
+  assert.ok(!text().includes('Post 110'));
+  assert.ok(visible((node) => node.get('href') === 'https://www.fanbox.cc/@mira/posts/100').length);
+  button(en('pick.none')).fire('click');
+  await redrawn();
+  assert.ok(button(en('pick.save', { count: '0' })).get('disabled') !== null);
+  field('Post 100').fire('change');
+  await redrawn();
+  assert.ok(!text().includes(en('scan.known', { size: '1.0 MiB' })));
+  button(en('pick.next')).fire('click');
+  await redrawn();
+  field('Post 110').fire('change');
+  await redrawn();
+  assert.ok(text().includes(en('scan.known', { size: '1.0 MiB' })));
+  assert.ok(text().includes(en('scan.unknown', { count: '2' })));
+  button(en('pick.invert')).fire('click');
+  await redrawn();
+  assert.ok(text().includes(en('pick.selected', { count: '9', total: '11' })));
+  button(en('pick.invert')).fire('click');
+  await redrawn();
+  button(en('pick.collapse')).fire('click');
+  await redrawn();
+  update({ open: false });
+  update({ open: true, overview: structuredClone(overview) });
+  assert.ok(text().includes(en('pick.selected', { count: '2', total: '11' })));
+  button(en('pick.save', { count: '3' })).fire('click');
+  assert.deepEqual(saved, [['100', '110']]);
+  button(en('pick.choose')).fire('click');
+  await redrawn();
+  button(en('pick.all')).fire('click');
+  await redrawn();
+  assert.ok(button(en('pick.save', { count: '12' })));
+});
+
 test('the one-ZIP shortcut keeps safeguards and closes the split size control', async () => {
   const { props, button, text } = openPanel({ tab: 'settings' });
   const before = props.settings!;
@@ -209,13 +266,13 @@ test('the arrow keys move between the parts, which keep what was typed', async (
   assert.equal(root.ownerDocument.activeElement, tabs[1]);
   tabs[1]!.fire('keydown', { key: 'End' });
   assert.deepEqual(shown(), ['part-settings']);
-  tabs[2]!.fire('keydown', { key: 'ArrowRight' });
+  tabs[3]!.fire('keydown', { key: 'ArrowRight' });
   assert.deepEqual(shown(), ['part-here']);
   tabs[0]!.fire('keydown', { key: 'x' });
   assert.equal(props.tab, 'here');
   assert.deepEqual(
     tabs.map((tab) => tab.get('tabindex')),
-    ['0', '-1', '-1'],
+    ['0', '-1', '-1', '-1'],
   );
   assert.ok(root.textContent.includes(en('naming.notStored')));
 });
