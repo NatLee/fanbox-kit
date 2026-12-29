@@ -71,7 +71,9 @@ export function settingsGroups(props: GroupProps) {
     {
       icon: 'jobs',
       label: t('settings.saving'),
-      summary: t(usesZip(settings, overview.platform) ? 'saving.zip' : 'saving.individual'),
+      summary: t(!usesZip(settings, overview.platform)
+        ? 'saving.individual'
+        : saving.singleZip ? 'saving.singleZip' : 'saving.splitZip'),
       fields: <SavingFields {...props} />,
     },
     {

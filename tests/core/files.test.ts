@@ -52,6 +52,18 @@ test('file posts keep uploaded archives, image attachments and unknown formats b
   assert.deepEqual(plan(post, { contents: { ...usual.contents, attachments: false } }).files, []);
 });
 
+test('a post with just media gets a playable HTML page only for selected files', () => {
+  const contents = { ...usual.contents, body: true, cover: false };
+  const post = { type: 'file', body: { files: [file('track', 'Listen', 'mp3')] } };
+  const saved = plan(post, { contents }).files;
+  assert.deepEqual(names(saved), ['001 Listen.mp3', '002 Text.html']);
+  assert.match(saved[1]!.text!.content, /<audio /);
+  assert.deepEqual(plan(post, { contents: { ...contents, attachments: false } }).files, []);
+  assert.deepEqual(names(plan(post, { contents: { ...contents, textFormat: 'text' } }).files), [
+    '001 Listen.mp3',
+  ]);
+});
+
 test('an article can repeat a ZIP next to an image with the same ID without losing either', () => {
   const body = {
     blocks: [

@@ -34,14 +34,24 @@ export function SavingFields({ settings, overview, abilities, t, onChange }: Gro
         checked={usesZip(settings, platform)}
         onChange={(zip) => change({ zip })}
       >
-        <NumberField
-          label={t('saving.zipGibibytes')}
-          value={saving.zipGibibytes}
-          least={LEAST_ZIP_GIB}
-          most={MOST_ZIP_GIB}
-          t={t}
-          onChange={(zipGibibytes) => change({ zipGibibytes })}
+        <Choice
+          label={t('saving.zipMode')}
+          value={saving.singleZip ? 'single' : 'split'}
+          options={[['single', t('saving.singleZip')], ['split', t('saving.splitZip')]]}
+          onChange={(mode) => change({ singleZip: mode === 'single' })}
         />
+        {saving.singleZip ? (
+          <p class="note">{t('saving.singleHelp')}</p>
+        ) : (
+          <NumberField
+            label={t('saving.zipGibibytes')}
+            value={saving.zipGibibytes}
+            least={LEAST_ZIP_GIB}
+            most={MOST_ZIP_GIB}
+            t={t}
+            onChange={(zipGibibytes) => change({ zipGibibytes })}
+          />
+        )}
         <p class="note">{t('saving.zipHelp')}</p>
       </Condition>
       {platform !== 'firefox-android' && (
@@ -56,6 +66,20 @@ export function SavingFields({ settings, overview, abilities, t, onChange }: Gro
       )}
       {saving.conflict === 'ask' && platform === 'firefox' && (
         <p class="note">{t('conflict.askFirefox')}</p>
+      )}
+      {platform !== 'firefox-android' && (
+        <div class="save-shortcut">
+          <p class="note">{t('saving.fewerPromptsHelp')}</p>
+          {(!usesZip(settings, platform) || !saving.singleZip || saving.conflict !== 'rename') && (
+            <button
+              type="button"
+              class="action"
+              onClick={() => change({ zip: true, singleZip: true, conflict: 'rename' })}
+            >
+              {t('saving.fewerPrompts')}
+            </button>
+          )}
+        </div>
       )}
       {abilities?.notifications && (
         <Toggle

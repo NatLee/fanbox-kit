@@ -1,5 +1,5 @@
 import { fingerprint } from '../document/fingerprint.ts';
-import { bodyAsHtml, commentsAsHtml } from '../document/html.ts';
+import { bodyAsHtml, commentsAsHtml, mediaPlayerFor } from '../document/html.ts';
 import { collectLinks } from '../document/links.ts';
 import { bodyAsText, commentsAsText, linksAsText, type SavedPaths } from '../document/plain.ts';
 import type { Words } from '../document/words.ts';
@@ -104,8 +104,14 @@ export function chooseFiles(post: Post, { contents, filter }: Selection): Choice
     const assetKey = `${text}:${post.id}:${extension}:${fingerprint(JSON.stringify(source))}`;
     add({ assetKey, kind: 'text', index: post.assets.length + place, text, extension });
   };
-  if (contents.body && post.blocks.some(saysSomething)) {
-    addText('body', 1, [post.title, bodyForHistory(post)], extension);
+  const playable = contents.textFormat === 'html' && files.some(
+    (file) => file.kind === 'file' && mediaPlayerFor(file.extension) !== null,
+  );
+  if (contents.body && (playable || post.blocks.some(saysSomething))) {
+    const identity = [post.title, bodyForHistory(post)];
+    // A previously saved text with plain links is different from a page with players.
+    if (playable) identity.push('media');
+    addText('body', 1, identity, extension);
   }
   const links = contents.links ? collectLinks(post.blocks) : [];
   if (links.length > 0) addText('links', 2, links, 'txt');

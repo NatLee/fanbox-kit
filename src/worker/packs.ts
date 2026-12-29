@@ -18,7 +18,8 @@ export async function placeInPack(tables: Tables, task: Task): Promise<Task> {
   }
   const bytes = entryBytes(task.path, task.received);
   let pack = await openPack(tables, task.jobId);
-  if (pack && (pack.bytes + bytes > job.packing.limit || pack.count >= MOST_ENTRIES)) {
+  const split = job.packing.limit !== Number.MAX_SAFE_INTEGER;
+  if (pack && split && (pack.bytes + bytes > job.packing.limit || pack.count >= MOST_ENTRIES)) {
     await seal(tables, pack);
     pack = undefined;
   }

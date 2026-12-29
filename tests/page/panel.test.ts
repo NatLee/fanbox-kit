@@ -114,6 +114,18 @@ for (const platform of PLATFORMS) {
   });
 }
 
+test('the one-ZIP shortcut keeps safeguards and closes the split size control', async () => {
+  const { props, button, text } = openPanel({ tab: 'settings' });
+  const before = props.settings!;
+  button(en('saving.fewerPrompts')).fire('click');
+  await redrawn();
+  assert.deepEqual(props.settings, {
+    ...before, saving: { ...before.saving, zip: true, singleZip: true, conflict: 'rename' },
+  });
+  assert.ok(text().includes(en('saving.singleHelp')));
+  assert.ok(!text().includes(en('saving.zipGibibytes')));
+});
+
 test('what a platform cannot do is not offered, its limits are explained', () => {
   const abilities = { notifications: false, shortcuts: null };
   const overview = makeOverview({ platform: 'firefox-android' });

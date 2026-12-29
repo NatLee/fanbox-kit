@@ -672,6 +672,8 @@ summary:has(.setting-value)::after { margin-left: 1px; }
 .group { gap: var(--gap); padding: 14px 16px 17px; border-top: 1px solid var(--line); }
 .group h3 { font-size: var(--body); }
 .attachment-help { margin-top: -8px; max-width: 65ch; }
+.save-shortcut { background: var(--surface-sunk); border-radius: 12px; padding: 13px; }
+.save-shortcut button { margin-top: 10px; }
 
 .condition, .field { display: grid; gap: 6px; min-width: 0; }
 .field > span:first-child { font-size: var(--small); font-weight: 600; }

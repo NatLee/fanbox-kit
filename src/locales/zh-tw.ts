@@ -150,6 +150,12 @@ export const zhTw: Catalog = {
   'saving.continue': '繼續下載',
   'saving.skipSaved': '略過以前存過的檔案',
   'saving.zip': '打包成 ZIP',
+  'saving.zipMode': '封裝方式',
+  'saving.singleZip': '合成一個 ZIP',
+  'saving.splitZip': '依大小分成獨立 ZIP',
+  'saving.singleHelp': '等這批檔案備齊才存檔，大型 ZIP 自動採用 ZIP64。請預留暫存和輸出所需的磁碟空間。提早儲存或重試可能另成一包。',
+  'saving.fewerPrompts': '套用單一 ZIP 與同名自動編號',
+  'saving.fewerPromptsHelp': '想少按幾次儲存，請選單一 ZIP 並讓同名檔案自動編號。如果仍出現視窗，請檢查瀏覽器下載設定中的「下載前詢問儲存位置」。',
   'saving.zipGibibytes': '每包最大 GiB（0.1 到 3.9）',
   'saving.zipHelp':
     '過大或無法打包的檔案會個別儲存。ZIP 存檔之前，其中的檔案會暫時占用瀏覽器的儲存空間。',

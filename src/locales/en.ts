@@ -150,6 +150,12 @@ export const en = {
   'saving.continue': 'Resume downloads',
   'saving.skipSaved': 'Skip files that were saved before',
   'saving.zip': 'Pack files into ZIP archives',
+  'saving.zipMode': 'Archive format',
+  'saving.singleZip': 'One ZIP per batch',
+  'saving.splitZip': 'Separate ZIPs by size',
+  'saving.singleHelp': 'Save when the batch is ready. Large archives use ZIP64. Allow disk space for temporary files and the finished ZIP. Saving early or retrying may create another ZIP.',
+  'saving.fewerPrompts': 'Use one ZIP and number duplicate names',
+  'saving.fewerPromptsHelp': 'For fewer prompts, use one ZIP and number duplicate names automatically. If prompts continue, check whether the browser asks where to save each download.',
   'saving.zipGibibytes': 'Largest archive in GiB (0.1 to 3.9)',
   'saving.zipHelp':
     'Files that are too large or cannot be packed are saved by themselves. Until an archive is saved, its files take up space in the browser.',

@@ -40,6 +40,7 @@ test('valid settings come back unchanged', () => {
       conflict: 'overwrite',
       dailyLimit: { on: false, gibibytes: 2.5 },
       zip: true,
+      singleZip: true,
       zipGibibytes: 2,
     },
     protection: { apiSeconds: 5, downloadSeconds: 0.5 },
@@ -144,7 +145,10 @@ test('a damaged daily limit falls back to protection', () => {
   assert.equal(limit({ on: true, gibibytes: 1e9 }).dailyLimit, 10_000 * 1024 ** 3);
 });
 
-test('archives are usual on Android only, and stay below four gibibytes', () => {
+test('ZIP defaults to Android only, retaining existing size limits unless single ZIP is chosen', () => {
+  assert.equal(readSettings({ saving: { zip: true, zipGibibytes: 2 } }).saving.singleZip, false);
+  assert.equal(readSettings({ saving: { singleZip: 'true' } }).saving.singleZip, false);
+  assert.equal(readSettings({ saving: { singleZip: true } }).saving.singleZip, true);
   assert.equal(usesZip(DEFAULT_SETTINGS, 'firefox-android'), true);
   assert.equal(usesZip(DEFAULT_SETTINGS, 'chrome'), false);
   const size = (zipGibibytes: unknown) => readSettings({ saving: { zipGibibytes } }).saving;

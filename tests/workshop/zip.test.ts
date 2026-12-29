@@ -335,6 +335,18 @@ for (const platform of PLATFORMS) {
     assert.deepEqual(history.find((entry) => entry.assetKey === 'image:p1'), first);
   });
 
+  test(`${platform}: single ZIP ignores the previous split size and saves just once`, async () => {
+    setUp(platform);
+    useZip({ singleZip: true, zipGibibytes: 1_300 / 1024 ** 3 });
+    await save(17);
+    await finish();
+    assert.equal(archives().length, 1);
+    assert.equal(singles().length, 0);
+    assertPictures(17);
+    assert.equal(requests.length, 17);
+    assertLimits();
+  });
+
   test(`${platform}: large jobs are split, and no file is lost`, async () => {
     setUp(platform);
     useZip({ zipGibibytes: 1_300 / 1024 ** 3 });

@@ -86,9 +86,10 @@ export function workerDuties(
   const arrange = async (current: Settings): Promise<QueueOptions> => {
     const { platform } = await equipment();
     const { saving, naming } = current;
+    const limit = saving.singleZip ? Number.MAX_SAFE_INTEGER : saving.zipGibibytes * 1024 ** 3;
     return {
       skipSaved: saving.skipSaved,
-      packLimit: usesZip(current, platform) ? saving.zipGibibytes * 1024 ** 3 : null,
+      packLimit: usesZip(current, platform) ? limit : null,
       naming: parseNaming(naming),
       layout: layoutFor(current, platform),
       words: words(current),

@@ -10,13 +10,17 @@ import type { Words } from './words.ts';
  * markup comes from the constants below, everything else passes `escape`, and a
  * policy forbids scripts and frames in case we ever miss something.
  */
-const POLICY = "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
+const POLICY =
+  "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; " +
+  "base-uri 'none'; media-src file:";
 
 const STYLE = `
 :root { color-scheme: light dark; }
 body { max-width: 46em; margin: 2em auto; padding: 0 1em; font: 1rem/1.7 system-ui, sans-serif; }
 body, a { overflow-wrap: anywhere; }
 img { max-width: 100%; height: auto; }
+audio, video { display: block; width: 100%; margin-top: 0.75em; }
+video { max-height: 80vh; }
 header { border-bottom: 1px solid #8886; }
 p { min-height: 1.7em; margin: 0; }
 ul { padding-left: 1.5em; list-style: none; }
@@ -24,7 +28,14 @@ li { margin: 1em 0; }
 small { opacity: 0.75; }
 `;
 
-/** `path` is where the page itself is saved, for the way to its images. */
+/** Only common browser formats get a player. The file link remains available for other codecs. */
+export function mediaPlayerFor(extension: string): 'audio' | 'video' | null {
+  if (/^(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(extension)) return 'audio';
+  if (/^(mp4|m4v|webm|ogv)$/i.test(extension)) return 'video';
+  return null;
+}
+
+/** `path` is where the page itself is saved, for the way to its images and files. */
 export function bodyAsHtml(
   post: Post,
   saved: SavedPaths,
@@ -98,9 +109,14 @@ function blockHtml(
         return `<p>[${kind}: ${label} (${escape(words.notSaved)})]</p>`;
       }
       const address = escape(relativeAddress(path, target));
-      return asset.kind === 'image'
-        ? `<p><a href="${address}"><img src="${address}" alt="${label}"></a></p>`
-        : `<p><a href="${address}">${label}</a></p>`;
+      if (asset.kind === 'image') {
+        return `<p><a href="${address}"><img src="${address}" alt="${label}"></a></p>`;
+      }
+      const tag = mediaPlayerFor(asset.extension);
+      const player = tag
+        ? `<${tag} controls preload="none" src="${address}" aria-label="${label}"></${tag}>`
+        : '';
+      return `<p>${player}<a href="${address}">${label}</a></p>`;
     }
   }
 }

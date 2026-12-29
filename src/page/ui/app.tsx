@@ -252,7 +252,7 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
         >
           <span>
             <Icon name={zip ? 'archive' : 'creator'} size={16} />
-            {t(zip ? 'saving.zip' : 'saving.individual')}
+            {t(!zip ? 'saving.individual' : settings.saving.singleZip ? 'saving.singleZip' : 'saving.splitZip')}
           </span>
           {settings.saving.skipSaved && (
             <span>

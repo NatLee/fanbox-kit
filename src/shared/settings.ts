@@ -22,6 +22,8 @@ export interface Settings {
     dailyLimit: { on: boolean; gibibytes: number };
     /** Null: as it suits the platform. */
     zip: boolean | null;
+    /** Keep this batch together, switching to ZIP64 if necessary. */
+    singleZip: boolean;
     zipGibibytes: number;
   };
   /** Waits between requests, in seconds. */
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
     conflict: 'rename',
     dailyLimit: { on: true, gibibytes: USUAL_DAILY_GIB },
     zip: null,
+    singleZip: false,
     zipGibibytes: 1,
   },
   protection: { apiSeconds: API_SECONDS.usual, downloadSeconds: DOWNLOAD_SECONDS.usual },
@@ -203,6 +206,7 @@ export function readSettings(stored: unknown): Settings {
             : Math.min(Math.max(gibibytes, LEAST_DAILY_GIB), MOST_DAILY_GIB),
       },
       zip: typeof saving?.['zip'] === 'boolean' ? saving['zip'] : null,
+      singleZip: saving?.['singleZip'] === true,
       zipGibibytes: Math.min(
         Math.max(count(saving?.['zipGibibytes']) ?? usual.saving.zipGibibytes, LEAST_ZIP_GIB),
         MOST_ZIP_GIB,

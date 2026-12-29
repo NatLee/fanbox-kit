@@ -108,6 +108,77 @@ test('HTML keeps paragraphs, headings, bold, links and the place of files', () =
   assert.match(html, /<meta charset="utf-8">/);
 });
 
+test('local media keeps a separate file link and uses the same escaped relative path', () => {
+  const media = post({
+    blocks: [
+      { kind: 'asset', assetId: 'voice' },
+      { kind: 'asset', assetId: 'film' },
+    ],
+    assets: [
+      asset('voice', 'file', 'A & "B"', 'mp3'),
+      asset('film', 'file', 'Film', 'MP4'),
+    ],
+  });
+  const paths = new Map([
+    ['file:voice', ['Mira', '音', "a'b #1%.mp3"]],
+    ['file:film', ['Mira', 'Harbour', '002 Film.mp4']],
+  ]);
+  const html = bodyAsHtml(media, paths, page, words);
+  assertHarmless(html);
+  const voice = './../%E9%9F%B3/a&#39;b%20%231%25.mp3';
+  const label = 'A &amp; &quot;B&quot;.mp3';
+  assert.ok(
+    html.includes(`<audio controls preload="none" src="${voice}" aria-label="${label}"></audio>`),
+  );
+  assert.ok(html.includes(`<a href="${voice}">${label}</a>`));
+  assert.ok(
+    html.includes('<video controls preload="none" src="./002%20Film.mp4" aria-label="Film.MP4"></video>'),
+  );
+  assert.ok(html.includes('<a href="./002%20Film.mp4">Film.MP4</a>'));
+  assert.doesNotMatch(html, /autoplay|<iframe|<script/);
+});
+
+test('only supported local media formats get a player', () => {
+  for (const [tag, extensions] of [
+    ['audio', 'mp3 m4a aac ogg oga opus wav flac'],
+    ['video', 'mp4 m4v webm ogv'],
+    ['', 'zip pdf mkv wma m3u8 mp4.zip'],
+  ] as const) {
+    for (const ext of extensions.split(' ')) {
+      const media = post({
+        blocks: [{ kind: 'asset', assetId: 'f' }],
+        assets: [asset('f', 'file', 'Clip', ext)],
+      });
+      const paths = new Map([['file:f', [`Clip.${ext}`]]]);
+      const html = bodyAsHtml(media, paths, ['Text.html'], words);
+      assert.equal(/<(audio|video) /.exec(html)?.[1] ?? '', tag, ext);
+      assert.ok(html.includes(`<a href="./Clip.${ext}">Clip.${ext}</a>`), ext);
+    }
+  }
+});
+
+test('skipped media and external links never become player sources', () => {
+  const url = 'https://example.com/film.mp4';
+  const media = post({
+    blocks: [
+      { kind: 'asset', assetId: 'voice' },
+      { kind: 'link', label: 'Film', url },
+      { kind: 'paragraph', runs: [{ text: 'https://example.com/music.mp3' }] },
+    ],
+    assets: [{ ...asset('voice', 'file', 'Voice', 'wav'), url: 'https://example.com/voice.wav' }],
+  });
+  const html = bodyAsHtml(media, new Map(), page, words);
+  assertHarmless(html);
+  assert.match(html, /\[File: Voice\.wav \(not saved\)\]/);
+  assert.ok(html.includes(`href="${url}"`));
+  assert.ok(html.includes('href="https://example.com/music.mp3"'));
+  assert.doesNotMatch(html, /<audio|<video|<iframe| src=|voice\.wav/);
+  assert.match(html, /media-src file:(?:;|")/);
+  for (const rule of ['script-src', 'object-src', 'frame-src', 'form-action', 'base-uri']) {
+    assert.ok(html.includes(`${rule} &#39;none&#39;`));
+  }
+});
+
 test('finds the way between saved files', () => {
   const cases: Array<[string, string, string]> = [
     ['a/b/x.html', 'a/b/1.png', './1.png'],
@@ -139,9 +210,14 @@ const HOSTILE = [
 const KNOWN_TAG =
   /^<(!doctype html|\/?(html|head|title|style|body|header|h1|h2|p|main|ul|li|strong|small)|br|meta (charset|http-equiv|name)="[^"<>]*"( content="[^"<>]*")?|a href="(https?:\/\/|\.\/)[^"<>]*"( rel="noopener noreferrer")?|\/a|img src="\.\/[^"<>]*" alt="[^"<>]*")>$/;
 
+const LOCAL_PLAYER =
+  /^<((audio|video) controls preload="none" src="\.\/[^"<>]*" aria-label="[^"<>]*"|\/(audio|video))>$/;
+
 function assertHarmless(html: string): void {
   const markup = html.replace(/<style>[^<]*<\/style>/, '');
-  for (const [tag] of markup.matchAll(/<[^>]*>/g)) assert.match(tag, KNOWN_TAG);
+  for (const [tag] of markup.matchAll(/<[^>]*>/g)) {
+    assert.ok(KNOWN_TAG.test(tag) || LOCAL_PLAYER.test(tag), tag);
+  }
   assert.doesNotMatch(markup.replace(/<[^>]*>/g, ''), /[<>]/);
   assert.match(html, /script-src &#39;none&#39;/);
 }
@@ -156,17 +232,26 @@ test('hostile content never becomes markup, wherever it appears', () => {
       { kind: 'unresolved', label: text },
       { kind: 'asset', assetId: 'one' },
       { kind: 'asset', assetId: 'two' },
+      { kind: 'asset', assetId: 'film' },
       { kind: 'asset', assetId: text },
     ];
     const hostile = post({
       title: text,
       creator: { id: text, name: text, number: '1' },
       blocks,
-      assets: [asset('one', 'image', text, text), asset('two', 'file', text, 'zip')],
+      assets: [
+        asset('one', 'image', text, text),
+        asset('two', 'file', text, 'zip'),
+        asset('film', 'file', text, 'mp4'),
+      ],
       comments: [{ id: '1', parentId: '', author: text, createdAt: text, text }],
     });
     const strange = { ...words, missing: text, notSaved: text };
-    assertHarmless(bodyAsHtml(hostile, new Map([['image:one', [text]]]), [text], strange));
+    const paths = new Map([
+      ['image:one', [text]],
+      ['file:film', [text]],
+    ]);
+    assertHarmless(bodyAsHtml(hostile, paths, [text], strange));
     assertHarmless(commentsAsHtml(hostile, strange));
   }
 });
