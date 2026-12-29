@@ -61,57 +61,77 @@ function SavingView({ view, t, onContinue }: SavingViewProps) {
   const busy = pausedUntil !== null || items.some((item) => item.state === 'moving');
   return (
     <main>
-      <h1>{t('workshop.title')}</h1>
-      {hold ? (
-        <>
-          <p role="status">{t(`hold.${hold}`)}</p>
+      <h1>
+        <img src="icons/128.png" width="32" height="32" alt="" />
+        {t('workshop.title')}
+      </h1>
+      <header>
+        <p role="status" class={hold ? 'warning' : ''}>
+          {hold ? t(`hold.${hold}`) : t(busy ? 'workshop.busy' : 'workshop.idle')}
+        </p>
+        {hold && (
           <button type="button" onClick={onContinue}>
             {t('saving.continue')}
           </button>
-        </>
-      ) : (
-        <p role="status">{t(busy ? 'workshop.busy' : 'workshop.idle')}</p>
+        )}
+        {pausedUntil !== null && pausedUntil - Date.now() > 5_000 && (
+          <p class="warning">
+            {t('workshop.paused', {
+              time: new Date(pausedUntil).toLocaleTimeString(document.documentElement.lang),
+            })}
+          </p>
+        )}
+        {items.some((item) => item.state === 'handed') && (
+          <div class="notice">
+            <p>{t('android.unconfirmed')}</p>
+            {items.some((item) => item.file) && <p>{t('workshop.againHint')}</p>}
+          </div>
+        )}
+      </header>
+      {items.length > 0 && (
+        <ul>
+          {items.map((item) => (
+            <Row key={item.taskId} item={item} t={t} />
+          ))}
+        </ul>
       )}
-      {pausedUntil !== null && pausedUntil - Date.now() > 5_000 && (
-        <p>
-          {t('workshop.paused', {
-            time: new Date(pausedUntil).toLocaleTimeString(document.documentElement.lang),
-          })}
-        </p>
-      )}
-      {items.some((item) => item.state === 'handed') && (
-        <>
-          <p>{t('android.unconfirmed')}</p>
-          <p>{t('workshop.againHint')}</p>
-        </>
-      )}
-      <ul>
-        {items.map((item) => (
-          <Row key={item.taskId} item={item} t={t} />
-        ))}
-      </ul>
     </main>
   );
 }
 
 function Row({ item, t }: { item: Item; t: Translate }) {
-  const { file } = item;
+  const { file, name, state, received, total } = item;
   return (
     <li>
-      <span>{item.name}</span>
-      {item.state === 'moving' &&
-        (item.total ? (
-          <progress max={item.total} value={Math.min(item.received, item.total)} />
-        ) : (
-          <progress />
-        ))}
-      {item.state === 'packed' && <span>{t('file.packed')}</span>}
-      {item.state === 'handed' && <span>{t('file.handed')}</span>}
-      {item.state === 'ended' && <span>{t('workshop.ended')}</span>}
-      {file && (
-        <button type="button" onClick={() => handToBrowser(file, item.name)}>
-          {t('workshop.again')}
-        </button>
+      <bdi>{name}</bdi>
+      {state === 'moving' ? (
+        <div class="transfer">
+          {total ? (
+            <>
+              <progress aria-label={name} max={total} value={Math.min(received, total)} />
+              <span aria-hidden="true">{Math.min(100, Math.floor((received / total) * 100))}%</span>
+            </>
+          ) : (
+            <progress aria-label={name} />
+          )}
+        </div>
+      ) : (
+        <div class="result">
+          {state === 'ended' ? (
+            <span class="warning">{t('workshop.ended')}</span>
+          ) : (
+            <span>{t(`file.${state}`)}</span>
+          )}
+          {file && (
+            <button
+              type="button"
+              aria-label={`${t('workshop.again')}: ${name}`}
+              onClick={() => handToBrowser(file, name)}
+            >
+              {t('workshop.again')}
+            </button>
+          )}
+        </div>
       )}
     </li>
   );

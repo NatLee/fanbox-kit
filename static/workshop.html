@@ -7,33 +7,121 @@
     <style>
       :root {
         color-scheme: light dark;
-        font: 16px/1.6 system-ui, sans-serif;
+        --card: light-dark(#ffffff, #182830);
+        --line: light-dark(#dde6e9, #30464e);
+        --muted: light-dark(#50646d, #b3c7cd);
+        --accent: light-dark(#0f766e, #64ddc9);
+        --on-accent: light-dark(#ffffff, #092b29);
+        --warning: light-dark(#9a4210, #ffba88);
+        color: light-dark(#172b32, #edf6f8);
+        background: light-dark(#f3f6f8, #101b22);
+        font: 16px/1.5 system-ui, sans-serif;
       }
       body {
-        max-width: 40em;
+        max-width: 600px;
         margin: 0 auto;
-        padding: 24px 20px;
+        padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+        overflow-wrap: anywhere;
+      }
+      main,
+      header,
+      li {
+        display: grid;
+        gap: 8px;
+      }
+      main {
+        gap: 16px;
+      }
+      h1,
+      p,
+      ul {
+        margin: 0;
       }
       h1 {
+        display: flex;
+        align-items: center;
+        gap: 10px;
         font-size: 1.25rem;
       }
+      header,
       ul {
-        display: grid;
-        gap: 16px;
-        padding: 0;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--card);
+      }
+      [role='status'] {
+        font-weight: 600;
+      }
+      .notice,
+      li + li {
+        border-top: 1px solid var(--line);
+      }
+      .notice {
+        margin-top: 4px;
+        padding-top: 12px;
+      }
+      .notice p + p {
+        margin-top: 4px;
+      }
+      ul {
+        padding-block: 0;
         list-style: none;
       }
       li {
-        display: grid;
-        gap: 6px;
-        overflow-wrap: anywhere;
+        min-width: 0;
+        padding-block: 14px;
+      }
+      bdi {
+        font-weight: 600;
+      }
+      .notice,
+      .result,
+      .transfer {
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .result,
+      .transfer {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .result {
+        flex-wrap: wrap;
+      }
+      .transfer {
+        color: var(--accent);
+        font-variant-numeric: tabular-nums;
+      }
+      .warning {
+        color: var(--warning);
       }
       progress {
-        width: 100%;
+        flex: 1;
+        min-width: 0;
+        height: 10px;
+        accent-color: var(--accent);
       }
       button {
         min-height: 44px;
+        padding: 8px 14px;
+        border: 1px solid var(--accent);
+        border-radius: 10px;
+        color: var(--accent);
+        background: var(--card);
         font: inherit;
+        font-weight: 600;
+      }
+      header button,
+      .result button:active {
+        color: var(--on-accent);
+        background: var(--accent);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
       }
     </style>
     <script src="workshop.js" defer></script>
