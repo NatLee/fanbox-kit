@@ -1,6 +1,6 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Settings } from '../../shared/settings.ts';
-import { estimateLive, estimateScan, estimateTransfer, REFERENCE_RATE, sampleProgress, type Sample } from './timing.ts';
+import { estimateLive, estimateReading, estimateScan, estimateTransfer, REFERENCE_RATE, sampleProgress, type Sample } from './timing.ts';
 import type { TaskState } from '../../core/plan/task.ts';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
@@ -13,12 +13,13 @@ import {
   type Note,
   type NoteCode,
   type Overview,
+  type PostOption,
   type ReadyFiles,
 } from '../../shared/jobs.ts';
 import type { Actions } from './app.tsx';
 import { ConfirmedButton } from './fields.tsx';
 import { Icon } from './icon.tsx';
-import { PostSelection, type SelectionDrafts } from './post-selection.tsx';
+import { PostChecklist, PostSelection, type SelectionDrafts } from './post-selection.tsx';
 import {
   byteText,
   clock,
@@ -34,6 +35,9 @@ import {
 interface JobCardProps {
   job: JobView;
   drafts: SelectionDrafts;
+  picks: Map<number, Set<string>>;
+  showOptions: boolean;
+  autoStart: boolean;
   protection: Settings['protection'] | undefined;
   skipSaved: boolean;
   overview: Overview;
@@ -41,7 +45,8 @@ interface JobCardProps {
   actions: Actions;
 }
 
-export function JobCard({ job, overview, t, actions, skipSaved, protection, drafts }: JobCardProps) {
+export function JobCard(props: JobCardProps) {
+  const { job, overview, t, actions, skipSaved, protection, drafts } = props;
   const now = Date.now();
   const single = job.scope.kind === 'post';
   const collecting = job.collect === 'collecting';
@@ -71,7 +76,8 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
     ) : (
       <p>{t('job.ready', { count: String(count) })}</p>
     );
-  const showQueue = !single && (waits || collecting) && (!job.queued || found > 0);
+  const showQueue = !single && !job.pickFirst && !job.choosing &&
+    (waits || collecting) && (!job.queued || found > 0);
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
   const unread = job.collect === 'collected' && job.notes.some((note) => note.code === 'gaveUp');
@@ -92,9 +98,10 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
       </div>
       {job.scope.kind === 'creator' &&
         job.collect === 'collected' &&
-        job.progress.found === job.filteredOut &&
+        total === 0 && job.ready === 0 && job.progress.found === job.filteredOut &&
         job.noteCount === 0 && <p>{t('creator.noMatches')}</p>}
       {job.queued && <p class="note">{readingText(job, t)}</p>}
+      {job.choosing && props.showOptions && <BeforeScan {...props} />}
       {(reading || (showQueue && !job.queued)) && (
         <div class="progress-block">
           <div class="between">
@@ -121,7 +128,9 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
       {total > 0 && (
         <div class="progress-block">
           <div class="between">
-            <span>{t('files.processed', { settled: String(settled), total: String(total) })}</span>
+            <span>{t(job.packing ? 'files.packSteps' : 'files.processed', {
+              settled: String(settled), total: String(total),
+            })}</span>
             <strong>{percent}%</strong>
           </div>
           <progress aria-label={t('files.progress')} max={total} value={settled} />
@@ -133,7 +142,12 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
             {job.counts.done > 0 && (
               <span class="saved">
                 <Icon name="check" size={15} />
-                {t('files.saved', { count: String(job.counts.done) })}
+                {job.savedArchives
+                  ? t('files.zipSaved', {
+                      files: String(job.counts.done - job.savedArchives),
+                      zips: String(job.savedArchives),
+                    })
+                  : t('files.saved', { count: String(job.counts.done) })}
               </span>
             )}
             {failed > 0 && (
@@ -149,10 +163,10 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
         </div>
       )}
       {collecting && !job.queued && (
-        <p class="note">{t(job.reviewFirst ? 'scan.keepOpen' : 'job.keepOpen')}</p>
+        <p class="note">{t(job.pickFirst ? 'before.listing' : job.reviewFirst ? 'scan.keepOpen' : 'job.keepOpen')}</p>
       )}
       {job.collect === 'interrupted' && <p class="warning">{t('job.interrupted')}</p>}
-      {job.pause && (
+      {job.pause && !job.choosing && (
         <p class={job.pause.code === 'user' ? 'note' : 'warning'}>{t(`pause.${job.pause.code}`)}</p>
       )}
       {job.collect === 'stopped' && <p>{t('job.stopped')}</p>}
@@ -163,6 +177,7 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
       {job.filteredOut > 0 && (
         <p class="note">{t('job.filteredOut', { count: String(job.filteredOut) })}</p>
       )}
+      {!!job.notChosen && <p class="note">{t('before.leftOut', { count: String(job.notChosen) })}</p>}
       {job.leftOut > 0 && <p class="note">{t('job.leftOut', { count: String(job.leftOut) })}</p>}
       {job.privateWindow && <p class="warning">{t('job.privateWindow')}</p>}
 
@@ -184,7 +199,7 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
             {t('job.pauseReading')}
           </button>
         )}
-        {waits && (
+        {waits && !job.choosing && (
           <button type="button" class="primary" onClick={() => actions.resume(job.id)}>
             <Icon name="play" size={15} />
             {t('job.resume')}
@@ -200,7 +215,7 @@ export function JobCard({ job, overview, t, actions, skipSaved, protection, draf
             {t(collecting || waits ? 'job.startEarly' : 'job.start')}
           </button>
         )}
-        {(collecting || waits) && (
+        {(collecting || waits) && !job.choosing && (
           <button type="button" class="stop" onClick={() => actions.stopReading(job.id)}>
             <Icon name="stop" size={15} />
             {t('job.stopReading')}
@@ -267,6 +282,79 @@ const groupIcon = {
   image: 'image', video: 'play', audio: 'audio', archive: 'archive',
   design: 'naming', other: 'file', cover: 'cover', text: 'post',
 } as const;
+
+/** Load only list metadata. The worker remains idle until an explicit, nonempty choice. */
+function BeforeScan({ job, actions, t, picks, autoStart, protection }: JobCardProps) {
+  const { id } = job;
+  const [rows, setRows] = useState<PostOption[] | null>(null);
+  const [excluded, exclude] = useState(() => new Set<string>());
+  const [attempt, setAttempt] = useState(0);
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void actions.postOptions(id).then((posts) => {
+      if (!live) return;
+      const previous = picks.get(id);
+      // Start empty so opening a large list cannot trigger a full download by accident.
+      exclude(new Set(posts.filter((p) => !previous?.has(p.postId)).map((p) => p.postId)));
+      setRows(posts);
+    }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [actions, id, picks, attempt]);
+  const selected = useMemo(
+    () => (rows ?? []).filter((row) => !excluded.has(row.postId)).map((row) => row.postId),
+    [rows, excluded],
+  );
+  if (!rows) return <p role="status">{t('pick.loading')}</p>;
+  if (!rows.length) return (
+    <div class="buttons">
+      <p role="alert">{t('before.failed')}</p>
+      <button type="button" onClick={() => { setRows(null); setAttempt(attempt + 1); }}>
+        {t('before.retry')}
+      </button>
+    </div>
+  );
+  const setExcluded = (next: Set<string>) => {
+    exclude(next);
+    picks.set(id, new Set(rows.filter((p) => !next.has(p.postId)).map((p) => p.postId)));
+  };
+  const review = !!job.reviewFirst || !autoStart;
+  const blocked = sending || !selected.length;
+  const choose = async (wait: boolean) => {
+    if (blocked) return;
+    setSending(true);
+    try {
+      await actions.choosePosts(id, selected, wait);
+    } finally {
+      setSending(false);
+    }
+  };
+  const count = String(selected.length);
+  const ms = estimateReading(selected.length, protection?.apiSeconds);
+  return (
+    <div class="post-selection before-scan">
+      <p class="note">{t('before.hint')}</p>
+      <PostChecklist posts={rows} excluded={excluded} setExcluded={setExcluded} t={t} disabled={sending} />
+      <div class="before-actions">
+        <div class="between">
+          <strong role="status">{t('pick.selected', { count, total: String(rows.length) })}</strong>
+          {ms > 0 && <span class="note">{t('before.duration', { time: duration(ms, t) })}</span>}
+        </div>
+        <div class="buttons">
+          <button type="button" class="primary" disabled={blocked} onClick={() => void choose(review)}>
+            <Icon name={review ? 'scan' : 'jobs'} size={16} />
+            {selected.length ? t(review ? 'before.scan' : 'before.download', { count }) : t('before.empty')}
+          </button>
+          {!review && (
+            <button type="button" disabled={blocked} onClick={() => void choose(true)}>
+              {t('creator.scan')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function duration(ms: number, t: Translate) {
   const seconds = Math.max(1, Math.ceil(ms / 1000));

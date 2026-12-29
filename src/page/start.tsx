@@ -227,6 +227,12 @@ export function startPage(): void {
     pauseReading: (jobId) => void act(() => askWorker('job.pauseReading', { jobId })),
     stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
     readyPosts: (jobId) => askWorker('job.posts', { jobId }),
+    postOptions: (jobId) => askWorker('job.options', { jobId }),
+    choosePosts: (jobId, postIds, reviewFirst) =>
+      act(async () => {
+        const { going } = await askWorker('job.choose', { jobId, runner, postIds, reviewFirst });
+        if (going) collect(jobId);
+      }),
     start: (jobId, postIds) =>
       void act(() => askWorker('job.start', { jobId, ...(postIds && { postIds }) })),
     stop: (jobId) => void act(() => askWorker('job.stop', { jobId })),

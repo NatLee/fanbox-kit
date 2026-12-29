@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { formatDate } from '../../core/naming/template.ts';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
-import type { JobView, ReadyFiles } from '../../shared/jobs.ts';
+import type { JobView, PostOption, ReadyFiles } from '../../shared/jobs.ts';
 import type { ReadyPost } from '../../shared/messages.ts';
 import type { Actions } from './app.tsx';
 import { Icon } from './icon.tsx';
@@ -51,9 +51,7 @@ export function PostSelection({ job, drafts, actions, summary, t }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [page, setPage] = useState(0);
   const selected = useMemo(() => posts && chosenPosts(posts, excluded), [posts, excluded]);
-  const pages = posts ? Math.ceil(posts.length / PAGE_SIZE) : 0;
   const saveLabel = selected
     ? t('pick.save', { count: String(selected.count) })
     : Object.values(job.counts).some(Boolean)
@@ -88,13 +86,6 @@ export function PostSelection({ job, drafts, actions, summary, t }: Props) {
     setSelection(next);
   }
 
-  function change(id: string) {
-    const next = new Set(excluded);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setExcluded(next);
-  }
-
   return (
     <>
       <div class="post-selection">
@@ -116,78 +107,8 @@ export function PostSelection({ job, drafts, actions, summary, t }: Props) {
           )}
         </div>
         {error && <p class="warning" role="alert">{t('pick.failed')}</p>}
-        {expanded && posts && selected && (
-          <>
-            <div class="buttons">
-              <button type="button" class="small" onClick={() => setExcluded(new Set())}>
-                {t('pick.all')}
-              </button>
-              <button type="button" class="small" onClick={() => setExcluded(new Set(selected.ids))}>
-                {t('pick.invert')}
-              </button>
-              <button
-                type="button"
-                class="small"
-                onClick={() => setExcluded(new Set(posts.map((p) => p.postId)))}
-              >
-                {t('pick.none')}
-              </button>
-            </div>
-            <ul key={page}>
-              {posts.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((post) => {
-                const { label, address } = postLink(post);
-                const date = formatDate(new Date(post.publishedAt), 'YYYY-MM-DD');
-                return (
-                  <li key={post.postId}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!excluded.has(post.postId)}
-                        onChange={() => change(post.postId)}
-                      />
-                      <span>
-                        <b title={label}>{label}</b>
-                        <span class="note">
-                          {date && <time dateTime={post.publishedAt}>{date} · </time>}
-                          {t('pick.files', { count: String(post.count) })}
-                        </span>
-                      </span>
-                    </label>
-                    <a
-                      href={address}
-                      target="_blank"
-                      rel="noopener"
-                      title={t('output.originalPost')}
-                      aria-label={`${t('output.originalPost')} · ${label}`}
-                    >
-                      <Icon name="link" size={17} />
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-            {pages > 1 && (
-              <div class="between">
-                <button
-                  type="button"
-                  class="small"
-                  disabled={page === 0}
-                  onClick={() => setPage(page - 1)}
-                >
-                  {t('pick.previous')}
-                </button>
-                <span role="status">{page + 1} / {pages}</span>
-                <button
-                  type="button"
-                  class="small"
-                  disabled={page + 1 === pages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  {t('pick.next')}
-                </button>
-              </div>
-            )}
-          </>
+        {expanded && posts && (
+          <PostChecklist posts={posts} excluded={excluded} setExcluded={setExcluded} t={t} />
         )}
         {selected && <p class="note">{t('pick.help')}</p>}
       </div>
@@ -203,6 +124,135 @@ export function PostSelection({ job, drafts, actions, summary, t }: Props) {
           {saveLabel}
         </button>
       </div>
+    </>
+  );
+}
+
+interface ChecklistProps {
+  posts: PostOption[];
+  excluded: Set<string>;
+  setExcluded(next: Set<string>): void;
+  t: Translate;
+  disabled?: boolean;
+}
+
+/** The filter changes the scope of the buttons, never the selection itself. */
+export function PostChecklist({ posts, excluded, setExcluded, t, disabled = false }: ChecklistProps) {
+  const [input, setInput] = useState('');
+  const [page, setPage] = useState(0);
+  const query = input.trim().toLowerCase();
+  const matches = useMemo(
+    () => query
+      ? posts.filter((post) => post.title.toLowerCase().includes(query) || post.postId.includes(query))
+      : posts,
+    [posts, query],
+  );
+  const pages = Math.ceil(matches.length / PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const start = current * PAGE_SIZE;
+  const displayed = matches.slice(start, start + PAGE_SIZE);
+
+  function change(rows: PostOption[], action: 'all' | 'none' | 'invert') {
+    const next = new Set(excluded);
+    for (const { postId } of rows) {
+      if (action === 'all' || (action === 'invert' && excluded.has(postId))) next.delete(postId);
+      else next.add(postId);
+    }
+    setExcluded(next);
+  }
+
+  return (
+    <>
+      <input
+        type="search"
+        placeholder={t('checklist.search')}
+        aria-label={t('checklist.search')}
+        disabled={disabled}
+        value={input}
+        onInput={(event) => {
+          setInput(event.currentTarget.value);
+          setPage(0);
+        }}
+      />
+      <div class="buttons">
+        {(['all', 'invert', 'none'] as const).map((action) => (
+          <button
+            key={action}
+            type="button"
+            class="small"
+            disabled={disabled || !matches.length}
+            onClick={() => change(matches, action)}
+          >
+            {t(`pick.${action}`)}
+          </button>
+        ))}
+      </div>
+      <p class="note" role="status">
+        {!matches.length
+          ? t('checklist.empty')
+          : query
+            ? t('checklist.matches', { count: String(matches.length) })
+            : t('checklist.allPages')}
+      </p>
+      {matches.length > 0 && (
+        <ul key={`${current}/${query}`}>
+          {displayed.map((post) => {
+            const { label, address } = postLink(post);
+            const date = formatDate(new Date(post.publishedAt), 'YYYY-MM-DD');
+            return (
+              <li key={post.postId}>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={disabled}
+                    checked={!excluded.has(post.postId)}
+                    onChange={() => change([post], 'invert')}
+                  />
+                  <span>
+                    <b title={label}>{label}</b>
+                    <span class="note">
+                      {date && <time dateTime={post.publishedAt}>{date} · </time>}
+                      {'count' in post && typeof post.count === 'number'
+                        ? t('pick.files', { count: String(post.count) })
+                        : t('files.post', { id: post.postId })}
+                    </span>
+                  </span>
+                </label>
+                <a
+                  href={address}
+                  target="_blank"
+                  rel="noopener"
+                  title={t('output.originalPost')}
+                  aria-label={`${t('output.originalPost')} · ${label}`}
+                >
+                  <Icon name="link" size={17} />
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pages > 1 && (
+        <div class="between">
+          <button
+            type="button"
+            class="small"
+            disabled={disabled || current === 0}
+            onClick={() => setPage(current - 1)}
+          >
+            {t('pick.previous')}
+          </button>
+          <span role="status">{current + 1} / {pages}</span>
+          <button
+            type="button"
+            class="small"
+            disabled={disabled || current + 1 === pages}
+            onClick={() => setPage(current + 1)}
+          >
+            {t('pick.next')}
+          </button>
+        </div>
+      )}
     </>
   );
 }

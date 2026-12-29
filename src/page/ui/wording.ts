@@ -43,6 +43,7 @@ export function summarize(overview: Overview | null, now: number, t: Translate):
   const reading = working.find((job) => job.collect === 'collecting' && !job.queued);
   const current = reading ?? working[0];
   if (!current) {
+    if (overview.jobs.some((job) => job.choosing)) return t('before.ready');
     if (overview.jobs.some((job) => job.pause?.code === 'user')) return t('summary.scanPaused');
     const ready = overview.jobs.reduce((total, job) => total + job.ready, 0);
     if (ready > 0) return t('summary.ready', { count: String(ready) });
@@ -74,13 +75,14 @@ export function readingText(job: JobView, t: Translate): string {
   const { read, found, lists } = job.progress;
   if (job.queued) return t('job.queued');
   if (job.scope.kind === 'post') return t('job.collecting');
+  if (job.pickFirst && lists > 0 && found > 0) return t('summary.found', { count: String(found) });
   if (lists > 0 || !found) return t('job.listing');
   return t('job.reading', { read: String(read), found: String(found) });
 }
 
 /** Show the running job first, followed by batches in the order they will run. */
 export function queueOrder(jobs: JobView[]): JobView[] {
-  const rank = (job: JobView) => (job.queued ? 1 : isWorking(job) ? 0 : 2);
+  const rank = (job: JobView) => job.choosing ? -1 : job.queued ? 1 : isWorking(job) ? 0 : 2;
   return jobs.toSorted((a, b) => rank(a) - rank(b) || (a.queued ? a.id - b.id : 0));
 }
 
@@ -104,6 +106,7 @@ function fileCounts(jobs: JobView[]) {
 }
 
 type JobPhase =
+  | 'choosing'
   | 'reading'
   | 'queued'
   | 'ready'
@@ -126,6 +129,7 @@ export function jobProgress(job: JobView, overview: Overview) {
 
 function jobPhase(job: JobView, overview: Overview, remaining: number): JobPhase {
   const { collect, counts } = job;
+  if (job.choosing) return 'choosing';
   if (collect === 'collecting') {
     if (job.queued) return 'queued';
     return overview.apiPausedUntil === null ? 'reading' : 'paused';

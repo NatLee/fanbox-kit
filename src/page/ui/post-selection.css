@@ -12,7 +12,7 @@
   scrollbar-width: thin;
   border-block: 1px solid var(--line);
 }
-.post-selection li, .post-selection label {
+.post-selection li, .post-selection li label {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -20,18 +20,20 @@
 }
 .post-selection li + li { border-top: 1px solid var(--line); }
 .post-selection li:hover { background: var(--surface-sunk); }
-.post-selection label {
+.post-selection li label {
   grid-template-columns: auto minmax(0, 1fr);
   padding: 8px 5px;
   cursor: pointer;
 }
-.post-selection input {
+.post-selection li input[type='checkbox'] {
   width: 18px;
   height: 18px;
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
+.post-selection input:disabled, .post-selection li label:has(input:disabled) { cursor: default; }
+.post-selection li label:has(input:disabled) { opacity: .65; }
 .post-selection b {
   display: block;
   font-weight: 600;

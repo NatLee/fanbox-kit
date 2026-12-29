@@ -4,6 +4,7 @@ import type { Post } from '../../src/core/fanbox/post.ts';
 import { readPost } from '../../src/core/fanbox/read-post.ts';
 import type { SaveOutcome } from '../../src/core/pacing/shipment.ts';
 import { savingRules } from '../../src/shared/settings.ts';
+import { takeNotices } from '../../src/worker/notices.ts';
 import { claimTask, finishTask } from '../../src/worker/queue.ts';
 import { disconnect } from '../../src/worker/store/database.ts';
 import { image, noHtml, postAnswer } from '../support/fanbox.ts';
@@ -214,6 +215,9 @@ test('a ZIP records the latest valid date only after the archive itself is saved
   const [completed] = (await view()).jobs;
   assert.equal(completed?.savedArchives, 1);
   assert.equal(completed.counts.done, posts.length + 1);
+  assert.deepEqual(await takeNotices(), [
+    { kind: 'finished', saved: posts.length, archives: 1, handed: 0, failed: 0 },
+  ]);
   assert.deepEqual((await view()).creators, [{
     creatorId: 'mira', savedAt: world.now(), latestPostAt: Date.parse(newest.publishedAt), pinned: false,
   }]);

@@ -582,6 +582,7 @@ test('creator jobs show the selected dates and explain when no posts matched', (
     scope: { kind: 'creator', creatorId: 'meadow' },
     published: { on: true, from: '', until: '2025-01-03' },
     collect: 'collected',
+    ready: 0, pause: null, counts: NO_COUNTS, files: [],
     progress: { read: 0, found: 0, lists: 0 },
     filteredOut: 0,
     notes: [],
@@ -591,6 +592,37 @@ test('creator jobs show the selected dates and explain when no posts matched', (
   const [card] = visible((node) => node.localName === 'article');
   assert.match(card!.textContent, /截至 2025-01-03/);
   assert.match(card!.textContent, /沒有符合日期/);
+});
+
+test('a chosen batch counts its output ZIP separately, even when found and filtered counts coincide', () => {
+  const job = busyJob({
+    scope: { kind: 'creator', creatorId: 'mira' },
+    collect: 'collected', ready: 0, packing: true, pause: null,
+    progress: { read: 2, found: 2, lists: 0 }, filteredOut: 2, notChosen: 21,
+    savedArchives: 1, counts: { ...NO_COUNTS, done: 3 },
+    notes: [], files: [], noteCount: 0,
+  });
+  const { text } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+  assert.ok(text().includes(en('files.zipSaved', { files: '2', zips: '1' })));
+  assert.ok(text().includes(en('before.leftOut', { count: '21' })));
+  assert.ok(!text().includes(en('creator.noMatches')));
+});
+
+test('picking before reading is opt-in and preserves manual confirmation', () => {
+  const { props, visible, update } = openPanel({});
+  const targets: JobTarget[] = [];
+  props.actions.save = (target) => void targets.push(target);
+  const submit = (value: string) => visible((node) => node.localName === 'form')[0]!
+    .fire('submit', { submitter: { getAttribute: () => value } });
+  submit('pick');
+  submit('');
+  assert.equal(targets[0]?.creator?.pickFirst, true);
+  assert.equal(targets[0]?.creator?.reviewFirst, undefined);
+  assert.equal(targets[1]?.creator?.pickFirst, undefined);
+  update({ settings: { ...props.settings!, autoStart: false } });
+  submit('pick');
+  assert.equal(targets[2]?.creator?.pickFirst, true);
+  assert.equal(targets[2]?.creator?.reviewFirst, true);
 });
 
 test('a large job uses all counts, pauses globally and retries only its own failures', () => {

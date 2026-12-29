@@ -395,6 +395,43 @@ button.icon-button {
   overflow-wrap: normal;
 }
 .batch-actions [value='review'] { color: var(--accent); border-color: var(--edge); }
+.creator .pick-first {
+  display: flex;
+  align-items: center;
+  padding: 9px 13px;
+  gap: 10px;
+  text-align: start;
+  color: var(--accent);
+  background: var(--surface-sunk);
+  border-color: transparent;
+  font-weight: 650;
+}
+.pick-first span { flex: 1; }
+.pick-first small {
+  display: block;
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-size: var(--caption);
+}
+.before-actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 6px;
+  background: var(--surface);
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  z-index: 1;
+}
+.before-actions .primary { flex: 1 1 auto; min-height: 43px; }
+.before-actions .buttons button { padding-inline: 10px; }
+.before-scan .note { line-height: 1.45; }
+.before-scan li { scroll-margin-bottom: 92px; }
+.compact-quota { margin-bottom: -8px; }
+.compact-method summary { min-height: 38px; }
+.compact-method summary strong { color: var(--accent); }
+.compact-method[open] summary { margin-bottom: 8px; }
+@media (max-height: 525px) { .before-actions { position: static; } }
 
 .save-method { margin: -4px 0 14px; }
 .job-list .save-method { margin: -2px 0 0; }
@@ -560,7 +597,7 @@ button.icon-button {
   border-radius: 50%;
 }
 
-:is([data-phase='paused'], [data-phase='ready']) .phase { color: var(--pending); background: var(--pending-bg); }
+:is([data-phase='paused'], [data-phase='ready'], [data-phase='choosing']) .phase { color: var(--pending); background: var(--pending-bg); }
 [data-phase='attention'] .phase { color: var(--alert); background: var(--danger-bg); }
 :is([data-phase='stopped'], [data-phase='empty'], [data-phase='queued']) .phase {
   color: var(--ink-soft);

@@ -106,6 +106,8 @@ export function openPanel(change: Partial<AppProps> = {}, language: Language = '
     show: (tab) => update({ tab }),
     firstPost: async () => ({ kind: 'empty' }),
     readyPosts: async () => [],
+    postOptions: async () => [],
+    choosePosts: async () => { calls.push('choosePosts'); },
     changeSettings: (settings) => update({ settings }),
   };
 

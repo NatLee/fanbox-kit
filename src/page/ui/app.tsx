@@ -4,7 +4,7 @@ import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
-import { openFiles, type JobTarget, type OpenMode, type Overview } from '../../shared/jobs.ts';
+import { openFiles, type JobTarget, type OpenMode, type Overview, type PostOption } from '../../shared/jobs.ts';
 import type { Abilities, ReadyPost } from '../../shared/messages.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
 import type { FirstPost } from '../first-post.ts';
@@ -51,6 +51,8 @@ export interface Actions extends SettingsActions {
   pauseReading(jobId: number): void;
   stopReading(jobId: number): void;
   readyPosts(jobId: number): Promise<ReadyPost[]>;
+  postOptions(jobId: number): Promise<PostOption[]>;
+  choosePosts(jobId: number, postIds: string[], reviewFirst: boolean): Promise<void>;
   start(jobId: number, postIds?: string[]): void;
   stop(jobId: number): void;
   retry(jobId: number): void;
@@ -87,16 +89,20 @@ export interface AppProps {
 export function App(props: AppProps) {
   const { place, open, overview, starting, problem, t, actions } = props;
   const [drafts] = useState<SelectionDrafts>(() => new Map());
+  const [picks] = useState(() => new Map<number, Set<string>>());
   useEffect(() => {
-    if (!overview || !drafts.size) return;
+    if (!overview) return;
+    for (const id of picks.keys()) {
+      if (!overview.jobs.some((row) => row.id === id && row.choosing)) picks.delete(id);
+    }
     for (const [id, draft] of drafts) {
       const job = overview.jobs.find((row) => row.id === id);
       if (!job || job.ready !== draft.count ||
           (job.collect !== 'collected' && job.collect !== 'stopped')) drafts.delete(id);
     }
-  }, [overview, drafts]);
+  }, [overview, drafts, picks]);
   const progress = starting ? t('queue.starting') : summarize(overview, Date.now(), t);
-  if (open) return <Drawer {...props} progress={progress} drafts={drafts} />;
+  if (open) return <Drawer {...props} progress={progress} drafts={drafts} picks={picks} />;
 
   const label = (problem && t('summary.attention')) || progress || placeLabel(place, t);
   return (
@@ -116,10 +122,13 @@ export function App(props: AppProps) {
   );
 }
 
-function Drawer(props: AppProps & { progress: string | null; drafts: SelectionDrafts }) {
+function Drawer(props: AppProps & {
+  progress: string | null; drafts: SelectionDrafts; picks: Map<number, Set<string>>;
+}) {
   const { tab, overview, settings, problem, progress, t, actions } = props;
   const jobs = queueOrder(overview?.jobs ?? []);
   const queued = jobs.filter((job) => job.queued).length;
+  const choosing = jobs.some((job) => job.choosing);
   const savingRef = useRef<HTMLDetailsElement>(null);
   const editSaving = () => {
     actions.show('settings');
@@ -186,10 +195,10 @@ function Drawer(props: AppProps & { progress: string | null; drafts: SelectionDr
       <Part tab="jobs" current={tab}>
         <section class="job-list">
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
-          {settings && overview && jobs.some((job) => job.ready > 0 && job.collect !== 'collecting') && (
-            <SaveMethod {...{ settings, overview, actions, editSaving, t }} />
+          {settings && overview && (choosing || jobs.some((job) => job.ready > 0 && job.collect !== 'collecting')) && (
+            <SaveMethod compact={choosing} {...{ settings, overview, actions, editSaving, t }} />
           )}
-          {(jobs.length > 0 || props.starting) && (
+          {(jobs.length > (choosing ? 1 : 0) || props.starting) && (
             <div class="between queue-head">
               <h2>
                 <Icon name="queue" size={17} />
@@ -216,6 +225,9 @@ function Drawer(props: AppProps & { progress: string | null; drafts: SelectionDr
               <JobCard
                 key={job.id}
                 drafts={props.drafts}
+                picks={props.picks}
+                showOptions={tab === 'jobs'}
+                autoStart={settings?.autoStart === true}
                 {...{ job, overview, t, actions }}
                 skipSaved={settings?.saving.skipSaved ?? false}
                 protection={settings?.protection}
@@ -316,7 +328,8 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
 }
 
 /** These are the same persistent choices as in Downloads. */
-function SaveMethod({ settings, overview, t, actions, editSaving }: {
+function SaveMethod({ settings, overview, t, actions, editSaving, compact }: {
+  compact?: boolean;
   settings: Settings;
   overview: Overview;
   t: Translate;
@@ -330,7 +343,7 @@ function SaveMethod({ settings, overview, t, actions, editSaving }: {
     ['one', 'archive', t('method.one')],
     ['split', 'split', t('method.split')],
   ] as const;
-  return (
+  const controls = (
     <div class="save-method">
       <div class="between">
         <h3>{t('method.title')}</h3>
@@ -359,6 +372,13 @@ function SaveMethod({ settings, overview, t, actions, editSaving }: {
         <p class="note">{t('method.limit', { size: String(saving.zipGibibytes) })}</p>
       )}
     </div>
+  );
+  if (!compact) return controls;
+  return (
+    <details class="compact-method">
+      <summary>{t('method.title')} <strong>{options.find(([id]) => id === current)?.[2]}</strong></summary>
+      {controls}
+    </details>
   );
 }
 
@@ -393,6 +413,9 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
     dailyLimit === null
       ? t('quota.unlimited', { used })
       : t('quota.used', { used, limit: byteText(dailyLimit) });
+  if (!saving && !hold && overview.jobs.some((job) => job.choosing)) {
+    return <p class="note compact-quota">{label}</p>;
+  }
   return (
     <div class="saving-state">
       <div class="quota" role="group" aria-label={label}>
@@ -527,8 +550,13 @@ function CreatorRow(props: {
         onSubmit={(event) => {
           event.preventDefault();
           if (!valid || busy) return;
-          const review = !settings.autoStart || event.submitter?.getAttribute('value') === 'review';
-          const creator = { published, allContents, ...(review && { reviewFirst: true }) };
+          const mode = event.submitter?.getAttribute('value');
+          const review = !settings.autoStart || mode === 'review';
+          const creator = {
+            published, allContents,
+            ...(review && { reviewFirst: true }),
+            ...(mode === 'pick' && { pickFirst: true }),
+          };
           actions.save({ scope, creator });
         }}
       >
@@ -593,6 +621,11 @@ function CreatorRow(props: {
               </button>
             )}
           </div>
+          <button type="submit" class="pick-first" value="pick" disabled={busy || !valid}>
+            <Icon name="queue" size={18} />
+            <span>{t('before.choose')}<small>{t('before.reason')}</small></span>
+            <Icon name="next" size={15} />
+          </button>
         </fieldset>
       </form>
     </li>

@@ -21,7 +21,11 @@ function transferMs(remote: number, bytes: number, rate: number, seconds?: numbe
 export function estimateScan(job: Pick<JobView, 'progress' | 'collect' | 'queued'>, seconds?: number): number {
   const { read, found, lists } = job.progress;
   if (lists > 0 || job.queued || found <= read || job.collect !== 'collecting') return 0;
-  return (found - read) * apiInterval(seconds === undefined ? USUAL.apiIntervalMs : 1000 * seconds, .5);
+  return estimateReading(found - read, seconds);
+}
+
+export function estimateReading(count: number, seconds?: number): number {
+  return count * apiInterval(seconds === undefined ? USUAL.apiIntervalMs : 1000 * seconds, .5);
 }
 
 export interface Sample {

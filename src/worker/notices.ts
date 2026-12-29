@@ -9,7 +9,7 @@ import { transact, type Job, type Tables, type Told } from './store/database.ts'
  * attention: reading failed or an archive remains unsaved. quota: the daily limit.
  */
 export type Notice =
-  | { kind: 'finished'; saved: number; handed: number; failed: number }
+  | { kind: 'finished'; saved: number; archives?: number; handed: number; failed: number }
   | { kind: 'ready'; count: number }
   | { kind: 'attention' }
   | { kind: 'quota' };
@@ -34,7 +34,10 @@ export function takeNotices(): Promise<Notice[]> {
           await tables.countTasks(job.id, 'handed'),
           await tables.countTasks(job.id, 'failed'),
         ];
-        notices.push({ kind: 'finished', saved, handed, failed });
+        const archives = job.savedArchives ?? 0;
+        notices.push({
+          kind: 'finished', saved: saved - archives, ...(archives > 0 && { archives }), handed, failed,
+        });
       }
     }
 
@@ -65,8 +68,8 @@ export function noticeText(notice: Notice, t: Translate): string {
   if (notice.kind !== 'finished') {
     return t(`notice.${notice.kind}`, notice.kind === 'ready' ? { count: `${notice.count}` } : {});
   }
-  const parts = (['saved', 'handed', 'failed'] as const)
-    .filter((key) => notice[key] > 0)
+  const parts = (['saved', 'archives', 'handed', 'failed'] as const)
+    .filter((key) => (notice[key] ?? 0) > 0)
     .map((key) => t(`notice.${key}`, { count: String(notice[key]) }));
   return parts.length > 0 ? parts.join(' ') : t('notice.nothing');
 }

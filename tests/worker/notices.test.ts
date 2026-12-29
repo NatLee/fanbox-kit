@@ -180,6 +180,12 @@ test('tells about a post that cannot be read, and about the daily limit', async 
   assert.deepEqual(await takeNotices(), [{ kind: 'quota' }]);
 });
 
+test('completion notices count source files and generated ZIPs separately', () => {
+  const notice = { kind: 'finished', saved: 2, archives: 1, handed: 0, failed: 0 } as const;
+  assert.equal(noticeText(notice, translator('zh-TW')), '已儲存 2 個檔案。 已輸出 1 包 ZIP。');
+  assert.equal(noticeText(notice, translator('en')), 'Files saved: 2. ZIPs created: 1.');
+});
+
 test('notifications name no post and no creator', () => {
   const t = translator('en');
   const text = noticeText({ kind: 'finished', saved: 12, handed: 0, failed: 1 }, t);
