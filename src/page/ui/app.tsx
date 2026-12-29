@@ -4,12 +4,13 @@ import { formatDate } from '../../core/naming/template.ts';
 import { scopesAt, type Place, type Scope } from '../../core/route/place.ts';
 import { NO_FILTER, validPublishedRange, type Filter } from '../../core/select/filter.ts';
 import type { Translate } from '../../locales/index.ts';
-import { openFiles, type JobTarget, type OpenMode, type Overview, type PostOption } from '../../shared/jobs.ts';
+import { openFiles, type FilePage, type JobTarget, type OpenMode, type Overview, type PostOption } from '../../shared/jobs.ts';
 import type { Abilities, ReadyPost } from '../../shared/messages.ts';
 import { usesZip, type Settings } from '../../shared/settings.ts';
 import type { FirstPost } from '../first-post.ts';
 import type { SettingsActions } from '../settings-editor.ts';
 import { Artist, SpeedLines } from './art.tsx';
+import { CreatorBanner, type Artwork } from './creator-banner.tsx';
 import { CreatorLibrary } from './creators.tsx';
 import { PublicationDates, Question, Toggle } from './fields.tsx';
 import { FirstPostDate } from './first-post-date.tsx';
@@ -50,6 +51,7 @@ export interface Actions extends SettingsActions {
   resume(jobId: number): void;
   pauseReading(jobId: number): void;
   stopReading(jobId: number): void;
+  filePage(jobId: number, page: number, failedOnly: boolean): Promise<FilePage>;
   readyPosts(jobId: number): Promise<ReadyPost[]>;
   postOptions(jobId: number): Promise<PostOption[]>;
   choosePosts(jobId: number, postIds: string[], reviewFirst: boolean): Promise<void>;
@@ -68,6 +70,7 @@ export interface Actions extends SettingsActions {
 export interface AppProps {
   place: Place;
   cardPage?: boolean;
+  artwork?: Artwork | undefined;
   open: boolean;
   tab: Tab;
   overview: Overview | null;
@@ -104,21 +107,35 @@ export function App(props: AppProps) {
   const progress = starting ? t('queue.starting') : summarize(overview, Date.now(), t);
   if (open) return <Drawer {...props} progress={progress} drafts={drafts} picks={picks} />;
 
+  const primary = progress ? 'jobs' : 'here';
   const label = (problem && t('summary.attention')) || progress || placeLabel(place, t);
+  const count = overview?.jobs.length ?? 0;
   return (
-    <button
-      type="button"
-      class="capsule"
-      aria-expanded={false}
-      aria-label={`${t('panel.open')} – ${label}`}
-      onClick={() => {
-        if (progress) actions.show('jobs');
-        actions.toggle();
-      }}
-    >
-      <Icon name={progress ? 'queue' : 'jobs'} size={20} />
-      <span>{label}</span>
-    </button>
+    <nav class="side-rail" aria-label={t('panel.title')}>
+      {(['here', 'jobs', 'settings'] as const).map((item) => {
+        const active = primary === item;
+        const tip = active ? label : t(`rail.${item}`);
+        return (
+          <button
+            key={item}
+            type="button"
+            class={active ? 'capsule' : 'rail-link'}
+            aria-expanded={false}
+            aria-label={`${t('panel.open')} – ${tip}`}
+            data-tab={item}
+            data-name={t(`rail.${item}`)}
+            data-count={item === 'jobs' && count > 0 ? String(count) : undefined}
+            onClick={() => {
+              actions.show(item);
+              actions.toggle();
+            }}
+          >
+            <Icon name={item === 'jobs' ? 'queue' : item === 'here' ? 'jobs' : 'settings'} size={20} />
+            <span class="rail-tip">{tip}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -198,7 +215,7 @@ function Drawer(props: AppProps & {
           {settings && overview && (choosing || jobs.some((job) => job.ready > 0 && job.collect !== 'collecting')) && (
             <SaveMethod compact={choosing} {...{ settings, overview, actions, editSaving, t }} />
           )}
-          {(jobs.length > (choosing ? 1 : 0) || props.starting) && (
+          {(jobs.length > 1 || props.starting || (jobs.length === 1 && !choosing && !jobs[0]?.files.length)) && (
             <div class="between queue-head">
               <h2>
                 <Icon name="queue" size={17} />
@@ -224,6 +241,7 @@ function Drawer(props: AppProps & {
             jobs.map((job) => (
               <JobCard
                 key={job.id}
+                artwork={props.artwork}
                 drafts={props.drafts}
                 picks={props.picks}
                 showOptions={tab === 'jobs'}
@@ -286,6 +304,7 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
             settings && (
               <CreatorRow
                 key={`${scope.creatorId}/${props.round}/${props.creatorRun}`}
+                artwork={props.artwork}
                 {...{ scope, settings, busy, t, actions }}
               />
             )
@@ -513,6 +532,7 @@ function ScopeRow(props: {
 
 /** The saved dates are only a starting point. Edits belong to this creator job. */
 function CreatorRow(props: {
+  artwork: Artwork | undefined;
   scope: Extract<Scope, { kind: 'creator' }>;
   settings: Settings;
   busy: boolean;
@@ -539,13 +559,19 @@ function CreatorRow(props: {
   const valid = validPublishedRange(published);
   return (
     <li class="batch">
-      <div class="batch-banner">
-        <div>
-          <span>{t('creator.batch')}</span>
-          <h2>@{scope.creatorId}</h2>
+      {props.artwork?.has(scope.creatorId) ? (
+        <CreatorBanner creatorId={scope.creatorId} art={props.artwork.get(scope.creatorId)} t={t}>
+          <span class="creator-tag">{t('creator.batch')}</span>
+        </CreatorBanner>
+      ) : (
+        <div class="batch-banner">
+          <div>
+            <span>{t('creator.batch')}</span>
+            <h2>@{scope.creatorId}</h2>
+          </div>
+          <Artist />
         </div>
-        <Artist />
-      </div>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();

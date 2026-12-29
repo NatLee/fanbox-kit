@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Settings } from '../../shared/settings.ts';
 import { estimateLive, estimateReading, estimateScan, estimateTransfer, REFERENCE_RATE, sampleProgress, type Sample } from './timing.ts';
-import type { TaskState } from '../../core/plan/task.ts';
+import { CreatorBanner, type Artwork } from './creator-banner.tsx';
+import { DownloadFiles } from './download-files.tsx';
 import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isExpected,
   isReadFailure,
   openFiles,
-  type FileView,
   type JobView,
   type Note,
   type NoteCode,
@@ -23,7 +23,6 @@ import { PostChecklist, PostSelection, type SelectionDrafts } from './post-selec
 import {
   byteText,
   clock,
-  fileStatus,
   jobProgress,
   noteText,
   postLink,
@@ -33,6 +32,7 @@ import {
 } from './wording.ts';
 
 interface JobCardProps {
+  artwork: Artwork | undefined;
   job: JobView;
   drafts: SelectionDrafts;
   picks: Map<number, Set<string>>;
@@ -80,22 +80,35 @@ export function JobCard(props: JobCardProps) {
     (waits || collecting) && (!job.queued || found > 0);
   const canDismiss = !collecting && !saving;
   const unsaved = waits || job.ready > 0 || job.counts.packed > 0;
+  const creatorId = 'creatorId' in job.scope ? job.scope.creatorId : '';
+  const identity = job.files.find((file) => file.creatorId === creatorId);
+  const banner = creatorId ? props.artwork?.get(creatorId) : undefined;
   const unread = job.collect === 'collected' && job.notes.some((note) => note.code === 'gaveUp');
   const report = failed > 0 || (job.pause && job.pause.code !== 'user') ||
     job.notes.some((note) => isReadFailure(note.code));
 
   return (
     <article class="job" data-phase={phase}>
-      <div class="job-head">
-        <span class="tile">
-          <Icon name={job.scope.kind} size={20} />
-        </span>
-        <div>
-          <h3>{job.title || scopeLabel(job.scope, t)}</h3>
-          {job.scope.kind === 'creator' && <p class="note">{publicationText(job.published, t)}</p>}
+      {creatorId ? (
+        <div class="job-owner">
+          <CreatorBanner creatorId={creatorId} name={identity?.creatorName} t={t}
+            art={!identity?.creatorNumber || banner?.number === identity.creatorNumber ? banner : undefined}>
+            <span class="phase">{t(`phase.${phase}`)}</span>
+          </CreatorBanner>
+          <div class="job-context">
+            <Icon name={job.scope.kind} size={15} />
+            <h3>{job.scope.kind === 'creator'
+              ? publicationText(job.published, t)
+              : job.title || scopeLabel(job.scope, t)}</h3>
+          </div>
         </div>
-        <span class="phase">{t(`phase.${phase}`)}</span>
-      </div>
+      ) : (
+        <div class="job-head">
+          <span class="tile"><Icon name={job.scope.kind} size={20} /></span>
+          <h3>{job.title || scopeLabel(job.scope, t)}</h3>
+          <span class="phase">{t(`phase.${phase}`)}</span>
+        </div>
+      )}
       {job.scope.kind === 'creator' &&
         job.collect === 'collected' &&
         total === 0 && job.ready === 0 && job.progress.found === job.filteredOut &&
@@ -250,7 +263,10 @@ export function JobCard(props: JobCardProps) {
           </button>
         )}
       </div>
-      <Files job={job} total={total} now={now} t={t} actions={actions} />
+      {total > 0 && (
+        <DownloadFiles job={job} total={total} now={now} t={t} actions={actions}
+          artwork={props.artwork} visible={props.showOptions} />
+      )}
       <Notes job={job} t={t} />
       {(skipped > 0 || canDismiss) && (
         <div class="job-footer">
@@ -436,7 +452,10 @@ function PostQueue({ job, running, t }: { job: JobView; running: boolean; t: Tra
             return (
               <li key={post.postId} class={first ? 'reading' : undefined}>
                 <Icon name={post.comments ? 'comment' : 'post'} size={16} />
-                <SubjectLink subject={post} />
+                <div>
+                  {!('creatorId' in job.scope) && <small>@{post.creatorId}</small>}
+                  <SubjectLink subject={post} />
+                </div>
                 <span>{t(first ? step : 'queue.pending')}</span>
               </li>
             );
@@ -492,138 +511,5 @@ function SubjectLink({ subject }: { subject: NonNullable<Note['subject']> }) {
     <a href={address} title={label} target="_blank" rel="noopener">
       {label}
     </a>
-  );
-}
-
-const PREVIEW_COUNT = 3;
-
-function filePriority({ state, kind }: FileView): number {
-  if (kind === 'archive' && state === 'canceled') return -1;
-  if (state === 'moving' || state === 'starting') return 0;
-  if (state === 'failed') return 1;
-  if (state === 'retrying') return 2;
-  if (state === 'waiting') return 3;
-  return 4;
-}
-
-function Files(props: {
-  job: JobView;
-  total: number;
-  now: number;
-  t: Translate;
-  actions: Actions;
-}) {
-  const { job, total, now, t, actions } = props;
-  const [expanded, setExpanded] = useState(false);
-  const [failedOnly, setFailedOnly] = useState(false);
-  if (job.files.length === 0) return null;
-  const failures = job.counts.failed;
-  const filter = failures > 0 && failedOnly;
-  const files = filter
-    ? job.files.filter((file) => file.state === 'failed')
-    : [...job.files].sort((a, b) => filePriority(a) - filePriority(b));
-  const available = filter ? failures : total;
-  return (
-    <div class="files">
-      <div class="between">
-        <h4>
-          {t('files.title')} · {available}
-        </h4>
-        {failures > 0 && (
-          <button
-            type="button"
-            aria-pressed={filter}
-            class="small"
-            onClick={() => {
-              setFailedOnly(!filter);
-              setExpanded(false);
-            }}
-          >
-            <Icon name="filter" size={14} />
-            {t('files.failedOnly')}
-          </button>
-        )}
-      </div>
-      <ul>
-        {(expanded ? files : files.slice(0, PREVIEW_COUNT)).map((file) => (
-          <FileRow
-            key={file.id}
-            file={file}
-            now={now}
-            t={t}
-            onAgain={() => actions.saveAgain(job.id, file.id)}
-          />
-        ))}
-      </ul>
-      {files.length > PREVIEW_COUNT && (
-        <button
-          type="button"
-          class="expand"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {t(expanded ? 'files.collapse' : 'files.expand')}
-          <Icon name="next" size={14} />
-        </button>
-      )}
-      {files.length < available && (expanded || files.length <= PREVIEW_COUNT) && (
-        <p class="note">{t('files.limited', { count: String(files.length) })}</p>
-      )}
-    </div>
-  );
-}
-
-const ENDED = new Set<TaskState>(['skipped', 'done', 'handed', 'failed', 'canceled']);
-
-interface FileRowProps {
-  file: FileView;
-  now: number;
-  t: Translate;
-  onAgain: () => void;
-}
-
-function FileRow({ file, now, t, onAgain }: FileRowProps) {
-  const kind = file.kind === 'cover' ? 'image' : file.kind === 'text' ? 'post' : file.kind;
-  const post = file.postId ? t('files.post', { id: file.postId }) : '';
-  const label = post ? `${post} · ${file.name}` : file.name;
-  const moving = file.state === 'moving' || file.state === 'starting';
-  const retryArchive = kind === 'archive' && file.state === 'canceled';
-  const { total, received } = file;
-  const bounded = moving && total !== null && total > 0;
-  return (
-    <li class="file-row" data-state={file.state}>
-      <span class="file-icon" data-kind={kind}>
-        <Icon name={kind} size={17} />
-      </span>
-      <div>
-        <div class="file-heading">
-          {post && <span>{post}</span>}
-          <p class="filename" title={label}>{file.name}</p>
-        </div>
-        <p class={file.state === 'failed' || file.state === 'retrying' ? 'warning' : 'note'}>
-          {fileStatus(file, now, t) || t('phase.attention')}
-          {bounded && (
-            <b aria-hidden="true">{Math.min(100, Math.floor((100 * received) / total))}%</b>
-          )}
-        </p>
-        {moving &&
-          (bounded ? (
-            <progress aria-label={label} max={total} value={Math.min(received, total)} />
-          ) : (
-            <progress aria-label={label} />
-          ))}
-      </div>
-      {ENDED.has(file.state) && (
-        <button
-          type="button"
-          class={retryArchive ? 'small action' : 'icon-button'}
-          title={t('file.again')}
-          aria-label={`${t('file.again')}: ${label}`}
-          onClick={onAgain}
-        >
-          {retryArchive ? t('file.again') : <Icon name="retry" size={16} />}
-        </button>
-      )}
-    </li>
   );
 }

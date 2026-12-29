@@ -10,6 +10,7 @@ import { watchAddress } from './address-watch.ts';
 import { sendToFanbox, watchForLeaving, type Line } from './api-client.ts';
 import { cardPicker } from './card.tsx';
 import { collectJob } from './collect.ts';
+import { readCreatorArt, type CreatorArt } from './creator-art.ts';
 import { failureFile } from './failure-file.ts';
 import { findFirstPost } from './first-post.ts';
 import { offerFile } from './history-file.ts';
@@ -41,6 +42,8 @@ export function startPage(): void {
   let abilities: Abilities | null = null;
   let creatorRun = 0;
   let known: Post | null = null;
+  // Only retain artwork from creator pages in this tab, never in saved jobs.
+  const artwork = new Map<string, CreatorArt>();
   let problem = '';
   let question: OpenQuestion | null = null;
   /** Keep the queue visible until the first overview after opening a job. */
@@ -54,7 +57,7 @@ export function startPage(): void {
     const state = { place, open, tab, overview, abilities, settings, round, creatorRun };
     const view = { ...state, results, problem, question, starting, cardPage: isCardPage(location.href) };
     render(
-      <App {...view} known={onThisPage ? known : null} t={t} actions={actions} />,
+      <App {...view} artwork={artwork} known={onThisPage ? known : null} t={t} actions={actions} />,
       island.root,
     );
   };
@@ -76,6 +79,19 @@ export function startPage(): void {
       overview = await askWorker('jobs.view', null);
       if (open && place.kind === 'post' && known?.id !== place.postId) {
         known = (await askWorker('post.recall', { postId: place.postId })) ?? known;
+      }
+      if (open && 'creatorId' in place) {
+        const { creatorId } = place;
+        const observed = known?.creator.id === creatorId ? known.creator.number : undefined;
+        const identity = observed || overview.jobs.flatMap((job) => job.files)
+          .find((file) => file.creatorId === creatorId && file.creatorNumber)?.creatorNumber;
+        const previous = artwork.get(creatorId);
+        if (identity && previous && previous.number !== identity) artwork.delete(creatorId);
+        const art = readCreatorArt(document, identity);
+        // A page change can leave the previous creator's banner in the DOM for a moment.
+        if (art && (identity || ![...artwork].some(([id, item]) => id !== creatorId && item.number === art.number))) {
+          artwork.set(creatorId, previous?.number === art.number ? { ...previous, ...art } : art);
+        }
       }
     } catch (error) {
       if (!extensionAlive()) {
@@ -227,6 +243,7 @@ export function startPage(): void {
     pauseReading: (jobId) => void act(() => askWorker('job.pauseReading', { jobId })),
     stopReading: (jobId) => void act(() => askWorker('job.stopReading', { jobId })),
     readyPosts: (jobId) => askWorker('job.posts', { jobId }),
+    filePage: (jobId, page, failedOnly) => askWorker('job.files', { jobId, page, failedOnly }),
     postOptions: (jobId) => askWorker('job.options', { jobId }),
     choosePosts: (jobId, postIds, reviewFirst) =>
       act(async () => {

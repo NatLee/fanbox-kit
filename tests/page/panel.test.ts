@@ -670,7 +670,7 @@ test('same-named files have distinct visible posts and retry buttons in a batch'
   assert.equal(rows.length, 2);
   rows.forEach((row, i) => {
     const post = `Post #${501 + i}`;
-    assert.ok(row.textContent.includes(post));
+    assert.ok(row.parentNode?.parentNode?.textContent.includes(post));
     const [retry] = row.all((node) => node.localName === 'button');
     assert.ok(retry);
     assert.ok(retry.get('aria-label')?.includes(`${post} · body.html`));
@@ -687,7 +687,7 @@ test('individual percentages require a known file size and never exceed 100%', (
     [0, ''],
     [null, ''],
   ] as const) {
-    const job = busyJob({ files: [{ ...moving, total }] });
+    const job = busyJob({ files: [{ ...moving, total }], counts: { ...NO_COUNTS, moving: 1 } });
     const { visible } = openPanel({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
     const row = visible(
       (node) => node.localName === 'li' && node.get('data-state') === 'moving',

@@ -7,7 +7,7 @@ import type { JobView, PostOption, ReadyFiles } from '../../shared/jobs.ts';
 import type { ReadyPost } from '../../shared/messages.ts';
 import type { Actions } from './app.tsx';
 import { Icon } from './icon.tsx';
-import { postLink } from './wording.ts';
+import { byteText, postLink } from './wording.ts';
 
 const PAGE_SIZE = 10;
 const GROUPS = [...FILE_TYPES, 'cover', 'text'] as const;
@@ -129,7 +129,7 @@ export function PostSelection({ job, drafts, actions, summary, t }: Props) {
 }
 
 interface ChecklistProps {
-  posts: PostOption[];
+  posts: (PostOption | ReadyPost)[];
   excluded: Set<string>;
   setExcluded(next: Set<string>): void;
   t: Translate;
@@ -209,12 +209,17 @@ export function PostChecklist({ posts, excluded, setExcluded, t, disabled = fals
                     onChange={() => change([post], 'invert')}
                   />
                   <span>
+                    {post.creatorId && <span class="selection-owner">@{post.creatorId}</span>}
                     <b title={label}>{label}</b>
                     <span class="note">
                       {date && <time dateTime={post.publishedAt}>{date} · </time>}
-                      {'count' in post && typeof post.count === 'number'
+                      {'count' in post
                         ? t('pick.files', { count: String(post.count) })
                         : t('files.post', { id: post.postId })}
+                      {'files' in post && ' · ' + (post.files.known === 0
+                        ? t('files.sizeMissing')
+                        : post.files.known === post.count ? byteText(post.files.bytes)
+                        : t('files.knownSize', { size: byteText(post.files.bytes) }))}
                     </span>
                   </span>
                 </label>
