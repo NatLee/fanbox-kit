@@ -7,10 +7,12 @@
 **FanboxKit** 儲存你在 Pixiv Fanbox 上有權限看到的投稿。這是非官方工具，與 pixiv 無關。
 
 - 儲存單篇投稿，或某位創作者、某個標籤、所有贊助中或追蹤中創作者的投稿。
+- 自動查詢創作者的首篇與最新投稿日期。可選不限日期、自訂期間，或截至今天或最新投稿的 1、7、30、90 或 365 天。
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 點選標籤自訂檔名，預覽資料夾結構。可依檔案類型、價格、日期、ID、標題與檔名篩選。
 - 略過已儲存的檔案，接續中斷的工作。預設每批合成單一 ZIP，也可分包或個別儲存。
-- 從右側工具列開啟下載清單，依創作者與投稿查看檔案大小，翻頁或只看失敗項目。頁面有可辨認的公開封面或頭像時會一併顯示。
+- 投稿佇列可切換待讀或全部已找到的投稿，每頁 20 篇，可跳頁。完成或停止掃描後仍可展開查看。
+- 從右側工具列開啟下載清單，依創作者與投稿查看檔案大小，每頁 10 筆，可跳頁或只看失敗項目。頁面有可辨認的公開封面或頭像時會一併顯示。
 - 可立即下載單篇、依標題或投稿編號搜尋後只掃描所選投稿，或先掃描再依檔案統計挑選。可查看估時及匯出工作失敗清單。
 - 收藏創作者、查看上次下載日期，從最新已存投稿當天開始更新。
 - 在 HTML 正文離線瀏覽目錄、前後篇和本機影音。可預覽會員卡、遮名，儲存單張 PNG 或將可讀取的卡面打包成 ZIP。
@@ -34,10 +36,12 @@
 **FanboxKit** saves the Pixiv Fanbox posts you have access to. It is an unofficial tool and not affiliated with pixiv.
 
 - Save a single post, or the posts of a creator, a tag, or every creator you support or follow.
+- Automatically find a creator’s first and latest post dates. Choose all dates, a custom range or 1, 7, 30, 90 or 365 days ending today or on the latest post.
 - Choose between images, attachments, cover, text, links and comments.
 - Edit file names with visual labels and preview the folder tree. Filter by file type, price, date, ID, title and file name.
 - Skip saved files and resume interrupted jobs. Each batch defaults to a single ZIP. You can also save separate ZIPs by size or individual files.
-- Open Jobs from the right toolbar. Browse file sizes by creator and post, switch pages or filter for failures. The panel shows public covers and avatars it can identify on the page.
+- Browse pending posts or all posts found, 20 per page. Jump to any page and review the queue even after a scan finishes or stops.
+- Open Jobs from the right toolbar. Browse file sizes by creator and post, 10 files per page, or filter for failures. The panel shows public covers and avatars it can identify on the page.
 - Save one post immediately, search by title or post ID and scan just your selection, or scan first to review file counts. See time estimates and export a list of failures.
 - Pin creators, check the last download and get updates starting on the latest saved publication day.
 - Browse saved HTML offline using the contents and previous/next links. Play local media. Preview and mask Fan Cards, then save a PNG or a ZIP of readable cards.

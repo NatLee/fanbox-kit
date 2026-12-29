@@ -72,7 +72,11 @@ A fresh install or reset defaults to **one ZIP per batch** and a **20 GiB** dail
 
 To review a creator’s files first, choose **Scan only**. It reads posts and waits for your confirmation before downloading attachments, leaving your usual automatic saving preference unchanged. **Jobs** shows file types, counts, known bytes and how many sizes are unknown. Counts precede the history check. Known size includes only sizes reported by Fanbox. After scanning, choose a format on the same page and click **Start saving**. Saving early may put later files in another archive.
 
-During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It can preview up to three upcoming posts. More lists can appear as the search progresses. You can also click the progress under the panel title to open **Jobs**.
+Click the progress under the panel title to open **Jobs**. During a scan or while paused, switch the **Post queue** between **To read** and **All**. Each compact row links to the post and shows its status. Use the arrows or enter a page number to browse 20 posts per page. After the scan finishes or stops, expand the queue to review all posts found.
+
+**All** lists posts in discovery order, including posts filtered out, left unchecked before scanning or skipped when you stopped. The list grows as the scan finds more posts. It excludes entire pages the date filter skipped.
+
+The queue has no fixed post count limit. It depends on what Fanbox lists and available browser storage. Changing pages reads local data. On wider screens, use the first and last page buttons to jump to either end of a long list. The file list has its own controls and shows 10 files per page.
 
 ### Browse downloads
 
@@ -105,7 +109,7 @@ For a creator, choose a publication date range or **All dates**.
 - For just a few posts, use **Pick posts first**. Once the list is ready, search by title or post ID under **Jobs**. Check the accessible posts you want, then download or scan the selection. Only confirmed posts get detail requests. Unchecked posts are skipped for this job. Attachment types and available sizes appear after scanning. Some sizes may still be unknown.
 - To see file totals first, choose **Scan only**. Once the scan finishes, or after you stop it to keep the results so far, open **Jobs → Choose posts**. File totals follow your choices. Unchecked posts stay in the job for later.
 
-The list shows ten posts at a time. Selecting all, inverting the selection or clearing it affects matches on every page and preserves choices outside the search. Closing and reopening the panel on the same page keeps your selection. Reloading the page clears unsubmitted choices.
+The selection list shows ten posts at a time. Selecting all, inverting the selection or clearing it affects matches on every page and preserves choices outside the search. Closing and reopening the panel on the same page keeps your selection. Reloading the page clears unsubmitted choices.
 
 For reading or download failures, choose **Export failures** on the job card. The local JSON covers the entire job, including reasons, file names and original post links when available, even beyond the display limit. Check custom file names for personal information before sharing the report.
 
@@ -153,11 +157,13 @@ For a manual save, make the entire card visible first. The panel exports the for
 Start with a creator who has few posts. "Every creator you follow" can take thousands of requests and many hours.
 
 1. Open **This page** on a creator page, post list, individual post or tag page. Find **Creator batch** and the creator’s name. On a tag page this includes posts with other tags too.
-2. Pick **All dates**, **Last 30 days** (including today), or enter dates. Both dates count in your device’s time zone. Enter just the start to save posts from that day onward, or just the end to save posts through that day.
+2. Pick **All dates**, choose 1, 7, 30, 90 or 365 days, or enter either or both dates. Quick ranges default to **Today** as the end date. Once the lookup succeeds, you can switch to **Latest post**. Both endpoints count in your device’s time zone. A one-day range covers just the selected end day.
 3. To save everything you can access in that period, select **Include all content for this job**. This ignores other filters and includes original images, attachments, covers, text, links and comments. Reading comments takes extra time. Leave it off to use your saved content preferences and other filters.
 4. Check the dates before choosing **Save posts** or **Scan only**. With automatic saving off, the main button reads **Scan posts**. **Jobs** shows the dates for each batch. You can queue different periods for the same creator separately.
 
-Choose **Find first post** to check the earliest post Fanbox currently lists, including restricted posts with a visible date. This reads the page index, the last page and any page with pinned posts. It downloads no files. Click the date to open the post or choose **Use as start date** to keep the current end date and fill in the start. **All dates** works without a lookup.
+Leave **This page** visible for about 1.2 seconds while the extension is idle. FanboxKit checks the first and latest publication dates Fanbox lists, including visible dates on restricted posts. Click a date to open its post. Apply the start or end date separately, or select **Use both dates**. The lookup leaves your entries alone.
+
+The lookup reads the page index, first and last pages and any pages with pinned posts. It follows the usual request limits and downloads no files. This tab reuses successful results for five minutes. You can cancel, choose **Find post dates** or **Refresh post dates**, or start a batch without waiting.
 
 The panel starts with any dates enabled in Settings. Changes here leave your settings intact and stay with this job if you resume it. Download history, daily limits and request intervals still apply.
 
