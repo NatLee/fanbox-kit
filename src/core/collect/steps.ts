@@ -11,7 +11,7 @@ import {
   readPostList,
   type PostList,
 } from './lists.ts';
-import { isPastRange, planPages, type PageStep } from './pages.ts';
+import { isPastRange, pageSize, planPages, type PageStep } from './pages.ts';
 
 /**
  * Collecting is a list of steps, each answered by one API request. An answer
@@ -118,8 +118,16 @@ export function stepsAfter(step: Step, answer: Answer, filter: Filter): Step[] {
   }
   if (answer.kind === 'pages') return planPages(answer.requests, filter.published);
   if (step.kind === 'list' && answer.kind === 'list') {
-    // The server gave less than a page is known to contain: ask page by page.
-    if (answer.items.length + answer.broken < step.atLeast) return singlePages(step);
+    if (step.pages.length > 0) {
+      // A short last page and a server cap look alike. Check every incomplete page.
+      // Stored steps may count only the first entry on the last page in atLeast.
+      const expected = Math.max(step.atLeast, pageSize(step.request));
+      const received = answer.items.length + answer.broken;
+      if (received < expected) {
+        const covered = Math.floor(received / (expected / step.pages.length));
+        return singlePages(step, covered);
+      }
+    }
     const { next, items } = answer;
     if (next === null || next === step.request || items.length === 0) return [];
     return isPastRange(next, items, filter.published) ? [] : [listStep(next)];
@@ -127,9 +135,9 @@ export function stepsAfter(step: Step, answer: Answer, filter: Filter): Step[] {
   return [];
 }
 
-/** The same posts without the enlarged page size. */
-export function singlePages(step: PageStep): Step[] {
-  return step.pages.map(listStep);
+/** Original pages that were not fully covered by a larger request. */
+export function singlePages(step: PageStep, covered = 0): Step[] {
+  return step.pages.slice(covered).map(listStep);
 }
 
 function listStep(request: string): PageStep {

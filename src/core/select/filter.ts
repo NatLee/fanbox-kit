@@ -77,6 +77,14 @@ function isWithinDays(condition: Filter['published'], publishedAt: string): bool
   return time >= start && time < end;
 }
 
+/** Either end may be open. Two dates in YYYY-MM-DD order can be compared directly. */
+export function validPublishedRange({ on, from, until }: Filter['published']): boolean {
+  if (!on) return true;
+  if (from !== '' && startOfDay(from, 0) === null) return false;
+  if (until !== '' && startOfDay(until, 0) === null) return false;
+  return until === '' || from <= until;
+}
+
 /** From `start` up to, but not including, `end`. Infinite where nothing is set. */
 export function publishedRange({ on, from, until }: Filter['published']): {
   start: number;
@@ -90,10 +98,12 @@ export function publishedRange({ on, from, until }: Filter['published']): {
 
 /** Local midnight, `later` days after the given one. */
 export function startOfDay(day: string, later: number): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (!match) return null;
-  const [year, month, date] = match.slice(1).map(Number) as [number, number, number];
-  return new Date(year, month - 1, date + later).getTime();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const date = new Date(`${day}T00:00:00`);
+  // An impossible day such as February 30 can roll over into the next month.
+  if (date.getFullYear() === 0 || date.getDate() !== Number(day.slice(-2))) return null;
+  // Advance the local clock, even when a day has more or fewer than 24 hours.
+  return date.setHours(later * 24, 0, 0, 0);
 }
 
 function isWithinIds({ from, until }: Filter['postId'], id: string): boolean {

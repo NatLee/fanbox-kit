@@ -143,9 +143,9 @@ export class Site {
 
   #page(values: URLSearchParams, wanted: (post: SitePost) => boolean) {
     const limit = Math.min(Number(values.get('limit') ?? 10), this.mostPerList);
-    const newest = values.get('maxPublishedDatetime');
+    const newest = values.get('firstPublishedDatetime') ?? values.get('maxPublishedDatetime');
     const from = newest ? Date.parse(`${newest.replace(' ', 'T')}+09:00`) : Infinity;
-    const maxId = Number(values.get('maxId') ?? Infinity);
+    const maxId = Number(values.get('firstId') ?? values.get('maxId') ?? Infinity);
     const rest = this.#newest(wanted).filter(
       ({ at, id }) => at < from || (at === from && id <= maxId),
     );
@@ -166,7 +166,8 @@ export class Site {
   #pageUrl(name: string, fixed: string, first: SitePost, limit: number): string {
     const time = new Date(first.at + 9 * HOUR).toISOString().slice(0, 19).replace('T', ' ');
     const list = name === 'post.paginateCreator' ? 'post.listCreator' : name;
-    const cursor = `maxPublishedDatetime=${encodeURIComponent(time)}&maxId=${first.id}`;
+    const prefix = list === 'post.listCreator' ? 'first' : 'max';
+    const cursor = `${prefix}PublishedDatetime=${encodeURIComponent(time)}&${prefix}Id=${first.id}`;
     return `https://api.fanbox.cc/${list}?${fixed}${cursor}&limit=${limit}`;
   }
 

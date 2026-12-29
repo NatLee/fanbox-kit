@@ -120,6 +120,17 @@ test('imported settings are checked value by value', () => {
   }
 });
 
+test('an imported impossible date is reported and leaves the other boundary intact', () => {
+  const published = { on: true, from: '2024-02-29', until: '2026-02-29' };
+  const file = writeSettingsFile({
+    ...DEFAULT_SETTINGS,
+    filter: { ...DEFAULT_SETTINGS.filter, published },
+  });
+  const { settings, unusable } = readSettingsFile(file);
+  assert.equal(unusable, 1);
+  assert.deepEqual(settings.filter.published, { ...published, until: '' });
+});
+
 test('a damaged daily limit falls back to protection', () => {
   const limit = (dailyLimit: unknown) => savingRules(readSettings({ saving: { dailyLimit } }));
   const usual = 10 * 1024 ** 3;

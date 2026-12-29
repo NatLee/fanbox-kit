@@ -5,7 +5,10 @@ import { fileTypeOf } from '../../src/core/select/file-type.ts';
 import {
   allowsAsset,
   NO_FILTER,
+  publishedRange,
   rejectPost,
+  startOfDay,
+  validPublishedRange,
   type Filter,
   type PostFacts,
 } from '../../src/core/select/filter.ts';
@@ -57,6 +60,41 @@ test('publication date, both days included', () => {
   assert.equal(reject({ published: { ...published, from: '' } }, at(2001, 0, 1, 0, 0)), null);
   assert.equal(reject({ published: { ...published, until: '' } }, at(2050, 0, 1, 0, 0)), null);
   assert.equal(reject({ published }, { publishedAt: '' }), 'published');
+});
+
+test('publication dates must exist before advancing to the following day', () => {
+  for (const day of [
+    '2026-02-29', '2024-02-30', '2026-04-31', '2026-13-01', '2026-00-01',
+    '2026-01-00', '0000-01-01', '2026-2-01', 'yesterday', '',
+  ]) {
+    assert.equal(startOfDay(day, 0), null, day);
+    assert.equal(startOfDay(day, 1), null, day);
+  }
+  assert.equal(startOfDay('2024-02-29', 0), new Date(2024, 1, 29).getTime());
+  assert.equal(startOfDay('2024-02-29', 1), new Date(2024, 2, 1).getTime());
+  assert.equal(startOfDay('2026-12-31', 1), new Date(2027, 0, 1).getTime());
+});
+
+test('publication ranges allow either open end and reject reversed or invalid dates', () => {
+  const valid = (from: string, until: string) => validPublishedRange({ on: true, from, until });
+  assert.ok(valid('', ''));
+  assert.ok(valid('2024-02-29', ''));
+  assert.ok(valid('', '2024-02-29'));
+  assert.ok(valid('2024-02-29', '2024-02-29'));
+  assert.ok(valid('2024-02-29', '2024-03-01'));
+  assert.ok(!valid('2024-03-01', '2024-02-29'));
+  assert.ok(!valid('2026-02-29', ''));
+  assert.ok(!valid('', '2026-02-29'));
+  assert.ok(validPublishedRange({ on: false, from: '2026-02-29', until: '2025-01-01' }));
+});
+
+test('a one-day range ends at the next local midnight across clock changes', () => {
+  for (const [day, month, date] of [['2026-03-08', 2, 8], ['2026-11-01', 10, 1]] as const) {
+    assert.deepEqual(publishedRange({ on: true, from: day, until: day }), {
+      start: new Date(2026, month, date).getTime(),
+      end: new Date(2026, month, date + 1).getTime(),
+    });
+  }
 });
 
 test('post ID, compared as numbers', () => {

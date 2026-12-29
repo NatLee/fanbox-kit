@@ -4,13 +4,13 @@
 
 主機為 `https://api.fanbox.cc`，都是 GET，回傳 JSON，資料在 `body` 裡。請求必須帶上登入 cookie，並從 fanbox.cc 的頁面發出。
 
-「已驗證」欄的結果都來自 2026-12-28 的未登入測試，因此只涵蓋公開內容。登入後的回應還沒有對照過。
+「已驗證」欄來自 2026-12-28 與 2026-12-29 的未登入測試，只涵蓋公開內容。登入後的回應還沒有對照過。
 
 | 端點 | 參數 | 用途 | 已驗證 |
 |---|---|---|---|
 | `post.info` | `postId` | 單篇投稿，在 `body.post` | 是：公開的 `article` 投稿。其他類型與登入後的內容：否 |
-| `post.paginateCreator` | `creatorId` | 創作者投稿列表各頁的網址，在 `body.pageUrls` | 否 |
-| `post.listCreator` | 使用上一項給的網址 | 一頁投稿，在 `body.posts` | 是：以 `curl` 抽樣 10 篇。擴充套件的創作者批次：否 |
+| `post.paginateCreator` | `creatorId` | 創作者投稿列表各頁的網址，在 `body.pageUrls` | 是，2026-12-29 收到 35 個網址 |
+| `post.listCreator` | 使用上一項給的網址 | 一頁投稿，在 `body.posts` | 是，2026-12-29 擴充套件完成單日批次讀取，含置頂頁 |
 | `post.listTagged` | `userId`、`tag` | 標籤的投稿 | 是：一個標籤，找到 15 篇 |
 | `post.listSupporting` | `limit` | 贊助中創作者的投稿 | 否 |
 | `post.getComments` | `postId`、`offset`、`limit` | 評論，在 `body.commentList` | 否 |
@@ -34,8 +34,8 @@
 ## 列表
 
 - `listTagged` 與 `listSupporting` 的項目在 `body.items`，下一頁的完整網址在 `body.nextUrl`，沒有下一頁時為 `null`。`listCreator` 的項目在 `body.posts`。
-- `paginateCreator` 給的網址每頁 10 篇，列表的 `limit` 最大可到 300，因此可以大幅減少請求數。
-- 分頁網址裡的 `maxPublishedDatetime` 沒有時區，是日本時間。本專案假設它與 `maxId` 指向該頁最新的一篇，且頁面由新到舊排列。
+- 2026-12-29 在 Chromium 151 的公開創作者頁觀察到 `paginateCreator` 給的網址含 `firstPublishedDatetime`、`firstId`、`sort=newest` 與 `limit=10`。第一頁另有 `withPinned=true`，實際回應中有一篇較早發布的置頂投稿。合併請求的上限 300 仍待實站確認。
+- 分頁日期沒有時區，按日本時間解讀。依各頁由新到舊排列的首篇時間判斷要讀的頁面，最終逐篇以 `publishedDatetime` 篩選。其他列表網址若帶 `maxPublishedDatetime` 也會判讀。
 - 列表項目的 `isRestricted` 為 `true` 時表示沒有權限，本專案據此不再請求 `post.info`。
 - 列表項目沒有完整正文，需要再請求 `post.info`。
 - `listCreator` 的項目沒有 `type`、`body` 與 `coverImageUrl`（2026-12-28 抽樣 10 篇）。解析容許缺少這些欄位。有權限的投稿不受影響，因為封面來自 `post.info`；沒有權限的投稿不會請求 `post.info`，因此**在創作者批次中存不到公開的封面**。其他列表是否有 `coverImageUrl` 尚未確認。

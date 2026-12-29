@@ -123,7 +123,8 @@ test('a creator: every post once, with few list requests', async () => {
   const [job] = await until(isOver);
   assert.equal(job?.collect, 'collected');
   assert.deepEqual(sorted(site.readPosts()), ids(100, 47));
-  assert.equal(site.requests('post.listCreator').length, 1);
+  // The final seven posts need a check against their original page.
+  assert.equal(site.requests('post.listCreator').length, 2);
   assert.deepEqual(job.progress, { read: 47, found: 47, lists: 0 });
   // One image and one cover per post.
   assert.equal(job.counts.waiting, 94);
@@ -136,7 +137,7 @@ test('more than one large page', async () => {
   await openPage().open(MIRA);
   const [job] = await until(isOver);
   assert.equal(job?.filteredOut, 615);
-  assert.equal(site.requests('post.listCreator').length, 3);
+  assert.equal(site.requests('post.listCreator').length, 4);
   assert.equal(site.readPosts().length, 0, 'filtered posts are never asked for');
 });
 
@@ -146,8 +147,22 @@ test('nothing is lost when the server ignores the larger page size', async () =>
   await openPage().open(MIRA);
   await until(isOver);
   assert.deepEqual(sorted(site.readPosts()), ids(100, 38));
-  // The large request, then the four original pages.
-  assert.equal(site.requests('post.listCreator').length, 5);
+  // The large request already covered the first page.
+  assert.equal(site.requests('post.listCreator').length, 4);
+});
+
+test('a server cap in the middle of the last page loses no posts', async () => {
+  site.fill('mira', 30, 100);
+  site.mostPerList = 25;
+  await openPage().open(MIRA);
+  const [job] = await until(isOver);
+  assert.deepEqual(sorted(site.readPosts()), ids(100, 30));
+  assert.equal(job?.counts.waiting, 60);
+  const requests = site.requests('post.listCreator');
+  assert.equal(requests.length, 2);
+  assert.match(requests[0]!, /firstId=129&limit=30$/);
+  assert.match(requests[1]!, /firstId=109&limit=10$/);
+  assertPace();
 });
 
 test('nothing is lost when the server refuses the larger page size', async () => {

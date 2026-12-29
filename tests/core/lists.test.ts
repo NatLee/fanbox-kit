@@ -9,7 +9,8 @@ import {
   UnreadableList,
 } from '../../src/core/collect/lists.ts';
 import { newestOf, planPages } from '../../src/core/collect/pages.ts';
-import { firstStep, requestOf } from '../../src/core/collect/steps.ts';
+import { firstStep, requestOf, stepsAfter } from '../../src/core/collect/steps.ts';
+import { NO_FILTER } from '../../src/core/select/filter.ts';
 
 const API = 'https://api.fanbox.cc/';
 const NO_DATES = { on: false, from: '', until: '' };
@@ -85,14 +86,40 @@ test('an unexpected list is an error, never an empty result', () => {
 
 test('times in page addresses are Japanese time', () => {
   assert.equal(newestOf(page(10)), Date.UTC(2026, 2, 10, 0));
+  assert.equal(newestOf(page(10).replace('maxPublished', 'firstPublished')), Date.UTC(2026, 2, 10));
   assert.equal(newestOf('post.listCreator?maxPublishedDatetime=2026-03-10+09:00:00'), Date.UTC(2026, 2, 10));
   assert.equal(newestOf('post.listCreator?limit=10'), null);
+  assert.equal(newestOf(page(99)), null);
+  assert.equal(newestOf(page(31).replace('03-31', '02-31')), null);
+});
+
+test('creator cursors select the requested days and keep the page with pinned posts', () => {
+  const pages = [30, 28, 24, 20, 15].map((day) =>
+    page(day).replace('maxPublished', 'firstPublished').replace('maxId', 'firstId'),
+  );
+  pages[0] += '&withPinned=true';
+  const dates = { on: true, from: '2026-03-21', until: '2026-03-22' };
+  assert.deepEqual(planPages(pages, dates).map(requestOf), [pages[0], pages[2]]);
+  assert.deepEqual(planPages(pages, { ...dates, from: '2026-04-02', until: '' }), []);
+});
+
+test('unknown dates are kept without joining pages across a gap', () => {
+  const dates = { on: true, from: '2026-03-20', until: '2026-03-26' };
+  const pages = [28, 25, 16, 14, 99].map((day) => page(day));
+  const steps = planPages(pages, dates);
+  assert.deepEqual(steps.map((step) => step.request), [page(28, 20), page(99)]);
+});
+
+test('different page sizes are not combined', () => {
+  const pages = [page(28, 10), page(25, 20), page(20, 20)];
+  const steps = planPages(pages, NO_DATES);
+  assert.deepEqual(steps.map((step) => step.request), [page(28), page(25, 40)]);
 });
 
 test('joins neighbouring pages but keeps the originals at hand', () => {
   const pages = [28, 25, 20].map((day) => page(day));
   assert.deepEqual(planPages(pages, NO_DATES), [
-    { kind: 'list', request: page(28, 30), pages, atLeast: 21 },
+    { kind: 'list', request: page(28, 30), pages, atLeast: 30 },
   ]);
   const [single] = planPages([page(28)], NO_DATES);
   assert.deepEqual([single?.request, single?.atLeast], [page(28), 0]);
@@ -100,6 +127,14 @@ test('joins neighbouring pages but keeps the originals at hand', () => {
   const plain = ['post.listCreator?creatorId=x', 'post.listCreator?creatorId=x&p=2'];
   assert.deepEqual(planPages(plain, NO_DATES).map((step) => step.request), plain);
   assert.deepEqual(planPages([], NO_DATES), []);
+});
+
+test('a saved step with the old minimum also checks an incomplete last page', () => {
+  const pages = [28, 25, 20].map((day) => page(day));
+  const step = { kind: 'list', request: page(28, 30), pages, atLeast: 21 } as const;
+  const posts = Array.from({ length: 25 }, (_, id) => ({ id: String(id + 1) }));
+  const answer = { kind: 'list', ...readPostList({ body: { posts } }) } as const;
+  assert.deepEqual(stepsAfter(step, answer, NO_FILTER).map(requestOf), [page(20)]);
 });
 
 test('names in requests are encoded', () => {
