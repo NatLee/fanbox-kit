@@ -40,6 +40,40 @@ type Claim =
 /** Everything that settling a task can change. */
 const STORES = ['jobs', 'tasks', 'packs', 'history', 'meta'] as const;
 
+/** Defer a duplicate until the direct transfer settles. Packed files belong to their own ZIP. */
+async function candidates(
+  tables: Tables, lanes: readonly Mode[], active: Task[], rules: SavingRules,
+) {
+  const inFlight = new Set(active.filter((task) => task.mode === 'direct').map((task) => task.assetKey));
+  const waiting: Task[] = [];
+  let deferred = false;
+  async function include(task: Task): Promise<boolean> {
+    if (task.mode === 'direct' && !task.again && inFlight.has(task.assetKey) &&
+        (rules.skipSaved || (await tables.get('jobs', task.jobId))?.incremental)) {
+      deferred = true;
+      return false;
+    }
+    waiting.push(task);
+    return true;
+  }
+  for (const lane of lanes) {
+    for (const retry of await tables.tasksByMode(lane, 'retrying')) await include(retry);
+    // Normally read one row. Look past a run of duplicates without loading a large queue.
+    const before = waiting.length;
+    let seen = 0;
+    while (waiting.length === before) {
+      const limit = Math.max(1, seen * 4);
+      const rows = await tables.tasksByMode(lane, 'waiting', limit);
+      for (const task of rows.slice(seen)) {
+        if (await include(task)) break;
+      }
+      if (rows.length < limit) break;
+      seen = limit;
+    }
+  }
+  return { waiting, deferred };
+}
+
 /**
  * Decides which file may be saved next. Every way of saving gets its work here,
  * so the limits hold for all of them together. `lanes` are the modes the caller
@@ -51,11 +85,6 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
     const active = await activeTasks(tables);
     const hold = await tables.single<Hold | null>(HOLD, null);
     for (;;) {
-      const waiting: Task[] = [];
-      for (const lane of lanes) {
-        waiting.push(...(await tables.tasksByMode(lane, 'retrying')));
-        waiting.push(...(await tables.tasksByMode(lane, 'waiting', 1)));
-      }
       if (hold !== null) {
         const others = [
           ...(await tables.tasksIn('retrying', 1)),
@@ -67,6 +96,9 @@ export function claimTask(rules: SavingRules, lanes: readonly Mode[]): Promise<C
         return { kind: 'idle' };
       }
 
+      const { waiting, deferred } = await candidates(tables, lanes, active, rules);
+      // As with a full queue, a completion will wake the saver to recheck history.
+      if (deferred && !waiting.length) return { kind: 'full' };
       const pace = await tables.single<Pace>(PACE, FRESH_PACE);
       const claim = surroundings.token();
       const choice = chooseNext(
