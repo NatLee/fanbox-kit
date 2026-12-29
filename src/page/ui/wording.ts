@@ -160,6 +160,7 @@ export function publicationText({ on, from, until }: Filter['published'], t: Tra
   if (!on || (!from && !until)) return t('range.all');
   if (!from) return t('range.through', { until });
   if (!until) return t('range.since', { from });
+  if (from === until) return from;
   return t('range.between', { from, until });
 }
 

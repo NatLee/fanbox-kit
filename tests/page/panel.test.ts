@@ -114,6 +114,51 @@ for (const platform of PLATFORMS) {
   });
 }
 
+test('the format selector preserves the creator draft, preferences and split limit', async () => {
+  const { props, button, field, text } = openPanel({});
+  const before = props.settings!;
+  field(en('range.from')).enter('2026-03-01');
+  await redrawn();
+  button(en('method.one')).fire('click');
+  await redrawn();
+  assert.deepEqual(props.settings, {
+    ...before, saving: { ...before.saving, zip: true, singleZip: true },
+  });
+  assert.equal(button(en('method.one')).get('aria-pressed'), 'true');
+  button(en('method.split')).fire('click');
+  await redrawn();
+  assert.ok(text().includes(en('method.limit', { size: String(before.saving.zipGibibytes) })));
+  button(en('saving.individual')).fire('click');
+  await redrawn();
+  assert.equal(props.settings?.saving.zip, false);
+  assert.ok(text().includes('2026-03-01'));
+});
+
+test('review submits only the local request and displays known sizes before saving', async () => {
+  const { props, button, visible, update, text } = openPanel({});
+  const targets: JobTarget[] = [];
+  props.actions.save = (target) => void targets.push(target);
+  const submit = () => visible((node) => node.localName === 'form')[0]!;
+  assert.ok(button(en('creator.scan')));
+  submit().fire('submit', { submitter: { getAttribute: () => 'review' } });
+  assert.equal(targets[0]?.creator?.reviewFirst, true);
+  assert.equal(props.settings?.autoStart, true);
+  const job = busyJob({
+    counts: NO_COUNTS, collect: 'collected', files: [], pause: null, ready: 4,
+    readyFiles: { known: 1, bytes: 1048576, groups: { image: 2, archive: 1, text: 1 } },
+  });
+  update({ tab: 'jobs', overview: makeOverview({ jobs: [job] }) });
+  await redrawn();
+  assert.ok(text().includes(en('scan.known', { size: '1.0 MiB' })));
+  assert.ok(text().includes(en('scan.unknown', { count: '3' })));
+  assert.ok(text().includes(en('scan.archive')));
+  assert.ok(text().includes(en('scan.history')));
+  const [one] = visible((node) => node.localName === 'button' && node.textContent.trim() === en('method.one'));
+  assert.ok(one);
+  one.fire('click');
+  assert.equal(props.settings?.saving.singleZip, true);
+});
+
 test('the one-ZIP shortcut keeps safeguards and closes the split size control', async () => {
   const { props, button, text } = openPanel({ tab: 'settings' });
   const before = props.settings!;

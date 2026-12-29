@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { TaskState } from '../../core/plan/task.ts';
+import { FILE_TYPES } from '../../core/select/file-type.ts';
 import type { Translate } from '../../locales/index.ts';
 import {
   isExpected,
@@ -9,11 +10,13 @@ import {
   type Note,
   type NoteCode,
   type Overview,
+  type ReadyFiles,
 } from '../../shared/jobs.ts';
 import type { Actions } from './app.tsx';
 import { ConfirmedButton } from './fields.tsx';
 import { Icon } from './icon.tsx';
 import {
+  byteText,
   clock,
   fileStatus,
   jobProgress,
@@ -26,12 +29,13 @@ import {
 
 interface JobCardProps {
   job: JobView;
+  skipSaved: boolean;
   overview: Overview;
   t: Translate;
   actions: Actions;
 }
 
-export function JobCard({ job, overview, t, actions }: JobCardProps) {
+export function JobCard({ job, overview, t, actions, skipSaved }: JobCardProps) {
   const now = Date.now();
   const single = job.scope.kind === 'post';
   const collecting = job.collect === 'collecting';
@@ -116,7 +120,9 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
           </div>
         </div>
       )}
-      {collecting && !job.queued && <p class="note">{t('job.keepOpen')}</p>}
+      {collecting && !job.queued && (
+        <p class="note">{t(job.reviewFirst ? 'scan.keepOpen' : 'job.keepOpen')}</p>
+      )}
       {job.collect === 'interrupted' && <p class="warning">{t('job.interrupted')}</p>}
       {job.pause && (
         <p class={job.pause.code === 'user' ? 'note' : 'warning'}>{t(`pause.${job.pause.code}`)}</p>
@@ -139,7 +145,11 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         </p>
       )}
       {job.counts.handed > 0 && <p class="note">{t('android.unconfirmed')}</p>}
-      {job.ready > 0 && <p>{t('job.ready', { count: String(job.ready) })}</p>}
+      {job.ready > 0 && (
+        job.readyFiles
+          ? <ScanSummary files={job.readyFiles} total={job.ready} skipSaved={skipSaved} t={t} />
+          : <p>{t('job.ready', { count: String(job.ready) })}</p>
+      )}
 
       <div class="buttons job-controls">
         {collecting && (
@@ -218,6 +228,44 @@ export function JobCard({ job, overview, t, actions }: JobCardProps) {
         </div>
       )}
     </article>
+  );
+}
+
+const groupIcon = {
+  image: 'image', video: 'play', audio: 'audio', archive: 'archive',
+  design: 'naming', other: 'file', cover: 'cover', text: 'post',
+} as const;
+
+function ScanSummary({ files, total, skipSaved, t }: {
+  files: ReadyFiles;
+  total: number;
+  skipSaved: boolean;
+  t: Translate;
+}) {
+  const unknown = total - files.known;
+  return (
+    <div class="scan-summary">
+      <div class="between">
+        <h4>{t('scan.files', { count: String(total) })}</h4>
+        {files.known > 0 && <strong>{t('scan.known', { size: byteText(files.bytes) })}</strong>}
+      </div>
+      <ul>
+        {([...FILE_TYPES, 'cover', 'text'] as const).map((type) =>
+          files.groups[type] ? (
+            <li key={type}>
+              <Icon name={groupIcon[type]} size={15} />
+              {t(`scan.${type}`)}
+              <b>{files.groups[type]}</b>
+            </li>
+          ) : null,
+        )}
+      </ul>
+      {(unknown > 0 || skipSaved) && (
+        <p class="note">
+          {unknown > 0 && t('scan.unknown', { count: String(unknown) })} {skipSaved && t('scan.history')}
+        </p>
+      )}
+    </div>
   );
 }
 

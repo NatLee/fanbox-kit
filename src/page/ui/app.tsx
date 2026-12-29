@@ -169,6 +169,9 @@ function Drawer(props: AppProps & { progress: string | null }) {
       <Part tab="jobs" current={tab}>
         <section class="job-list">
           {overview && <SavingState overview={overview} t={t} actions={actions} />}
+          {settings && overview && jobs.some((job) => job.ready > 0 && job.collect !== 'collecting') && (
+            <SaveMethod {...{ settings, overview, actions, editSaving, t }} />
+          )}
           {(jobs.length > 0 || props.starting) && (
             <div class="between queue-head">
               <h2>
@@ -192,7 +195,13 @@ function Drawer(props: AppProps & { progress: string | null }) {
             </div>
           )}
           {overview &&
-            jobs.map((job) => <JobCard key={job.id} {...{ job, overview, t, actions }} />)}
+            jobs.map((job) => (
+              <JobCard
+                key={job.id}
+                {...{ job, overview, t, actions }}
+                skipSaved={settings?.saving.skipSaved ?? false}
+              />
+            ))}
         </section>
       </Part>
       <Part tab="settings" current={tab}>
@@ -218,9 +227,17 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
   const scopes = scopesAt(place);
   const selection = settings && scopes.length > 0 ? selectionText(settings, t) : '';
   const busy = starting || question !== null;
-  const zip = settings && overview && usesZip(settings, overview.platform);
   return (
     <section class="current">
+      {settings && overview && scopes.length > 0 && (
+        <SaveMethod
+          settings={settings}
+          overview={overview}
+          actions={actions}
+          editSaving={props.editSaving}
+          t={t}
+        />
+      )}
       {scopes.length === 0 && (
         <div class="empty">
           <span class="tile">
@@ -239,7 +256,12 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
               />
             )
           ) : (
-            <ScopeRow key={scope.kind} {...{ scope, selection, t, actions }} starting={busy} />
+            <ScopeRow
+              key={scope.kind}
+              {...{ scope, selection, t, actions }}
+              starting={busy || !settings}
+              autoStart={settings?.autoStart ?? false}
+            />
           ),
         )}
       </ul>
@@ -250,31 +272,65 @@ function HereSection(props: AppProps & { editSaving: () => void }) {
           <p class="note">
             {t(overview?.platform === 'firefox-android' ? 'card.mobile' : 'card.hint')}
           </p>
-          <button type="button" class="action" onClick={actions.pickCard}>{t('card.pick')}</button>
+          <div class="buttons">
+            <button type="button" class="action" onClick={actions.pickCard}>{t('card.pick')}</button>
+            {place.kind !== 'supporting' && (
+              <a href="https://www.fanbox.cc/creators/supporting" target="_blank" rel="noopener">
+                {t('card.open')}
+              </a>
+            )}
+          </div>
         </details>
-      )}
-      {settings && overview && scopes.length > 0 && (
-        <button
-          class="save-prefs"
-          type="button"
-          onClick={props.editSaving}
-          title={t('settings.saving')}
-        >
-          <span>
-            <Icon name={zip ? 'archive' : 'creator'} size={16} />
-            {t(!zip ? 'saving.individual' : settings.saving.singleZip ? 'saving.singleZip' : 'saving.splitZip')}
-          </span>
-          {settings.saving.skipSaved && (
-            <span>
-              <Icon name="history" size={16} />
-              {t('saving.skipSaved')}
-            </span>
-          )}
-          <Icon name="next" size={14} />
-        </button>
       )}
       {overview?.platform === 'firefox-android' && <AndroidLimits t={t} />}
     </section>
+  );
+}
+
+/** These are the same persistent choices as in Downloads. */
+function SaveMethod({ settings, overview, t, actions, editSaving }: {
+  settings: Settings;
+  overview: Overview;
+  t: Translate;
+  actions: Actions;
+  editSaving: () => void;
+}) {
+  const { saving } = settings;
+  const current = !usesZip(settings, overview.platform) ? 'files' : saving.singleZip ? 'one' : 'split';
+  const options = [
+    ['files', 'creator', t('saving.individual')],
+    ['one', 'archive', t('method.one')],
+    ['split', 'split', t('method.split')],
+  ] as const;
+  return (
+    <div class="save-method">
+      <div class="between">
+        <h3>{t('method.title')}</h3>
+        <button type="button" class="save-prefs" onClick={editSaving} title={t('settings.saving')}>
+          {saving.skipSaved && <span>{t('method.skip')}</span>}
+          {t('method.more')} <Icon name="next" size={13} />
+        </button>
+      </div>
+      <div class="method-choices" role="group" aria-label={t('method.title')}>
+        {options.map(([id, icon, label]) => (
+          <button
+            type="button"
+            key={id}
+            aria-pressed={current === id}
+            onClick={() => actions.changeSettings({
+              ...settings,
+              saving: { ...saving, zip: id !== 'files', singleZip: id === 'files' ? saving.singleZip : id === 'one' },
+            })}
+          >
+            <Icon name={icon} size={17} />
+            {label}
+          </button>
+        ))}
+      </div>
+      {current === 'split' && (
+        <p class="note">{t('method.limit', { size: String(saving.zipGibibytes) })}</p>
+      )}
+    </div>
   );
 }
 
@@ -364,12 +420,15 @@ function SavingState(props: { overview: Overview; t: Translate; actions: Actions
 function ScopeRow(props: {
   scope: Scope;
   selection: string;
+  autoStart: boolean;
   starting: boolean;
   t: Translate;
   actions: Actions;
 }) {
   const { scope, selection, starting, t, actions } = props;
-  const label = t(scope.kind === 'post' ? 'post.save' : 'posts.save');
+  const label = props.autoStart
+    ? t(scope.kind === 'post' ? 'post.save' : 'posts.save')
+    : t('creator.scan');
   return (
     <li class="scope-row">
       <span class="tile">
@@ -429,7 +488,10 @@ function CreatorRow(props: {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !busy) actions.save({ scope, creator: { published, allContents } });
+          if (!valid || busy) return;
+          const review = !settings.autoStart || event.submitter?.getAttribute('value') === 'review';
+          const creator = { published, allContents, ...(review && { reviewFirst: true }) };
+          actions.save({ scope, creator });
         }}
       >
         <fieldset class="creator" disabled={busy} aria-label={scopeLabel(scope, t)}>
@@ -478,10 +540,21 @@ function CreatorRow(props: {
               <p class="note">{allContents ? t('creator.allHelp') : selection}</p>
             )}
           </div>
-          <button type="submit" class="primary" disabled={busy || !valid}>
-            <Icon name="jobs" />
-            {t('creator.save', { dates: publicationText(published, t) })}
-          </button>
+          <div class="batch-actions">
+            <button type="submit" class="primary" disabled={busy || !valid}>
+              <Icon name={settings.autoStart ? 'jobs' : 'scan'} />
+              <span>
+                {t(settings.autoStart ? 'creator.save' : 'creator.scanRange')}
+                <small>{publicationText(published, t)}</small>
+              </span>
+            </button>
+            {settings.autoStart && (
+              <button type="submit" value="review" disabled={busy || !valid} title={t('creator.reviewHint')}>
+                <Icon name="scan" size={17} />
+                {t('creator.scan')}
+              </button>
+            )}
+          </div>
         </fieldset>
       </form>
     </li>
