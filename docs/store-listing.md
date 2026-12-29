@@ -10,8 +10,9 @@
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 自訂資料夾與檔名，並可依檔案類型、價格、日期、ID、標題與檔名篩選。
 - 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
-- 可先掃描創作者的投稿，查看檔案類型、數量和已知大小，再決定是否下載。
-- 在 HTML 正文播放已下載的影音。可將已開啟的贊助會員卡逐張預覽、遮名並儲存成 PNG。
+- 可立即下載單篇，或先掃描、查看預估時間再勾選投稿。可匯出工作失敗清單。
+- 收藏創作者、查看上次下載日期，從最新已存投稿當天開始更新。
+- 在 HTML 正文離線瀏覽目錄、前後篇和本機影音。可預覽會員卡、遮名，儲存單張 PNG 或將可讀取的卡面打包成 ZIP。
 - 繁體中文與英文介面，亮色與暗色主題。
 
 **不能做的事**：不會繞過付費限制。沒有權限的投稿最多只會儲存公開的封面。
@@ -35,8 +36,9 @@
 - Choose between images, attachments, cover, text, links and comments.
 - Decide on folders and file names, and filter by file type, price, date, ID, title and file name.
 - Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
-- Scan a creator’s posts to review file types, counts and known sizes before downloading.
-- Play saved media in the HTML. Preview an open Fan Card, cover your name and save it as a PNG.
+- Save a single post immediately or scan first, review time estimates and choose posts. Export a list of failures.
+- Pin creators, check the last download and get updates starting on the latest saved publication day.
+- Browse saved HTML offline using the contents and previous/next links. Play local media. Preview and mask Fan Cards, then save a PNG or a ZIP of readable cards.
 - English and Traditional Chinese, light and dark.
 
 **What it does not do**: It does not get around paid access. Of posts you have no access to, at most the public cover is saved.

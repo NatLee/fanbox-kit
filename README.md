@@ -18,7 +18,8 @@ It is an unofficial tool and not affiliated with pixiv. It does not get around p
 - Filter by file type, price, date, post ID, title and attachment name.
 - Skip files saved before, and continue after closing the tab or the browser.
 - Choose one ZIP per batch or separate archives by size. Play local media in saved HTML.
-- Preview a Fan Card, cover your name and save it as a PNG.
+- Select posts after a scan and see an estimate of the download time. Pin creators and check for updates from the latest saved post.
+- Read batches of HTML offline using the contents and previous/next links. Mask your name on Fan Cards and save a PNG or a ZIP of cards.
 - English and Traditional Chinese, light and dark.
 
 ## Installation
@@ -86,6 +87,22 @@ Keep a Fanbox tab open while posts are being read. Downloads go on without it.
 
 You can change both in the browser's shortcut settings. Click the **FanboxKit toolbar icon** on any site to open the settings tab. Changes save automatically in this browser and sync to the settings in the Fanbox panel. Use the button at the bottom right on Fanbox to start downloads or view jobs.
 
+### Quick saves, post selection and timing
+
+With automatic saving off, choose **Download now** on a post or press `Alt+Shift+S` to save just that post. Filters, history and account protections still apply. If the same post has finished scanning with the same choices, the extension reuses that result.
+
+For a creator, choose **Scan only**. Once the scan finishes, or after you stop it to keep the results so far, open **Jobs → Choose posts**. The list shows ten posts at a time. Selecting all, inverting the selection or clearing it affects every page. File totals follow your choices. Closing and reopening the panel on the same page keeps your selection. Reloading the page clears unsubmitted choices. After saving, unchecked posts stay in the job for later.
+
+For reading or download failures, choose **Export failures** on the job card. The local JSON covers the entire job, including reasons, file names and original post links when available, even beyond the display limit. Check custom file names for personal information before sharing the report.
+
+After the last list loads, the scan estimate uses the remaining post count and request interval. The download estimate uses known sizes, download spacing and recent speed. It starts with 10 MiB/s until a measurement is available. It excludes unknown sizes, packing and waiting for confirmation. When only file counts are available, the panel may show just the spacing estimate. The estimate adjusts as transfers progress.
+
+### My creators
+
+Open **Creators** to search, enter a creator ID or pin the current creator. Outside private windows, confirmed file and ZIP saves automatically add creators. **Last download** records when you saved a file. **Newest saved post** shows the latest publication date among the posts you saved files from.
+
+**Get updates** includes that whole day and follows your automatic saving preference. **Scan all dates** waits for review and helps find earlier files you missed or left out. Both use your content choices and other filters and always check download history. You can explicitly save skipped files again under **Jobs**.
+
 ### Original images, ZIP files and other attachments
 
 In **What to save**, choose an image size and enable **Attachments**. Full-size images and attachments are on by default. Attachments include ZIP, PSD, PDF, audio, video and images uploaded as files. You can save a list of external links. The extension does not download files from those sites.
@@ -105,11 +122,17 @@ Click FanboxKit on the toolbar, open **Downloads** and select **Use one ZIP and 
 
 Select **Attachments** and the post text in HTML format. Turn off **Skip files that were saved before** to include previously saved media in a fresh ZIP. Extract all archives into the same folder, preserving paths, then open the HTML. Playback depends on browser codec support. You can also open the file using its link. Media on external sites stays linked.
 
+When you start saving at least two new HTML post bodies together, the first contains the table of contents. Use the links at the top and bottom of each post to browse adjacent posts or open the contents. Separate batches, unchecked posts and skipped documents stay out of this index. Retry any missing post under **Jobs** and keep the original names and folder structure.
+
 ### Save a Fan Card
+
+Load the list you need under [Supported creators](https://www.fanbox.cc/creators/supporting). Choose **This page → Collect Fan Cards for a ZIP** and keep the tab visible. The extension reads cards on display and opens recognized Fan Card buttons one by one. Press Esc to cancel. Check each preview and drag over names to mask them. Clear **Include this card** to leave one out. Confirm to save a single ZIP with numbered PNG files.
+
+Batch collection relies on recognizable, readable cards already loaded on the page. It stops automatic interaction when it encounters an ambiguous dialog. You can save missing cards manually. The signed-in page still needs verification.
 
 Open your [Fan Card](https://fanbox.pixiv.help/hc/en-us/articles/360011708673-What-is-a-Fan-Card) under Supported creators. Use **This page → Save a Fan Card** to select a readable canvas at its original resolution. On desktop you can also right-click the card, choose **Save a visible Fan Card as PNG…** and click or drag around the full card. Drag on the preview to cover private details and choose **Save PNG**.
 
-Make the entire card visible first. The panel only exports a foreground canvas you click directly. If the name or other text is a separate layer, use the right-click menu to include it. This mode captures the visible tab locally at display resolution and crops it before preview. You can select again if needed. Save one card at a time.
+For a manual save, make the entire card visible first. The panel exports the foreground canvas you click. If the name or other text is a separate layer, use the right-click menu to include it. This mode captures the visible tab locally at display resolution and crops it before preview. You can select again if needed.
 
 ### Save a creator’s posts by publication date
 
@@ -174,6 +197,8 @@ On the same day, Chromium 151 with local test data verified one ZIP64 containing
 
 **Not tested in a real browser**: anything that requires signing in, supported and followed creators, all posts of a creator, comments, continuing after a restart, the daily limit, Firefox on desktop and Android, macOS and Linux. The full list is in [docs/manual-test.md](docs/manual-test.md) (Chinese).
 
+Local fixtures on the same date covered quick saves, separate selections, offline navigation, a mixed ZIP, creator updates without repeat downloads, and masking and excluding cards in a batch of three.
+
 ### Known limits
 
 - When saving all posts of a creator, public covers of posts you have no access to are not saved, because the list from Fanbox does not contain them.
@@ -192,7 +217,9 @@ On the same day, Chromium 151 with local test data verified one ZIP64 containing
 
 FanboxKit collects nothing and contacts no servers other than those of Fanbox (`fanbox.cc` and `pximg.net`). Settings, progress and the list of saved files stay on your device. You can export and clear that list, which contains identifiers, sizes and times, but no titles or addresses.
 
-Please respect the creators: save posts for yourself and do not share them.
+Pins, creator dates and the speed estimate stay on this device, outside history exports and imports. Clearing history resets dates and speed and removes unpinned creators. Earlier history cannot restore creator dates. Removing a creator leaves files and download history in place.
+
+Please respect the creators. Keep saved posts for your own use.
 
 ## Development
 
