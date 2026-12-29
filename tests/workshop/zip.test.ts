@@ -61,7 +61,7 @@ beforeEach(async () => {
 });
 
 function useZip(change: Partial<Settings['saving']> = {}, contents = FILES_ONLY.contents): void {
-  const saving = { ...DEFAULT_SETTINGS.saving, zip: true, ...change };
+  const saving = { ...DEFAULT_SETTINGS.saving, zip: true, singleZip: false, ...change };
   stored.settings = { ...DEFAULT_SETTINGS, contents, saving };
 }
 
@@ -284,9 +284,9 @@ for (const platform of PLATFORMS) {
   const confirmed = platform === 'chrome';
   const end = confirmed ? 'done' : 'handed';
 
-  test(`${platform}: one archive with folders, texts and all contents`, async () => {
+  test(`${platform}: default settings save one archive with folders, texts and all contents`, async () => {
     setUp(platform);
-    useZip({}, DEFAULT_SETTINGS.contents);
+    stored.settings = DEFAULT_SETTINGS;
     await save(7, 'Good morning');
     const job = await finish();
     assert.deepEqual(archives().map(({ name }) => name), [

@@ -67,7 +67,7 @@ class Browser implements DownloadsApi {
     const startTime = new Date(this.#world.now()).toISOString();
     const { ms, error, size = 100 } = this.#course(url, attempt);
     const item = { id, url, filename, startTime, state: 'in_progress', paused: false } as Item;
-    Object.assign(item, { bytesReceived: size / 10, totalBytes: size, fileSize: size });
+    Object.assign(item, { bytesReceived: Math.floor(size / 10), totalBytes: size, fileSize: size });
     this.items.push(item);
     this.starts.push({ url, at: this.#world.now(), running: this.running() });
     this.#transfers.set(item, { left: ms, since: 0, error, stop: () => {} });
@@ -222,7 +222,7 @@ beforeEach(() => {
 
 async function begin(course: Course, images: number, change = {}, text = ''): Promise<number> {
   await resetWorker(world);
-  if (text !== '') stored.settings = DEFAULT_SETTINGS;
+  if (text !== '') stored.settings = { ...DEFAULT_SETTINGS, saving: FILES_ONLY.saving };
   browser = new Browser(world, course);
   startWorker();
   return addPost(images, change, text);
@@ -465,12 +465,13 @@ test('a pause ends with the files it concerned', async () => {
 const GIB = 1024 ** 3;
 
 test('stops at the daily limit, and goes on when the user says so', async () => {
-  await begin(() => ({ ms: 5_000, error: null, size: GIB }), 25);
+  const limit = FILES_ONLY.saving.dailyLimit.gibibytes;
+  await begin(() => ({ ms: 5_000, error: null, size: GIB }), 2 * limit + 5);
   await world.pass(20 * MINUTE);
   const first = await askWorker('jobs.view', null);
   assert.equal(first.hold, 'quota');
   // The size of images is not known in advance, so up to three may exceed it.
-  assert.ok(browser.starts.length >= 10 && browser.starts.length <= 12);
+  assert.ok(browser.starts.length >= limit && browser.starts.length <= limit + 2);
   assert.equal(first.usedToday, browser.starts.length * GIB);
   const today = browser.starts.length;
 
@@ -485,7 +486,7 @@ test('stops at the daily limit, and goes on when the user says so', async () => 
   assert.equal(browser.starts.length, today, 'not without the user');
   void askWorker('saving.continue', null);
   await world.pass(20 * MINUTE);
-  assert.ok(browser.starts.length >= today + 10);
+  assert.ok(browser.starts.length >= today + limit);
   assertLimits();
 });
 

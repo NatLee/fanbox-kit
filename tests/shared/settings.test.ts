@@ -76,7 +76,7 @@ test('notices when the account is protected less than recommended', () => {
     { protection: { apiSeconds: 2.9, downloadSeconds: 1 } },
     { protection: { apiSeconds: 3, downloadSeconds: 0.9 } },
     { saving: { ...saving, dailyLimit: { on: false, gibibytes: 1 } } },
-    { saving: { ...saving, dailyLimit: { on: true, gibibytes: 11 } } },
+    { saving: { ...saving, dailyLimit: { on: true, gibibytes: 21 } } },
   ]) {
     assert.equal(isLoosened({ ...DEFAULT_SETTINGS, ...change }), true);
   }
@@ -134,7 +134,7 @@ test('an imported impossible date is reported and leaves the other boundary inta
 
 test('a damaged daily limit falls back to protection', () => {
   const limit = (dailyLimit: unknown) => savingRules(readSettings({ saving: { dailyLimit } }));
-  const usual = 10 * 1024 ** 3;
+  const usual = 20 * 1024 ** 3;
   for (const broken of [undefined, null, 'off', {}, { on: 0 }, { on: 'false' }]) {
     assert.equal(limit(broken).dailyLimit, usual);
   }
@@ -145,12 +145,47 @@ test('a damaged daily limit falls back to protection', () => {
   assert.equal(limit({ on: true, gibibytes: 1e9 }).dailyLimit, 10_000 * 1024 ** 3);
 });
 
-test('ZIP defaults to Android only, retaining existing size limits unless single ZIP is chosen', () => {
+test('new installations save one ZIP per batch on all platforms with a 20 GiB daily limit', () => {
+  for (const stored of [undefined, { saving: {} }, { saving: { zip: null } }, { saving: { skipSaved: false } }]) {
+    const settings = readSettings(stored);
+    assert.equal(savingRules(settings).dailyLimit, 20 * 1024 ** 3);
+    assert.equal(settings.saving.singleZip, true);
+    for (const platform of ['chrome', 'firefox', 'firefox-android'] as const) {
+      assert.equal(usesZip(settings, platform), true);
+    }
+  }
+});
+
+test('changing unrelated preferences keeps the initial single ZIP mode after reload', () => {
+  const initial = readSettings(undefined);
+  for (const zip of [initial.saving.zip, null]) {
+    const changed = { ...initial, autoStart: false, saving: { ...initial.saving, zip, skipSaved: false } };
+    const settings = readSettings(JSON.parse(JSON.stringify(changed)));
+    assert.equal(settings.autoStart, false);
+    assert.equal(settings.saving.skipSaved, false);
+    assert.equal(settings.saving.zip, true);
+    assert.equal(settings.saving.singleZip, true);
+    assert.equal(savingRules(settings).dailyLimit, 20 * 1024 ** 3);
+  }
+});
+
+test('saved limits, individual files and split mode survive the new defaults', () => {
+  for (const zip of [false, true, null]) {
+    const saving = { zip, singleZip: false, zipGibibytes: 2, dailyLimit: { on: true, gibibytes: 10 } };
+    const previous = { ...DEFAULT_SETTINGS, saving: { ...DEFAULT_SETTINGS.saving, ...saving } };
+    const loaded = readSettings(previous);
+    assert.deepEqual(loaded, previous);
+    assert.equal(usesZip(loaded, 'chrome'), zip ?? false);
+    assert.equal(usesZip(loaded, 'firefox-android'), zip ?? true);
+    assert.equal(savingRules(loaded).dailyLimit, 10 * 1024 ** 3);
+    assert.deepEqual(readSettingsFile(writeSettingsFile(previous)), { settings: previous, unusable: 0 });
+  }
+});
+
+test('older size limits keep split ZIPs unless single ZIP is selected explicitly', () => {
   assert.equal(readSettings({ saving: { zip: true, zipGibibytes: 2 } }).saving.singleZip, false);
-  assert.equal(readSettings({ saving: { singleZip: 'true' } }).saving.singleZip, false);
-  assert.equal(readSettings({ saving: { singleZip: true } }).saving.singleZip, true);
-  assert.equal(usesZip(DEFAULT_SETTINGS, 'firefox-android'), true);
-  assert.equal(usesZip(DEFAULT_SETTINGS, 'chrome'), false);
+  assert.equal(readSettings({ saving: { singleZip: 'false' } }).saving.singleZip, true);
+  assert.equal(readSettings({ saving: { singleZip: true, zipGibibytes: 2 } }).saving.singleZip, true);
   const size = (zipGibibytes: unknown) => readSettings({ saving: { zipGibibytes } }).saving;
   assert.equal(size(50).zipGibibytes, 3.9);
   assert.equal(size(0).zipGibibytes, 0.1);

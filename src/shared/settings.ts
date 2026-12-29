@@ -20,7 +20,7 @@ export interface Settings {
     /** What happens when a file of that name exists already. */
     conflict: 'rename' | 'overwrite' | 'ask';
     dailyLimit: { on: boolean; gibibytes: number };
-    /** Null: as it suits the platform. */
+    /** Null preserves the platform choice in existing split-mode settings. */
     zip: boolean | null;
     /** Keep this batch together, switching to ZIP64 if necessary. */
     singleZip: boolean;
@@ -47,7 +47,7 @@ export const DOWNLOAD_SECONDS = {
   most: 60,
 } as const;
 
-export const USUAL_DAILY_GIB = 10;
+export const USUAL_DAILY_GIB = 20;
 const LEAST_DAILY_GIB = 0.1;
 const MOST_DAILY_GIB = 10_000;
 export const LEAST_ZIP_GIB = 0.1;
@@ -73,8 +73,8 @@ export const DEFAULT_SETTINGS: Settings = {
     skipSaved: true,
     conflict: 'rename',
     dailyLimit: { on: true, gibibytes: USUAL_DAILY_GIB },
-    zip: null,
-    singleZip: false,
+    zip: true,
+    singleZip: true,
     zipGibibytes: 1,
   },
   protection: { apiSeconds: API_SECONDS.usual, downloadSeconds: DOWNLOAD_SECONDS.usual },
@@ -138,6 +138,12 @@ export function readSettings(stored: unknown): Settings {
   const images = contents?.['images'];
   const saving = fields(all['saving']);
   const conflict = saving?.['conflict'];
+  const zip = saving?.['zip'];
+  const zipGibibytes = count(saving?.['zipGibibytes']);
+  // Older settings stored a size limit before the separate ZIP mode existed.
+  const splitBySize =
+    zipGibibytes !== null && zipGibibytes >= LEAST_ZIP_GIB && zipGibibytes <= MOST_ZIP_GIB;
+  const singleZip = flag(saving?.['singleZip'], splitBySize ? false : usual.saving.singleZip);
   const dailyLimit = fields(saving?.['dailyLimit']);
   const gibibytes = count(dailyLimit?.['gibibytes']);
   const protection = fields(all['protection']);
@@ -205,10 +211,10 @@ export function readSettings(stored: unknown): Settings {
             ? USUAL_DAILY_GIB
             : Math.min(Math.max(gibibytes, LEAST_DAILY_GIB), MOST_DAILY_GIB),
       },
-      zip: typeof saving?.['zip'] === 'boolean' ? saving['zip'] : null,
-      singleZip: saving?.['singleZip'] === true,
+      zip: typeof zip === 'boolean' || (zip === null && !singleZip) ? zip : usual.saving.zip,
+      singleZip,
       zipGibibytes: Math.min(
-        Math.max(count(saving?.['zipGibibytes']) ?? usual.saving.zipGibibytes, LEAST_ZIP_GIB),
+        Math.max(zipGibibytes ?? usual.saving.zipGibibytes, LEAST_ZIP_GIB),
         MOST_ZIP_GIB,
       ),
     },

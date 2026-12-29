@@ -217,7 +217,10 @@ test('post selection spans pages and collapsed rows still affect the save reques
 });
 
 test('the one-ZIP shortcut keeps safeguards and closes the split size control', async () => {
-  const { props, button, text } = openPanel({ tab: 'settings' });
+  const { props, button, text } = openPanel({
+    tab: 'settings',
+    settings: { ...DEFAULT_SETTINGS, saving: { ...DEFAULT_SETTINGS.saving, singleZip: false } },
+  });
   const before = props.settings!;
   button(en('saving.fewerPrompts')).fire('click');
   await redrawn();
@@ -423,12 +426,12 @@ test('less protection than recommended shows its risk next to the field', async 
 
 test('switching off or raising the daily limit shows its risk', () => {
   const { props, field, text } = openPanel({});
-  const risk = en('saving.risk', { usual: '10' });
+  const risk = en('saving.risk', { usual: '20' });
   assert.ok(!text().includes(risk));
-  field(en('saving.gibibytes')).enter('11');
-  assert.equal(props.settings?.saving.dailyLimit.gibibytes, 11);
+  field(en('saving.gibibytes')).enter('21');
+  assert.equal(props.settings?.saving.dailyLimit.gibibytes, 21);
   assert.ok(text().includes(risk));
-  field(en('saving.gibibytes')).enter('10');
+  field(en('saving.gibibytes')).enter('20');
   assert.ok(!text().includes(risk));
   const toggle = field(en('saving.dailyLimit'));
   Object.assign(toggle, { checked: false });
