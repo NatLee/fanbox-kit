@@ -211,6 +211,9 @@ test('a ZIP records the latest valid date only after the archive itself is saved
   }
   assert.deepEqual((await view()).creators, []);
   assert.equal((await finish()).kind, 'archive');
+  const [completed] = (await view()).jobs;
+  assert.equal(completed?.savedArchives, 1);
+  assert.equal(completed.counts.done, posts.length + 1);
   assert.deepEqual((await view()).creators, [{
     creatorId: 'mira', savedAt: world.now(), latestPostAt: Date.parse(newest.publishedAt), pinned: false,
   }]);
@@ -221,5 +224,6 @@ test('handing off a ZIP without confirmation does not create a creator record', 
   await single(post('501', 15));
   await finish({ kind: 'packed', crc: 0, bytes: 100 });
   assert.equal((await finish({ ...saved, confirmed: false })).kind, 'archive');
+  assert.equal((await view()).jobs[0]?.savedArchives, undefined);
   assert.deepEqual((await view()).creators, []);
 });

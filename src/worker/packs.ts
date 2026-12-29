@@ -116,6 +116,12 @@ export async function completeArchive(
     await tables.put('tasks', { ...file, state: confirmed ? 'done' : 'handed' });
   }
   for (const file of creators.values()) await recordCreator(tables, file, savedAt);
+  if (outcome.confirmed) {
+    const job = await tables.get('jobs', archive.jobId);
+    if (job?.savedArchives !== undefined) {
+      await tables.put('jobs', { ...job, savedArchives: job.savedArchives + 1 });
+    }
+  }
   await tables.delete('packs', archive.packId!);
   await markUntidy(tables);
 }

@@ -23,11 +23,13 @@ import { readFailures } from './failures.ts';
 import { addToHistory, clearHistory, readHistoryAfter } from './history.ts';
 import {
   adoptJobs,
+  choosePosts,
   dismissJob,
   hasWaitingFiles,
   leaveJobs,
   openJob,
   pauseCollecting,
+  postOptions,
   readOverview,
   recallPost,
   resumeJob,
@@ -129,6 +131,7 @@ export function workerDuties(
         scope,
         mode,
         runner: await runnerFor(runner, sender),
+        pickFirst: batch?.pickFirst === true,
         reviewFirst: batch?.reviewFirst === true,
         incremental: batch?.incremental === true,
         quick: scope.kind === 'post' && quick === true,
@@ -184,6 +187,13 @@ export function workerDuties(
     async 'job.stopReading'({ jobId }) {
       await stopCollecting(jobId);
       return null;
+    },
+    async 'job.options'({ jobId }) {
+      return postOptions(jobId);
+    },
+    async 'job.choose'({ jobId, postIds, runner, reviewFirst }, sender) {
+      const going = await choosePosts(jobId, postIds, await runnerFor(runner, sender), reviewFirst);
+      return { going };
     },
     async 'job.posts'({ jobId }) {
       return readyPosts(jobId);

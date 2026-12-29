@@ -78,6 +78,7 @@ export function nextStep(
     await showLife(tables, job);
     const [list] = await tables.ofJob('steps', jobId, 1);
     if (list) return { key: { list: list.id }, step: list.step };
+    if (job.pickFirst) return { kind: 'ended' };
     // A post is completed with its comments before the next one is read.
     const [talk] = await tables.findsIn(jobId, 'comments', 1);
     if (talk?.request) {
@@ -166,6 +167,7 @@ export function deliver(
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const job = await tables.get('jobs', jobId);
     if (!job || job.runner?.id !== runnerId || !acceptsResult(job)) return false;
+    if (job.pickFirst && !('list' in key)) return false;
     let queued = false;
     job.seenAt = surroundings.now();
 
@@ -173,13 +175,20 @@ export function deliver(
     else if ('comments' in key) await settleComments(tables, job, key.comments, found);
     else await settleList(tables, job, key.list, found);
 
-    const open =
-      (await tables.countOfJob('steps', jobId)) +
+    const lists = await tables.countOfJob('steps', jobId);
+    const open = lists +
       (await tables.countFinds(jobId, 'open')) +
       (await tables.countFinds(jobId, 'comments'));
-    if (open === 0 && acceptsResult(job)) {
+    if (job.pickFirst && lists === 0 && open > 0 && acceptsResult(job)) {
+      // A waiting selection never occupies a turn or accepts a late reply.
+      job.collect = 'paused';
+      job.pause = { code: 'user' };
+      job.choosing = true;
+      job.runner = null;
+    } else if (open === 0 && acceptsResult(job)) {
       const paused = job.collect === 'paused';
       job.collect = 'collected';
+      delete job.pickFirst;
       job.pause = null;
       await forgetAttempts(tables, jobId);
       // If this was the last response during a pause, leave the files ready for the user.
@@ -333,10 +342,14 @@ async function meetPost(tables: Tables, job: Job, item: ListedPost): Promise<voi
   } else if (item.restricted) {
     const { restricted: _, pinned: __, ...summary } = item;
     const post: Post = { ...summary, accessible: false, blocks: [], assets: [], comments: [] };
-    await keepPost(tables, job, find.order, post);
+    // A list-only scan must not queue a public cover from an unselected post.
+    if (job.pickFirst) await addPostNote(tables, job, post, 'locked', String(post.fee));
+    else await keepPost(tables, job, find.order, post);
     await tables.put('finds', { ...find, state: 'read' });
   } else {
-    await tables.put('finds', { ...find, state: 'open' });
+    await tables.put('finds', {
+      ...find, state: 'open', ...(job.pickFirst && { publishedAt: item.publishedAt }),
+    });
   }
 }
 
@@ -521,6 +534,8 @@ function nameArchives(job: Job, post: Post, words: Words): string {
 export async function endCollecting(tables: Tables, job: Job): Promise<void> {
   if (job.collect === 'collected' || job.collect === 'failed') return;
   job.collect = 'stopped';
+  delete job.choosing;
+  delete job.pickFirst;
   job.pause = null;
   for (const { id } of await tables.ofJob('steps', job.id)) await tables.delete('steps', id);
   for (const find of await tables.findsIn(job.id, 'open')) {

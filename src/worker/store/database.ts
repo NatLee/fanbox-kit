@@ -35,6 +35,10 @@ export interface Job {
   readyFiles?: ReadyFiles;
   /** An explicit preview must never auto-start, even after a handover. */
   reviewFirst?: boolean;
+  /** Creator list only. Once all pages are in, wait for explicit post IDs. */
+  pickFirst?: boolean;
+  choosing?: boolean;
+  notChosen?: number;
   incremental?: boolean;
   quick?: boolean;
   /** Posts in a row for which every attempt failed. */
@@ -47,6 +51,8 @@ export interface Job {
   packing: { limit: number; name: string } | null;
   /** Archives sealed so far, for their names. */
   archives: number;
+  /** Confirmed outer ZIP saves, distinct from files uploaded by the creator. */
+  savedArchives?: number;
   /** Replaced by another job: nothing it still brings is wanted. */
   dropped: boolean;
   told: Told;
@@ -79,6 +85,8 @@ export interface Find {
   postId: string;
   creatorId: string;
   title: string;
+  /** Available for posts offered before a creator scan. */
+  publishedAt?: string;
   order: number;
   state: 'open' | 'comments' | 'read';
   /** The next page of comments, while the state is comments. */

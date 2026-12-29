@@ -11,11 +11,20 @@ export interface JobTarget {
   creator?: {
     published: Filter['published'];
     allContents: boolean;
+    /** Offer a choice from the list before requesting individual posts. */
+    pickFirst?: boolean;
     reviewFirst?: boolean;
     incremental?: boolean;
   };
   /** A one-off command for a single post only. */
   quick?: boolean;
+}
+
+export interface PostOption {
+  postId: string;
+  creatorId: string;
+  title: string;
+  publishedAt: string;
 }
 
 export interface CreatorRecord {
@@ -95,16 +104,22 @@ export interface JobView {
   noteCount: number;
   /** Posts that do not meet the filter. */
   filteredOut: number;
+  /** Readable posts the user left out before loading details. */
+  notChosen?: number;
   /** Files that are not wanted, in posts that are. */
   leftOut: number;
   /** Started in a private window, where files that need a login may fail. */
   privateWindow: boolean;
   /** Its files go into archives. */
   packing: boolean;
+  /** Included in counts.done. Old jobs may lack a breakdown. */
+  savedArchives?: number;
   counts: Record<TaskState, number>;
   /** Files that will be saved once the user starts it. */
   ready: number;
   readyFiles?: ReadyFiles;
+  pickFirst?: boolean;
+  choosing?: boolean;
   reviewFirst?: boolean;
   incremental?: boolean;
   /** Files of interest first when there are too many to show. */

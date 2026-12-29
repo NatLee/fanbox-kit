@@ -22,6 +22,7 @@ import {
   type OpenAnswer,
   type OpenMode,
   type Overview,
+  type PostOption,
 } from '../shared/jobs.ts';
 import {
   addStep,
@@ -54,6 +55,7 @@ export interface OpenRequest {
   runner: Runner;
   privateWindow: boolean;
   selection: Selection;
+  pickFirst?: boolean;
   reviewFirst?: boolean;
   incremental?: boolean;
   quick?: boolean;
@@ -102,6 +104,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       grabbedAt: now,
       selection,
       ready: 0,
+      ...(scope.kind === 'creator' && request.pickFirst && { pickFirst: true }),
       reviewFirst: request.reviewFirst === true,
       incremental: scope.kind === 'creator' && request.incremental === true,
       quick: scope.kind === 'post' && request.quick === true,
@@ -111,6 +114,7 @@ export function openJob(request: OpenRequest): Promise<OpenAnswer> {
       leftOut: 0,
       packing: null,
       archives: 0,
+      savedArchives: 0,
       dropped: false,
       told: null,
     };
@@ -159,6 +163,43 @@ export function pauseCollecting(jobId: number): Promise<void> {
   });
 }
 
+/** Retrieve only list metadata. The regular overview never loads every candidate. */
+export function postOptions(jobId: number): Promise<PostOption[]> {
+  return transact(['jobs', 'finds'], 'readonly', async (tables) => {
+    const job = await tables.get('jobs', jobId);
+    if (!job?.choosing) return [];
+    const rows = await tables.findsIn(jobId, 'open');
+    return rows.map(({ postId, creatorId, title, publishedAt }) => ({
+      postId, creatorId, title, publishedAt: publishedAt ?? '',
+    }));
+  });
+}
+
+/** A single transaction lets only one tab choose, and only among eligible posts. */
+export function choosePosts(
+  jobId: number, postIds: string[], runner: Runner, reviewFirst = false,
+): Promise<boolean> {
+  return transact(['jobs', 'finds'], 'readwrite', async (tables) => {
+    const job = await tables.get('jobs', jobId);
+    if (!job?.choosing || !postIds.length) return false;
+    const chosen = new Set(postIds);
+    const rows = await tables.findsIn(jobId, 'open');
+    const omitted = rows.filter(({ postId }) => !chosen.has(postId));
+    if (omitted.length === rows.length) return false;
+    await Promise.all(omitted.map((row) => tables.put('finds', { ...row, state: 'read' })));
+    // Start the detail counter at zero, irrespective of filtered or locked rows.
+    job.found = rows.length - omitted.length;
+    job.notChosen = omitted.length;
+    if (reviewFirst === true) job.reviewFirst = true;
+    delete job.pickFirst;
+    delete job.choosing;
+    await tables.put('jobs', {
+      ...job, collect: 'collecting', pause: null, runner, seenAt: surroundings.now(), told: null,
+    });
+    return true;
+  });
+}
+
 /**
  * Continues a paused or interrupted job, or reads posts again that failed.
  * Returns whether there is something to do for this page.
@@ -167,7 +208,7 @@ export function resumeJob(jobId: number, runner: Runner): Promise<boolean> {
   return transact(ALL_STORES, 'readwrite', async (tables) => {
     const now = surroundings.now();
     const job = await tables.get('jobs', jobId);
-    if (!job || job.collect === 'stopped' || job.collect === 'failed') return false;
+    if (!job || job.choosing || job.collect === 'stopped' || job.collect === 'failed') return false;
     if (job.collect === 'collecting' && !isInterrupted(job, now)) return false;
 
     // A user pause is not a request to retry failures or reset the attempt budget.
@@ -388,7 +429,8 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
   tasks.sort((a, b) => a.id - b.id);
 
   const showPosts =
-    job.scope.kind !== 'post' && (job.collect === 'collecting' || job.collect === 'paused');
+    !job.choosing && job.scope.kind !== 'post' &&
+    (job.collect === 'collecting' || job.collect === 'paused');
   const pendingPosts: JobView['pendingPosts'] = [];
   let read = job.found;
   // Match nextStep: finish the current post's comments before starting another post.
@@ -423,9 +465,13 @@ async function viewJob(tables: Tables, job: Job, all: Job[], now: number): Promi
     leftOut: job.leftOut,
     privateWindow: job.privateWindow,
     packing: job.packing !== null,
+    ...(job.savedArchives && { savedArchives: job.savedArchives }),
     counts,
     ready: job.ready,
     ...(job.readyFiles && { readyFiles: job.readyFiles }),
+    ...(job.pickFirst && { pickFirst: true }),
+    ...(job.choosing && { choosing: true }),
+    ...(job.notChosen && { notChosen: job.notChosen }),
     ...(job.reviewFirst && { reviewFirst: true }),
     ...(job.incremental && { incremental: true }),
     files: tasks.map((task) => ({
