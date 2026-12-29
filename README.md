@@ -63,18 +63,24 @@ Then load `dist/chrome` or `dist/firefox` as described above.
 
 ## Usage
 
-1. Open a post, a creator, a tag, or your home feed on Fanbox. A button at the bottom right shows what this page offers.
-2. Click it to open the panel, and choose what to save under **This page**.
-3. Follow the progress under **Jobs**. You can pause, continue and stop there, and see which files failed and why.
+1. Open a post, a creator, a tag, or your home feed on Fanbox. The toolbar appears on the right. On narrow screens it moves to the lower right corner.
+2. Click **Page** to open the panel, then choose what to save under **This page**.
+3. Click **Jobs** to check progress, pause, continue or stop. The badge shows the total number of jobs.
 4. Change names, filters, limits and appearance under **Settings**.
 
-Under **Default format** at the top of **This page**, choose individual files, one ZIP or separate ZIPs by size. This shared preference is remembered. Open **Downloads** to change whether to skip previously saved files. Your dates stay selected when you return. Files already queued for download keep their original format.
+A fresh install or reset defaults to **one ZIP per batch** and a **20 GiB** daily limit. Upgrades keep your saved choices. At the top of **This page**, choose individual files, one ZIP or separate ZIPs by size. Open **Downloads** to change whether to skip previously saved files. Your dates stay selected when you return. Files already queued for download keep their original format.
 
 To review a creator’s files first, choose **Scan only**. It reads posts and waits for your confirmation before downloading attachments, leaving your usual automatic saving preference unchanged. **Jobs** shows file types, counts, known bytes and how many sizes are unknown. Counts precede the history check. Known size includes only sizes reported by Fanbox. After scanning, choose a format on the same page and click **Start saving**. Saving early may put later files in another archive.
 
-When the bottom-right button shows progress, click it to open **Jobs** directly. You can also click the progress under the panel title. During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It previews up to three upcoming posts before any files are ready. More lists can appear as the search progresses.
+During a batch, the queue shows the lists left to check, how many posts have been found and how many still need reading. It can preview up to three upcoming posts. More lists can appear as the search progresses. You can also click the progress under the panel title to open **Jobs**.
 
-Under **Jobs**, progress includes failed, skipped and stopped items. Saving each ZIP counts as a separate step. The results show files saved and ZIPs created separately. A ZIP uploaded by the creator counts as an attachment. Each job previews up to three files, prioritizing active transfers and failures. In a batch, the post ID next to each file helps distinguish files with the same name. Choose **Show more files** to see up to 100, **Failed only** to narrow the list, or **Try failed files again** to retry all failures in that job.
+### Browse downloads
+
+- **Creator → post → file**. Click a post title to collapse or expand its files. The panel shows the creator’s public cover and avatar when it can identify them on the current page. The extension keeps these image URLs in this tab’s memory only.
+- **File sizes**. Each row shows the file size or “Unknown size”. The page total includes only known sizes of content files. A ZIP uploaded by the creator counts as an attachment. The generated ZIP appears separately and does not count toward the page total.
+- **Pages and filters**. Lists of 4 to 10 items initially show three, prioritizing active transfers and failures. Click **Show more files** to see the rest. Each page holds up to 10 items. Use the arrows or enter a page number to jump. If a transfer fails, choose **Failed only** or **Try failed files again**.
+
+Progress includes failed, skipped and stopped items. Saving each ZIP counts as a separate step. The results show files saved and ZIPs created separately.
 
 With **Skip files that were saved before** enabled, if two jobs save the same individual file, the second waits for the first transfer. It skips the file on success and can take over if the first fails or is canceled. Explicit re-saves and files inside ZIPs are handled separately.
 
@@ -87,7 +93,7 @@ Keep a Fanbox tab open while posts are being read. Downloads go on without it.
 | `Alt+Shift+K` | Open or close the panel |
 | `Alt+Shift+S` | Save the current post |
 
-You can change both in the browser's shortcut settings. Click the **FanboxKit toolbar icon** on any site to open the settings tab. Changes save automatically in this browser and sync to the settings in the Fanbox panel. Use the button at the bottom right on Fanbox to start downloads or view jobs.
+You can change both in the browser's shortcut settings. Click the **FanboxKit toolbar icon** on any site to open the settings tab. Changes save automatically in this browser and sync to the settings in the Fanbox panel. Use the toolbar on the right side of Fanbox to start downloads or view jobs.
 
 ### Quick saves, post selection and timing
 
@@ -121,7 +127,7 @@ Choose images, videos, audio, archives, design files and other formats under **F
 
 ### Reduce save prompts
 
-Click FanboxKit on the toolbar, open **Downloads** and select **Use one ZIP and number duplicate names**. This button disappears once those options are set. If prompts continue, check whether your browser asks where to save each download. That browser setting applies to all sites.
+New installations use one ZIP and automatically number duplicate names. To restore these options, click FanboxKit on the browser toolbar, open **Downloads** and select **Use one ZIP and number duplicate names**. The button disappears when these options are active. If prompts continue, check whether your browser asks where to save each download. That browser setting applies to all sites.
 
 - **One ZIP per batch** waits for the batch to be ready and uses ZIP64 when needed. Leave space for temporary files and the final ZIP. Files that cannot be packed are downloaded separately. Saving early or retrying may produce another archive.
 - **Separate ZIPs by size** defaults to 1 GiB per archive, adjustable from 0.1 to 3.9 GiB. Each ZIP opens on its own. A file larger than the limit is saved separately.
@@ -188,9 +194,9 @@ Many requests within a short time can get an account blocked. FanboxKit lowers t
 | Downloads at once | At most 3 | No |
 | Time between downloads | 1 second plus a random extra | From 0.5 to 60 seconds |
 | After a failure | Wait at least 5 minutes, at most 5 attempts | No |
-| Downloads per day | 10 GiB | Yes, or switched off |
+| Downloads per day | 20 GiB | Yes, or switched off |
 
-The panel warns you when a setting is less safe than recommended. Browsing Fanbox yourself causes requests that FanboxKit does not control.
+The panel warns you when you shorten the recommended intervals or raise or disable the daily limit. Browsing Fanbox yourself causes requests that FanboxKit does not control.
 
 ## Limitations
 

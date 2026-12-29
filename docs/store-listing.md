@@ -9,7 +9,8 @@
 - 儲存單篇投稿，或某位創作者、某個標籤、所有贊助中或追蹤中創作者的投稿。
 - 圖片、附件、封面、正文、連結與評論都可以個別選擇。
 - 點選標籤自訂檔名，預覽資料夾結構。可依檔案類型、價格、日期、ID、標題與檔名篩選。
-- 略過以前存過的檔案，中斷後可以接續。選擇合成一個 ZIP 或依大小分包。
+- 略過已儲存的檔案，接續中斷的工作。預設每批合成單一 ZIP，也可分包或個別儲存。
+- 從右側工具列開啟下載清單，依創作者與投稿查看檔案大小，翻頁或只看失敗項目。頁面有可辨認的公開封面或頭像時會一併顯示。
 - 可立即下載單篇、依標題或投稿編號搜尋後只掃描所選投稿，或先掃描再依檔案統計挑選。可查看估時及匯出工作失敗清單。
 - 收藏創作者、查看上次下載日期，從最新已存投稿當天開始更新。
 - 在 HTML 正文離線瀏覽目錄、前後篇和本機影音。可預覽會員卡、遮名，儲存單張 PNG 或將可讀取的卡面打包成 ZIP。
@@ -17,7 +18,7 @@
 
 **不能做的事**：不會繞過付費限制。沒有權限的投稿最多只會儲存公開的封面。
 
-**帳號安全**：短時間內大量請求可能導致帳號被封禁。FanboxKit 一次只送出一個請求、同時最多下載 3 個檔案，失敗後至少等待 5 分鐘，並預設每日最多下載 10 GiB。這能降低風險，但無法保證帳號不受影響。
+**帳號安全**：短時間內大量請求可能導致帳號被封禁。FanboxKit 一次只送出一個請求、同時最多下載 3 個檔案，失敗後至少等待 5 分鐘，預設每日下載上限為 20 GiB。這能降低風險，但無法保證帳號不受影響。
 
 **隱私**：不收集任何資料，也不連線到 Fanbox 以外的伺服器。設定與存過的檔案記錄只存在你的裝置上。
 
@@ -35,7 +36,8 @@
 - Save a single post, or the posts of a creator, a tag, or every creator you support or follow.
 - Choose between images, attachments, cover, text, links and comments.
 - Edit file names with visual labels and preview the folder tree. Filter by file type, price, date, ID, title and file name.
-- Skip previously saved files, resume interrupted jobs and choose one ZIP per batch or separate ZIPs by size.
+- Skip saved files and resume interrupted jobs. Each batch defaults to a single ZIP. You can also save separate ZIPs by size or individual files.
+- Open Jobs from the right toolbar. Browse file sizes by creator and post, switch pages or filter for failures. The panel shows public covers and avatars it can identify on the page.
 - Save one post immediately, search by title or post ID and scan just your selection, or scan first to review file counts. See time estimates and export a list of failures.
 - Pin creators, check the last download and get updates starting on the latest saved publication day.
 - Browse saved HTML offline using the contents and previous/next links. Play local media. Preview and mask Fan Cards, then save a PNG or a ZIP of readable cards.
@@ -43,7 +45,7 @@
 
 **What it does not do**: It does not get around paid access. Of posts you have no access to, at most the public cover is saved.
 
-**Your account**: Many requests within a short time can get an account blocked. FanboxKit sends one request at a time, downloads at most 3 files at once, waits at least 5 minutes after a failure, and by default downloads no more than 10 GiB per day. This lowers the risk but cannot rule it out.
+**Your account**: Many requests within a short time can get an account blocked. FanboxKit sends one request at a time, downloads at most 3 files at once, waits at least 5 minutes after a failure, and sets a default daily download limit of 20 GiB. This lowers the risk but cannot rule it out.
 
 **Privacy**: Nothing is collected, and no servers other than those of Fanbox are contacted. Settings and the list of saved files stay on your device.
 
