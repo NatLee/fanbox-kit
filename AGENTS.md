@@ -5,7 +5,7 @@ FanboxKit 是從零開始撰寫的瀏覽器擴充套件（Manifest V3，支援 C
 - 要做什麼：[docs/spec.md](docs/spec.md)
 - Fanbox API 的事實：[docs/fanbox-api.md](docs/fanbox-api.md)
 - 架構設計：[docs/architecture.md](docs/architecture.md)
-- 來源紀錄：[docs/provenance.md](docs/provenance.md)
+- 來源紀錄在本機的 `docs/provenance.md`，由 Git 忽略。首次記錄時若檔案不存在，請在本機建立。
 - 手動測試清單：[docs/manual-test.md](docs/manual-test.md)，無法在開發環境驗證的瀏覽器行為記在這裡
 - 使用說明：[README.zh-TW.md](README.zh-TW.md) 與 [README.md](README.md)，兩份內容要一致
 - 商店說明：[docs/store-listing.md](docs/store-listing.md)

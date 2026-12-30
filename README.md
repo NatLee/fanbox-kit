@@ -263,7 +263,6 @@ The project uses TypeScript, esbuild and Preact. The documentation for developer
 - [docs/spec.md](docs/spec.md): what the extension has to do
 - [docs/architecture.md](docs/architecture.md): how it is built, and why
 - [docs/fanbox-api.md](docs/fanbox-api.md): what is known about the Fanbox API
-- [docs/provenance.md](docs/provenance.md): where the code and packages come from
 - [AGENTS.md](AGENTS.md): rules for contributing, for people and AI alike. FanboxKit is written independently, so please do not bring in code from other Fanbox downloaders.
 
 ### Releasing

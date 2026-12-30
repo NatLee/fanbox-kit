@@ -263,7 +263,6 @@ FanboxKit 不收集任何資料，也不連線到 Fanbox（`fanbox.cc` 與 `pxim
 - [docs/spec.md](docs/spec.md)：功能規格
 - [docs/architecture.md](docs/architecture.md)：架構與理由
 - [docs/fanbox-api.md](docs/fanbox-api.md)：已知的 Fanbox API 事實
-- [docs/provenance.md](docs/provenance.md)：程式碼與套件的來源
 - [AGENTS.md](AGENTS.md)：參與開發的規則，人與 AI 都適用。FanboxKit 是獨立撰寫的，請不要引入其他 Fanbox 下載器的程式碼。
 
 ### 發布

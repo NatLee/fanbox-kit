@@ -3,3 +3,4 @@ dist/
 release/
 .local/
 .claude/
+/docs/provenance.md
