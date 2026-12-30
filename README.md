@@ -243,7 +243,9 @@ Local fixtures on the same date covered quick saves, separate selections, offlin
 
 ## Privacy
 
-FanboxKit collects nothing and contacts no servers other than those of Fanbox (`fanbox.cc` and `pximg.net`). Settings, progress and the list of saved files stay on your device. You can export and clear that list, which contains identifiers, sizes and times, but no titles or addresses.
+FanboxKit requests content from FANBOX and its image hosts (`fanbox.cc` and `pximg.net`). It keeps settings, jobs and saved-file history on your device. The developer does not receive your posts or download records. You can export and clear saved-file history, which contains identifiers, sizes and times. Jobs can also contain titles and file URLs.
+
+The [Chrome privacy policy](PRIVACY.md#english) explains how FanboxKit looks up post dates, crops a visible Fan Card on your device and lets you remove stored data.
 
 Pins, creator dates and the speed estimate stay on this device, outside history exports and imports. Clearing history resets dates and speed and removes unpinned creators. Earlier history cannot restore creator dates. Removing a creator leaves files and download history in place.
 

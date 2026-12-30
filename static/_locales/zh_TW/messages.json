@@ -3,7 +3,7 @@
   "openSettings": { "message": "開啟 FanboxKit 設定" },
   "saveCard": { "message": "將畫面中的贊助會員卡另存為 PNG…" },
   "extensionSummary": {
-    "message": "儲存你在 Pixiv Fanbox 上有權限看到的投稿。非官方工具，不收集任何資料。"
+    "message": "依創作者和發布日期篩選 pixivFANBOX 投稿，將獲准下載的圖片、附件和正文打包成一個 ZIP。非官方工具。"
   },
   "togglePanel": { "message": "開啟或關閉 FanboxKit 面板" },
   "savePost": { "message": "儲存目前瀏覽的投稿" }

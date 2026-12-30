@@ -22,7 +22,7 @@
 
 **帳號安全**：短時間內大量請求可能導致帳號被封禁。FanboxKit 一次只送出一個請求、同時最多下載 3 個檔案，失敗後至少等待 5 分鐘，預設每日下載上限為 20 GiB。這能降低風險，但無法保證帳號不受影響。
 
-**隱私**：不收集任何資料，也不連線到 Fanbox 以外的伺服器。設定與存過的檔案記錄只存在你的裝置上。
+**隱私**　FanboxKit 向 FANBOX 和圖片主機請求所需內容。設定、工作與下載記錄保存在本機。開發者不會收到你的投稿或下載記錄。使用右鍵選取會員卡時，會在本機擷取目前分頁的可見畫面並裁切選區。
 
 **Firefox for Android 的限制**
 - 檔案由另一個分頁儲存，過程中必須保持開啟，瀏覽器也可能逐一詢問是否下載。
@@ -51,7 +51,7 @@
 
 **Your account**: Many requests within a short time can get an account blocked. FanboxKit sends one request at a time, downloads at most 3 files at once, waits at least 5 minutes after a failure, and sets a default daily download limit of 20 GiB. This lowers the risk but cannot rule it out.
 
-**Privacy**: Nothing is collected, and no servers other than those of Fanbox are contacted. Settings and the list of saved files stay on your device.
+**Privacy** — FanboxKit requests content from FANBOX and its image hosts. Settings, jobs and download records stay on your device. The developer does not receive your posts or download records. When you use the Fan Card context menu, the extension captures the visible part of the active tab and crops your selection locally.
 
 **Limits on Firefox for Android**
 - Files are saved through a separate tab that has to stay open, and the browser may ask about each file.
