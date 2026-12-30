@@ -8,7 +8,7 @@ FanboxKit 是瀏覽器擴充套件，用來儲存你在 Pixiv Fanbox 上有權�
 
 這是非官方工具，與 pixiv 無關。它不會繞過付費限制：你在 Fanbox 上看不到的內容，FanboxKit 也無法儲存。
 
-> **早期版本。** 目前只在 Windows 的 Chrome 和 Chromium 上、未登入 Fanbox 的狀態下試用過。需要登入的內容，以及 Firefox 的所有功能，都**還沒有在真正的瀏覽器上測試過**。詳見[測試範圍](#測試範圍)。
+> **測試範圍。** 目前只在 Windows 的 Chrome 和 Chromium 上、未登入 Fanbox 的狀態下試用過。需要登入的內容，以及 Firefox 的所有功能，都**還沒有在真正的瀏覽器上測試過**。詳見[測試範圍](#測試範圍)。
 
 ## 功能
 
@@ -30,7 +30,7 @@ FanboxKit 還沒有在任何擴充套件商店上架。
 
 需要 Chrome 120 以上。
 
-1. 從 [Releases](https://github.com/NatLee/FanboxKit/releases) 下載 `fanboxkit-<版本>-chrome.zip`。
+1. 從 [Releases](https://github.com/NatLee/fanbox-kit/releases) 下載 `fanboxkit-<版本>-chrome.zip`。
 2. 解壓縮到一個會保留的資料夾。Chrome 每次都從那裡載入擴充套件。
 3. 開啟 `chrome://extensions`，啟用**開發人員模式**。
 4. 選擇**載入未封裝項目**，指定含有 `manifest.json` 的資料夾。
@@ -42,7 +42,7 @@ FanboxKit 還沒有在任何擴充套件商店上架。
 
 需要 Firefox 140 以上，Android 則是 142 以上。這個 ZIP 沒有 Mozilla 的簽署，因此一般版本的 Firefox 只能暫時載入，關閉瀏覽器後就會移除：
 
-1. 從 [Releases](https://github.com/NatLee/FanboxKit/releases) 下載 `fanboxkit-<版本>-firefox.zip` 並解壓縮。
+1. 從 [Releases](https://github.com/NatLee/fanbox-kit/releases) 下載 `fanboxkit-<版本>-firefox.zip` 並解壓縮。
 2. 開啟 `about:debugging#/runtime/this-firefox`。
 3. 選擇**載入暫用附加元件**，指定 `manifest.json`。
 
@@ -53,8 +53,8 @@ Firefox for Android 請依照 [Mozilla 的說明](https://extensionworkshop.com/
 需要 [Node.js](https://nodejs.org/) 24 以上。
 
 ```sh
-git clone https://github.com/NatLee/FanboxKit.git
-cd FanboxKit
+git clone https://github.com/NatLee/fanbox-kit.git
+cd fanbox-kit
 npm ci
 npm run build
 ```

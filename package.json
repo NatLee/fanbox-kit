@@ -1,6 +1,6 @@
 {
   "name": "fanboxkit",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Browser extension that saves the Pixiv Fanbox posts you have access to.",
   "license": "GPL-3.0-only",
   "private": true,

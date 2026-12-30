@@ -8,7 +8,7 @@ FanboxKit is a browser extension that saves the Pixiv Fanbox posts you have acce
 
 It is an unofficial tool and not affiliated with pixiv. It does not get around paid access: what you cannot see on Fanbox, FanboxKit cannot save.
 
-> **Early version.** So far it has only been tried on Chrome and Chromium for Windows, without signing in to Fanbox. Saving content that requires signing in, and everything on Firefox, has **not been tested in a real browser yet**. See [what has been tested](#what-has-been-tested).
+> **Test coverage.** So far it has only been tried on Chrome and Chromium for Windows, without signing in to Fanbox. Saving content that requires signing in, and everything on Firefox, has **not been tested in a real browser yet**. See [what has been tested](#what-has-been-tested).
 
 ## Features
 
@@ -30,7 +30,7 @@ FanboxKit is not in any extension store yet.
 
 Chrome 120 or later is required.
 
-1. Download `fanboxkit-<version>-chrome.zip` from [Releases](https://github.com/NatLee/FanboxKit/releases).
+1. Download `fanboxkit-<version>-chrome.zip` from [Releases](https://github.com/NatLee/fanbox-kit/releases).
 2. Extract it into a folder that you will keep. Chrome loads the extension from there every time.
 3. Open `chrome://extensions` and switch on **Developer mode**.
 4. Choose **Load unpacked** and select the folder that contains `manifest.json`.
@@ -42,7 +42,7 @@ To update, replace the contents of the folder and press the reload button on `ch
 
 Firefox 140 or later is required, or 142 on Android. The ZIP is not signed by Mozilla, so regular versions of Firefox can only load it temporarily, until the browser is closed:
 
-1. Download `fanboxkit-<version>-firefox.zip` from [Releases](https://github.com/NatLee/FanboxKit/releases) and extract it.
+1. Download `fanboxkit-<version>-firefox.zip` from [Releases](https://github.com/NatLee/fanbox-kit/releases) and extract it.
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Choose **Load Temporary Add-on** and select `manifest.json`.
 
@@ -53,8 +53,8 @@ For Firefox for Android, load the extracted folder over USB as described in [Moz
 You need [Node.js](https://nodejs.org/) 24 or later.
 
 ```sh
-git clone https://github.com/NatLee/FanboxKit.git
-cd FanboxKit
+git clone https://github.com/NatLee/fanbox-kit.git
+cd fanbox-kit
 npm ci
 npm run build
 ```
